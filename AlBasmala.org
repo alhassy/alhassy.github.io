@@ -1092,6 +1092,25 @@ maintaining a stable [Org source | xwidget] side-by-side layout."
 On each kbd:C-x_C-s, a standalone =foo.org= exports beside itself as =foo.html=, and a container heading to
 =public/<slug>.html=.  Narrowing, kbd:C-x_n_s, keeps this fast.
 
+A preview must stay quick, so CI checks it: once a first preview of this very article warms its memos, the next
+must take at most =blog-slow-preview-seconds=.  The check runs after the deploy, so a slow preview still publishes
+the site, yet turns the run red ---and so we hear of the regression.
+
+#+begin_src emacs-lisp :tangle AlBasmala-tests.el
+;;; AlBasmala-tests.el --- Checks of AlBasmala, tangled from AlBasmala.org  -*- lexical-binding: t; -*-
+(require 'ert)
+
+(ert-deftest blog-preview-is-fast ()
+  "Checks that a preview of AlBasmala.org, once a first one warms its memos, takes at most `blog-slow-preview-seconds'."
+  (with-current-buffer (find-file-noselect (expand-file-name "AlBasmala.org" blog-posts-directory))
+    (let ((blog--previewing t) (inhibit-message t) (out (make-temp-file "preview" nil ".html")))
+      (org-export-to-file 'blog out)
+      (garbage-collect)
+      (let ((seconds (car (benchmark-run 1 (org-export-to-file 'blog out)))))
+        (let ((inhibit-message nil)) (message "A warm preview of AlBasmala.org took %.2fs" seconds))
+        (should (<= seconds blog-slow-preview-seconds))))))
+#+end_src
+
 ** blog-new-article: Helper function to make a new article         :details:
 :PROPERTIES:
 :CUSTOM_ID: blog-new-article-helper-function-to-make-a-new-article
@@ -4003,6 +4022,24 @@ jobs:
           publish_dir: ./public
           publish_branch: gh-pages
           cname: alhassy.com
+
+      # A warm preview of AlBasmala.org must take at most a second; see blog-preview-is-fast.  We check after the
+      # deploy, so a slow preview still publishes the site, yet turns this run red: the regression is announced.
+      - name: Check that previews stay fast
+        run: |
+          emacs --batch \
+            --eval "(require 'package)" \
+            --eval "(package-initialize)" \
+            --load ox-extra.el \
+            --eval "(defun not-currently-working-with (&optional _) \"\")" \
+            --eval "(defun currently-working-with (&optional _) \"\")" \
+            --eval "(setq org-confirm-babel-evaluate nil)" \
+            --eval "(setq org-defblock-evaluate-switches t)" \
+            --eval "(setq blog-publish-directory \"./public/\")" \
+            --eval "(setq blog-posts-directory \"./\")" \
+            --eval "(load-file \"AlBasmala.el\")" \
+            --load AlBasmala-tests.el \
+            -f ert-run-tests-batch-and-exit
 #+end_src
 
 
