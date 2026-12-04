@@ -2295,6 +2295,20 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
 (defvar blog--previewing nil
   "Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time.")
 
+(defvar blog--fontified-src-cache (make-hash-table :test #'equal)
+  "Memo of `org-html-fontify-code' during previews, keyed by code, language, htmlize settings, and theme.")
+
+(define-advice org-html-fontify-code (:around (orig code lang) blog--memoise-in-previews)
+  "Returns ORIG's colourised CODE in LANG, reusing `blog--fontified-src-cache' during a preview.
+Each src block otherwise spins up a buffer in LANG's mode, hooks and all; most are unchanged between saves."
+  (if (not blog--previewing)
+      (funcall orig code lang)
+    (let ((key (list code lang org-html-htmlize-output-type org-html-htmlize-font-prefix custom-enabled-themes)))
+      (or (gethash key blog--fontified-src-cache)
+          (progn (when (> (hash-table-count blog--fontified-src-cache) 5000) ;; Edited blocks leave stale entries.
+                   (clrhash blog--fontified-src-cache))
+                 (puthash key (funcall orig code lang) blog--fontified-src-cache))))))
+
 (defun blog--htmlize-to (name)
   "Writes the current Org buffer, fully unfolded and htmlized with inline CSS, to `blog-publish-directory'/NAME.org.html.
 
@@ -2310,14 +2324,15 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
 
 (defun blog--htmlize-file (file-name)
   "FILE-NAME ↦ the Source badge for it, having written its colourised source to public/BASE.org.html."
-  (let ((org-hide-block-startup nil))
+  (unless blog--previewing ;; Previews skip the colourised source; so too its throwaway org-mode buffer.
+   (let ((org-hide-block-startup nil))
     (with-temp-buffer
       ;; Not `find-file': that hands back the live editing buffer, and re-running
       ;; `org-mode' there resets its local state and re-fires .dir-locals.el.
       (insert-file-contents file-name)
       (org-mode)
       (let ((buffer-file-name file-name))
-        (blog--htmlize-to (f-base file-name)))))
+        (blog--htmlize-to (f-base file-name))))))
   (blog--source-badge (concat (f-base file-name) ".org.html")))
 #+end_src
 
