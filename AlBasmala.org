@@ -865,9 +865,14 @@ kbd:C-c_i_i / kbd:C-c_i_s insert images.
                     (blog--refresh-posts)
                     (blog--validate-slugs))
                   (save-buffer)
-                  (if (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone))
-                  ;; Last, so the preview's own messages don't bury the reminder.
-                  (blog--warn-placeholder-ids)))
+                  (let* ((secs (car (benchmark-run 1
+                                      (if (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone)))))
+                         ;; Last, so the preview's own messages don't bury the reminder.
+                         (warning (blog--warn-placeholder-ids)))
+                    (when (and (> secs blog-slow-preview-seconds) (not (buffer-narrowed-p)))
+                      (message "%s%s" (if warning (concat warning "; also, ") "")
+                               (format "this preview took %.1fs; C-x n s narrows to the section at point, for a faster preview"
+                                       secs))))))
     (define-key m (kbd "C-RET")
                 (lambda ()
                   (interactive)
@@ -2309,6 +2314,38 @@ Each src block otherwise spins up a buffer in LANG's mode, hooks and all; most a
                    (clrhash blog--fontified-src-cache))
                  (puthash key (funcall orig code lang) blog--fontified-src-cache))))))
 
+(defvar blog--nested-export-cache (make-hash-table :test #'equal)
+  "Memo of `org--export-nested' during previews, keyed by its text and backend, the glossary, and the link base.")
+
+(define-advice org--export-nested (:around (orig text backend) blog--memoise-in-previews)
+  "Returns ORIG's nested export of TEXT along BACKEND, reusing `blog--nested-export-cache' during a preview.
+Each :details: section, say, is such an export, with every hook of a whole one; most are unchanged between saves."
+  (if (not blog--previewing)
+      (funcall orig text backend)
+    (let ((key (list text backend org--docs blog--link-base-directory)))
+      (or (gethash key blog--nested-export-cache)
+          (progn (when (> (hash-table-count blog--nested-export-cache) 1000) ;; Edited sections leave stale entries.
+                   (clrhash blog--nested-export-cache))
+                 (puthash key (funcall orig text backend) blog--nested-export-cache))))))
+
+;; Each coderef link, [[(label)]], has Org copy every src and example block into a buffer of its own, to search it
+;; for the label; a dozen links in a long article so cost a tenth of a second.  A block lacking the label's very text
+;; cannot hold it, so we skip such blocks ere copying them.  Otherwise this is `org-export-resolve-coderef', verbatim.
+(define-advice org-export-resolve-coderef (:override (ref info) blog--skip-blocks-sans-ref)
+  "Returns REF's line number in its block, or REF itself, per the block's switches; as Org does, sans needless copies."
+  (or (org-element-map (plist-get info :parse-tree) '(example-block src-block)
+        (lambda (el)
+          (when (string-search ref (org-element-property :value el))
+            (with-temp-buffer
+              (insert (org-trim (org-element-property :value el)))
+              (let* ((label-fmt (or (org-element-property :label-fmt el) org-coderef-label-format))
+                     (ref-re (org-src-coderef-regexp label-fmt ref)))
+                (when (re-search-backward ref-re nil t)
+                  (if (org-element-property :use-labels el) ref
+                    (+ (or (org-export-get-loc el info) 0) (line-number-at-pos))))))))
+        info 'first-match)
+      (signal 'org-link-broken (list ref))))
+
 (defun blog--htmlize-to (name)
   "Writes the current Org buffer, fully unfolded and htmlized with inline CSS, to `blog-publish-directory'/NAME.org.html.
 
@@ -3004,8 +3041,11 @@ E.g., ↯ We'll go on a ∀∃⇅ adventure
              (push id ids)
              (org-entry-put nil "CUSTOM_ID" id))))))))
 
+(defvar blog-slow-preview-seconds 1
+  "Previews of an unnarrowed buffer slower than this many seconds suggest C-x n s.")
+
 (defun blog--warn-placeholder-ids ()
-  "Log each placeholder CUSTOM_ID, with its heading, to *Messages*; then say how many there are."
+  "Logs each placeholder CUSTOM_ID, with its heading, to *Messages*; then returns the message saying how many there are."
   (when-let ((hits (org-map-entries
                     (lambda () (format "  %s  ←  %s" (org-entry-get nil "CUSTOM_ID") (org-get-heading t t t t)))
                     "CUSTOM_ID={--placeholder-[0-9]+$}")))
