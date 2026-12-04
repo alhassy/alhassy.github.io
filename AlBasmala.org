@@ -1046,7 +1046,7 @@ Mirrors blog--preview-subtree but for files without #+article_style: multiple."
                    (expand-file-name (concat (f-base buffer-file-name) ".html") root)
                  (concat (file-name-sans-extension buffer-file-name) ".html"))))
     (message "=> Previewing standalone %s..." (buffer-name))
-    (org-export-to-file 'blog html)
+    (let ((blog--previewing t)) (org-export-to-file 'blog html))
     (when (file-exists-p html)
       (blog--show-preview (concat "file://" html)))))
 
@@ -1077,7 +1077,7 @@ maintaining a stable [Org source | xwidget] side-by-side layout."
              (info      (blog--find-info-by-slug slug all-infos))
              (html-out  (expand-file-name (concat slug ".html") blog-publish-directory)))
         (message "=> Previewing %s..." title)
-        (blog--publish-single-subtree (point) (buffer-file-name) info)
+        (let ((blog--previewing t)) (blog--publish-single-subtree (point) (buffer-file-name) info))
         (when (file-exists-p html-out)
           ;; blog--show-preview reuses the existing xwidget window when present,
           ;; so the [Org | xwidget] split is stable across repeated saves.
@@ -2292,16 +2292,21 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
   (concat "<a class=\"tooltip\" title=\"See the colourised Org source of this article; i.e., what I typed to get this nice webpage\" href=\""
           url "\"><img src=\"https://alhassy.com/resources/badge-source.svg\"></a>"))
 
-(defun blog--htmlize-to (name)
-  "Write the current Org buffer, fully unfolded and htmlized with inline CSS, to `blog-publish-directory'/NAME.org.html.
+(defvar blog--previewing nil
+  "Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time.")
 
-The <title> is the buffer's file name, so callers let-bind `buffer-file-name'."
-  (let ((htmlize-output-type 'inline-css)
-        (inhibit-message t))
-    (outline-show-all)
-    (with-current-buffer (htmlize-buffer)
-      (write-file (expand-file-name (concat name ".org.html") blog-publish-directory))
-      (kill-buffer))))
+(defun blog--htmlize-to (name)
+  "Writes the current Org buffer, fully unfolded and htmlized with inline CSS, to `blog-publish-directory'/NAME.org.html.
+
+The <title> is the buffer's file name, so callers let-bind `buffer-file-name'.
+We use `write-region', not `write-file': the latter visits the file, firing `mhtml-mode' and its hooks for nothing."
+  (unless blog--previewing
+    (let ((htmlize-output-type 'inline-css)
+          (inhibit-message t))
+      (outline-show-all)
+      (with-current-buffer (htmlize-buffer)
+        (write-region nil nil (expand-file-name (concat name ".org.html") blog-publish-directory))
+        (kill-buffer)))))
 
 (defun blog--htmlize-file (file-name)
   "FILE-NAME ↦ the Source badge for it, having written its colourised source to public/BASE.org.html."
