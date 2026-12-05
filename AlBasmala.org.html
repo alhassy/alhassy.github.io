@@ -1101,7 +1101,8 @@ On each &#12308;<a href="kbd:C-x_C-s">C-x</a> <a href="kbd:C-x_C-s">C-</a>s&#123
 =public/&lt;slug&gt;.html=.  Narrowing, &#12308;<a href="kbd:C-x_n_s">C-x</a> <a href="kbd:C-x_n_s">n</a> s&#12309;, keeps this fast.
 
 A preview must stay quick, so CI checks it: once a first preview of this very article warms its memos, the next
-must take at most =blog-slow-preview-seconds=.  The check runs after the deploy, so a slow preview still publishes
+must take at most =blog-slow-preview-seconds=.  A busy runner only ever adds time, so we time three warm previews and
+judge the fastest: noise passes, whereas a true regression slows all three.  The check runs after the deploy, so a slow preview still publishes
 the site, yet turns the run red ---and so we hear of the regression.
 
 <span style="color: #a0a1a7;">#+begin_src emacs-lisp :tangle AlBasmala-tests.el
@@ -1109,13 +1110,17 @@ the site, yet turns the run red ---and so we hear of the regression.
 </span>(<span style="color: #a626a4;">require</span> '<span style="font-weight: bold; text-decoration: underline;">ert</span>)
 
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-preview-is-fast</span> ()
-  <span style="color: #50a14f; font-style: italic;">"Checks that a preview of AlBasmala.org, once a first one warms its memos, takes at most `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-slow-preview-seconds</span><span style="color: #50a14f; font-style: italic;">'."</span>
+  <span style="color: #50a14f; font-style: italic;">"Checks that the fastest of three warm previews of AlBasmala.org takes at most `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-slow-preview-seconds</span><span style="color: #50a14f; font-style: italic;">'."</span>
   (<span style="color: #a626a4;">with-current-buffer</span> (find-file-noselect (expand-file-name <span style="color: #50a14f;">"AlBasmala.org"</span> blog-posts-directory))
     (<span style="color: #a626a4;">let</span> ((blog--previewing t) (inhibit-message t) (out (make-temp-file <span style="color: #50a14f;">"preview"</span> nil <span style="color: #50a14f;">".html"</span>)))
       (org-export-to-file 'blog out)
-      (garbage-collect)
-      (<span style="color: #a626a4;">let</span> ((seconds (car (<span style="color: #a626a4;">benchmark-run</span> 1 (org-export-to-file 'blog out)))))
-        (<span style="color: #a626a4;">let</span> ((inhibit-message nil)) (message <span style="color: #50a14f;">"A warm preview of AlBasmala.org took %.2fs"</span> seconds))
+      (<span style="color: #a626a4;">let*</span> ((runs (<span style="color: #a626a4;">cl-loop</span> repeat 3
+                            do (garbage-collect)
+                            collect (car (<span style="color: #a626a4;">benchmark-run</span> 1 (org-export-to-file 'blog out)))))
+             (seconds (apply #'min runs)))
+        (<span style="color: #a626a4;">let</span> ((inhibit-message nil))
+          (message <span style="color: #50a14f;">"Warm previews of AlBasmala.org took %s; the fastest, %.2fs"</span>
+                   (mapconcat (<span style="color: #a626a4;">lambda</span> (s) (format <span style="color: #50a14f;">"%.2fs"</span> s)) runs <span style="color: #50a14f;">", "</span>) seconds))
         (should (&lt;= seconds blog-slow-preview-seconds))))))
 <span style="color: #a0a1a7;">#+end_src
 </span>
