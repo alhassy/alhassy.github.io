@@ -873,9 +873,14 @@ registry, validates slugs, and only then saves and previews.  &#12308;<a href="k
                     (blog--refresh-posts)
                     (blog--validate-slugs))
                   (save-buffer)
-                  (<span style="color: #a626a4;">if</span> (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone))
-                  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Last, so the preview's own messages don't bury the reminder.
-</span>                  (blog--warn-placeholder-ids)))
+                  (<span style="color: #a626a4;">let*</span> ((secs (car (<span style="color: #a626a4;">benchmark-run</span> 1
+                                      (<span style="color: #a626a4;">if</span> (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone)))))
+                         <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Last, so the preview's own messages don't bury the reminder.
+</span>                         (warning (blog--warn-placeholder-ids)))
+                    (<span style="color: #a626a4;">when</span> (<span style="color: #a626a4;">and</span> (&gt; secs blog-slow-preview-seconds) (not (buffer-narrowed-p)))
+                      (message <span style="color: #50a14f;">"%s%s"</span> (<span style="color: #a626a4;">if</span> warning (concat warning <span style="color: #50a14f;">"; also, "</span>) <span style="color: #50a14f;">""</span>)
+                               (format <span style="color: #50a14f;">"this preview took %.1fs; C-x n s narrows to the section at point, for a faster preview"</span>
+                                       secs))))))
     (define-key m (kbd <span style="color: #50a14f;">"C-RET"</span>)
                 (<span style="color: #a626a4;">lambda</span> ()
                   (<span style="color: #a626a4;">interactive</span>)
@@ -1054,7 +1059,7 @@ Mirrors blog--preview-subtree but for files without #+article_style: multiple."<
                    (expand-file-name (concat (f-base buffer-file-name) <span style="color: #50a14f;">".html"</span>) root)
                  (concat (file-name-sans-extension buffer-file-name) <span style="color: #50a14f;">".html"</span>))))
     (message <span style="color: #50a14f;">"=&gt; Previewing standalone %s..."</span> (buffer-name))
-    (org-export-to-file 'blog html)
+    (<span style="color: #a626a4;">let</span> ((blog--previewing t)) (org-export-to-file 'blog html))
     (<span style="color: #a626a4;">when</span> (file-exists-p html)
       (blog--show-preview (concat <span style="color: #50a14f;">"<a href="file://">file://</a>"</span> html)))))
 
@@ -1085,7 +1090,7 @@ maintaining a stable [Org source | xwidget] side-by-side layout."</span>
              (info      (blog--find-info-by-slug slug all-infos))
              (html-out  (expand-file-name (concat slug <span style="color: #50a14f;">".html"</span>) blog-publish-directory)))
         (message <span style="color: #50a14f;">"=&gt; Previewing %s..."</span> title)
-        (blog--publish-single-subtree (point) (buffer-file-name) info)
+        (<span style="color: #a626a4;">let</span> ((blog--previewing t)) (blog--publish-single-subtree (point) (buffer-file-name) info))
         (<span style="color: #a626a4;">when</span> (file-exists-p html-out)
           <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">blog--show-preview reuses the existing xwidget window when present,
 </span>          <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">so the [Org | xwidget] split is stable across repeated saves.
@@ -1095,6 +1100,25 @@ maintaining a stable [Org source | xwidget] side-by-side layout."</span>
 On each &#12308;<a href="kbd:C-x_C-s">C-x</a> <a href="kbd:C-x_C-s">C-</a>s&#12309;, a standalone =foo.org= exports beside itself as =foo.html=, and a container heading to
 =public/&lt;slug&gt;.html=.  Narrowing, &#12308;<a href="kbd:C-x_n_s">C-x</a> <a href="kbd:C-x_n_s">n</a> s&#12309;, keeps this fast.
 
+A preview must stay quick, so CI checks it: once a first preview of this very article warms its memos, the next
+must take at most =blog-slow-preview-seconds=.  The check runs after the deploy, so a slow preview still publishes
+the site, yet turns the run red ---and so we hear of the regression.
+
+<span style="color: #a0a1a7;">#+begin_src emacs-lisp :tangle AlBasmala-tests.el
+</span><span style="color: #a0a1a7; font-weight: bold;">;;; </span><span style="color: #a0a1a7;">AlBasmala-tests.el --- Checks of AlBasmala, tangled from AlBasmala.org  -*- lexical-binding: t; -*-
+</span>(<span style="color: #a626a4;">require</span> '<span style="font-weight: bold; text-decoration: underline;">ert</span>)
+
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-preview-is-fast</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a preview of AlBasmala.org, once a first one warms its memos, takes at most `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-slow-preview-seconds</span><span style="color: #50a14f; font-style: italic;">'."</span>
+  (<span style="color: #a626a4;">with-current-buffer</span> (find-file-noselect (expand-file-name <span style="color: #50a14f;">"AlBasmala.org"</span> blog-posts-directory))
+    (<span style="color: #a626a4;">let</span> ((blog--previewing t) (inhibit-message t) (out (make-temp-file <span style="color: #50a14f;">"preview"</span> nil <span style="color: #50a14f;">".html"</span>)))
+      (org-export-to-file 'blog out)
+      (garbage-collect)
+      (<span style="color: #a626a4;">let</span> ((seconds (car (<span style="color: #a626a4;">benchmark-run</span> 1 (org-export-to-file 'blog out)))))
+        (<span style="color: #a626a4;">let</span> ((inhibit-message nil)) (message <span style="color: #50a14f;">"A warm preview of AlBasmala.org took %.2fs"</span> seconds))
+        (should (&lt;= seconds blog-slow-preview-seconds))))))
+<span style="color: #a0a1a7;">#+end_src
+</span>
 <span style="color: #8b4513; font-weight: bold;">** blog-new-article: Helper function to make a new article         </span><span style="color: #8b4513; font-weight: bold;">:details:</span>
 <span style="font-weight: bold;">:PROPERTIES:</span>
 <span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">blog-new-article-helper-function-to-make-a-new-article</span>
@@ -2300,27 +2324,79 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
   (concat <span style="color: #50a14f;">"&lt;a class=\"tooltip\" title=\"See the colourised Org source of this article; i.e., what I typed to get this nice webpage\" href=\""</span>
           url <span style="color: #50a14f;">"\"&gt;&lt;img src=\"<a href="https://alhassy.com/resources/badge-source.svg">https://alhassy.com/resources/badge-source.svg</a>\"&gt;&lt;/a&gt;"</span>))
 
-(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--htmlize-to</span> (name)
-  <span style="color: #50a14f; font-style: italic;">"Write the current Org buffer, fully unfolded and htmlized with inline CSS, to `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-publish-directory</span><span style="color: #50a14f; font-style: italic;">'/NAME.org.html.
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog--previewing</span> nil
+  <span style="color: #50a14f; font-style: italic;">"Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time."</span>)
 
-The &lt;title&gt; is the buffer's file name, so callers let-bind `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">buffer-file-name</span><span style="color: #50a14f; font-style: italic;">'."</span>
-  (<span style="color: #a626a4;">let</span> ((htmlize-output-type 'inline-css)
-        (inhibit-message t))
-    (outline-show-all)
-    (<span style="color: #a626a4;">with-current-buffer</span> (htmlize-buffer)
-      (write-file (expand-file-name (concat name <span style="color: #50a14f;">".org.html"</span>) blog-publish-directory))
-      (kill-buffer))))
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog--fontified-src-cache</span> (make-hash-table <span style="color: #e44649;">:test</span> #'equal)
+  <span style="color: #50a14f; font-style: italic;">"Memo of `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">org-html-fontify-code</span><span style="color: #50a14f; font-style: italic;">' during previews, keyed by code, language, htmlize settings, and theme."</span>)
+
+(<span style="color: #a626a4;">define-advice</span> <span style="color: #0184bc;">org-html-fontify-code</span> (<span style="color: #e44649;">:around</span> (orig code lang) blog--memoise-in-previews)
+  <span style="color: #50a14f; font-style: italic;">"Returns ORIG's colourised CODE in LANG, reusing `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog--fontified-src-cache</span><span style="color: #50a14f; font-style: italic;">' during a preview.
+Each src block otherwise spins up a buffer in LANG's mode, hooks and all; most are unchanged between saves."</span>
+  (<span style="color: #a626a4;">if</span> (not blog--previewing)
+      (funcall orig code lang)
+    (<span style="color: #a626a4;">let</span> ((key (list code lang org-html-htmlize-output-type org-html-htmlize-font-prefix custom-enabled-themes)))
+      (<span style="color: #a626a4;">or</span> (gethash key blog--fontified-src-cache)
+          (<span style="color: #a626a4;">progn</span> (<span style="color: #a626a4;">when</span> (&gt; (hash-table-count blog--fontified-src-cache) 5000) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Edited blocks leave stale entries.
+</span>                   (clrhash blog--fontified-src-cache))
+                 (puthash key (funcall orig code lang) blog--fontified-src-cache))))))
+
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog--nested-export-cache</span> (make-hash-table <span style="color: #e44649;">:test</span> #'equal)
+  <span style="color: #50a14f; font-style: italic;">"Memo of `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">org--export-nested</span><span style="color: #50a14f; font-style: italic;">' during previews, keyed by its text and backend, the glossary, and the link base."</span>)
+
+(<span style="color: #a626a4;">define-advice</span> <span style="color: #0184bc;">org--export-nested</span> (<span style="color: #e44649;">:around</span> (orig text backend) blog--memoise-in-previews)
+  <span style="color: #50a14f; font-style: italic;">"Returns ORIG's nested export of TEXT along BACKEND, reusing `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog--nested-export-cache</span><span style="color: #50a14f; font-style: italic;">' during a preview.
+Each :details: section, say, is such an export, with every hook of a whole one; most are unchanged between saves."</span>
+  (<span style="color: #a626a4;">if</span> (not blog--previewing)
+      (funcall orig text backend)
+    (<span style="color: #a626a4;">let</span> ((key (list text backend org--docs blog--link-base-directory)))
+      (<span style="color: #a626a4;">or</span> (gethash key blog--nested-export-cache)
+          (<span style="color: #a626a4;">progn</span> (<span style="color: #a626a4;">when</span> (&gt; (hash-table-count blog--nested-export-cache) 1000) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Edited sections leave stale entries.
+</span>                   (clrhash blog--nested-export-cache))
+                 (puthash key (funcall orig text backend) blog--nested-export-cache))))))
+
+<span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Each coderef link, <a href="(label)">[[(label)]]</a>, has Org copy every src and example block into a buffer of its own, to search it
+</span><span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">for the label; a dozen links in a long article so cost a tenth of a second.  A block lacking the label's very text
+</span><span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">cannot hold it, so we skip such blocks ere copying them.  Otherwise this is `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">org-export-resolve-coderef</span><span style="color: #a0a1a7;">', verbatim.
+</span>(<span style="color: #a626a4;">define-advice</span> <span style="color: #0184bc;">org-export-resolve-coderef</span> (<span style="color: #e44649;">:override</span> (ref info) blog--skip-blocks-sans-ref)
+  <span style="color: #50a14f; font-style: italic;">"Returns REF's line number in its block, or REF itself, per the block's switches; as Org does, sans needless copies."</span>
+  (<span style="color: #a626a4;">or</span> (org-element-map (plist-get info <span style="color: #e44649;">:parse-tree</span>) '(example-block src-block)
+        (<span style="color: #a626a4;">lambda</span> (el)
+          (<span style="color: #a626a4;">when</span> (string-search ref (org-element-property <span style="color: #e44649;">:value</span> el))
+            (<span style="color: #a626a4;">with-temp-buffer</span>
+              (insert (org-trim (org-element-property <span style="color: #e44649;">:value</span> el)))
+              (<span style="color: #a626a4;">let*</span> ((label-fmt (<span style="color: #a626a4;">or</span> (org-element-property <span style="color: #e44649;">:label-fmt</span> el) org-coderef-label-format))
+                     (ref-re (org-src-coderef-regexp label-fmt ref)))
+                (<span style="color: #a626a4;">when</span> (re-search-backward ref-re nil t)
+                  (<span style="color: #a626a4;">if</span> (org-element-property <span style="color: #e44649;">:use-labels</span> el) ref
+                    (+ (<span style="color: #a626a4;">or</span> (org-export-get-loc el info) 0) (line-number-at-pos))))))))
+        info 'first-match)
+      (<span style="font-weight: bold;">signal</span> 'org-link-broken (list ref))))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--htmlize-to</span> (name)
+  <span style="color: #50a14f; font-style: italic;">"Writes the current Org buffer, fully unfolded and htmlized with inline CSS, to `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-publish-directory</span><span style="color: #50a14f; font-style: italic;">'/NAME.org.html.
+
+The &lt;title&gt; is the buffer's file name, so callers let-bind `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">buffer-file-name</span><span style="color: #50a14f; font-style: italic;">'.
+We use `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">write-region</span><span style="color: #50a14f; font-style: italic;">', not `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">write-file</span><span style="color: #50a14f; font-style: italic;">': the latter visits the file, firing `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">mhtml-mode</span><span style="color: #50a14f; font-style: italic;">' and its hooks for nothing."</span>
+  (<span style="color: #a626a4;">unless</span> blog--previewing
+    (<span style="color: #a626a4;">let</span> ((htmlize-output-type 'inline-css)
+          (inhibit-message t))
+      (outline-show-all)
+      (<span style="color: #a626a4;">with-current-buffer</span> (htmlize-buffer)
+        (write-region nil nil (expand-file-name (concat name <span style="color: #50a14f;">".org.html"</span>) blog-publish-directory))
+        (kill-buffer)))))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--htmlize-file</span> (file-name)
   <span style="color: #50a14f; font-style: italic;">"FILE-NAME &#8614; the Source badge for it, having written its colourised source to public/BASE.org.html."</span>
-  (<span style="color: #a626a4;">let</span> ((org-hide-block-startup nil))
+  (<span style="color: #a626a4;">unless</span> blog--previewing <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Previews skip the colourised source; so too its throwaway org-mode buffer.
+</span>   (<span style="color: #a626a4;">let</span> ((org-hide-block-startup nil))
     (<span style="color: #a626a4;">with-temp-buffer</span>
       <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">find-file</span><span style="color: #a0a1a7;">': that hands back the live editing buffer, and re-running
 </span>      <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">`</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">org-mode</span><span style="color: #a0a1a7;">' there resets its local state and re-fires .dir-locals.el.
 </span>      (insert-file-contents file-name)
       (org-mode)
       (<span style="color: #a626a4;">let</span> ((buffer-file-name file-name))
-        (blog--htmlize-to (f-base file-name)))))
+        (blog--htmlize-to (f-base file-name))))))
   (blog--source-badge (concat (f-base file-name) <span style="color: #50a14f;">".org.html"</span>)))
 <span style="color: #a0a1a7;">#+end_src
 </span>
@@ -2992,8 +3068,11 @@ E.g., &#8623; We'll go on a &#8704;&#8707;&#8645; adventure
              (push id ids)
              (org-entry-put nil "CUSTOM_ID" id))))))))
 
+(defvar blog-slow-preview-seconds 1
+  "Previews of an unnarrowed buffer slower than this many seconds suggest C-x n s.")
+
 (defun blog--warn-placeholder-ids ()
-  "Log each placeholder CUSTOM_ID, with its heading, to <span style="font-weight: bold;">*Messages*</span>; then say how many there are."
+  "Logs each placeholder CUSTOM_ID, with its heading, to <span style="font-weight: bold;">*Messages*</span>; then returns the message saying how many there are."
   (when-let ((hits (org-map-entries
                     (lambda () (format "  %s  &#8592;  %s" (org-entry-get nil "CUSTOM_ID") (org-get-heading t t t t)))
                     "CUSTOM_ID={--placeholder-[0-9]+$}")))
@@ -3852,18 +3931,35 @@ jobs:
         with:
           version: 30.1
 
-      # org-special-block-extras' graph block, in its manual, draws with Graphviz.  The runner image's apt index
-      # goes stale as Ubuntu supersedes packages ---then installs 404--- so we refresh it first, for poppler too.
-      # Since Ubuntu 26.04, as in Debian, unflatten ---which :unflatten N runs--- ships apart, in graphviz-tools.
-      - name: Install Graphviz
+      # org-special-block-extras' graph block, in its manual, draws with Graphviz ---unflatten included, which
+      # :unflatten N runs--- and, under :smartdiagram, pdftoppm (poppler) turns pdflatex's PDF into a PNG.
+      # We take both from conda-forge rather than apt: Ubuntu's mirrors go stale ---installs 404--- or vanish
+      # from the runners' DNS outright, as on 2026-11-11, failing the whole build ere it starts.
+      # The env's bin/ joins PATH, so the Emacs steps below find dot and pdftoppm sans activation.
+      - name: Install Graphviz and poppler, from conda-forge
+        id: conda
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: blog
+          create-args: graphviz poppler
+          condarc: |
+            channels: [conda-forge]
+          cache-environment: true
+          post-cleanup: none
+      - run: echo "${{ steps.conda.outputs.environment-path }}/bin" &gt;&gt; "$GITHUB_PATH"
+
+      # doc: links' tooltips define words by running WordNet's wn, which conda-forge lacks; so apt it is.
+      # Should Ubuntu's mirrors vanish again, we warn rather than fail: only tooltips suffer, not the whole build.
+      - name: Install WordNet, for doc links' definitions
+        timeout-minutes: 3
+        continue-on-error: true
         run: |
           sudo apt-get update
-          sudo apt-get install -y graphviz
-          if apt-cache show graphviz-tools &gt; /dev/null 2&gt;&amp;1; then sudo apt-get install -y graphviz-tools; fi
+          sudo apt-get install -y wordnet
+          wn tooltip -over -synsn | head -3
 
-      # &#8230; and, under :smartdiagram, typesets with pdflatex, then pdftoppm (poppler) makes the PNG.
-      # tlmgr resolves no dependencies, so we list what a smartdiagram's standalone document loads;
-      # cached, a minimal TeX Live costs seconds rather than texlive-full's gigabytes.
+      # A smartdiagram typesets with pdflatex.  tlmgr resolves no dependencies, so we list what a smartdiagram's
+      # standalone document loads; cached, a minimal TeX Live costs seconds rather than texlive-full's gigabytes.
       - name: Install a minimal TeX Live, for smartdiagrams
         uses: TeX-Live/setup-texlive-action@v4
         with:
@@ -3878,9 +3974,6 @@ jobs:
             etoolbox
             varwidth
             xcolor
-
-      - name: Install poppler, for pdftoppm
-        run: sudo apt-get install -y poppler-utils
 
       # A key unique to each run never hits exactly, so the newest elpa-&#8230;-* cache is restored
       # (restore-keys) and, after the upgrade below, saved anew.  A fixed key would hit forever and
@@ -3937,6 +4030,24 @@ jobs:
           publish_dir: ./public
           publish_branch: gh-pages
           cname: alhassy.com
+
+      # A warm preview of AlBasmala.org must take at most a second; see blog-preview-is-fast.  We check after the
+      # deploy, so a slow preview still publishes the site, yet turns this run red: the regression is announced.
+      - name: Check that previews stay fast
+        run: |
+          emacs --batch \
+            --eval "(require 'package)" \
+            --eval "(package-initialize)" \
+            --load ox-extra.el \
+            --eval "(defun not-currently-working-with (&amp;optional _) \"\")" \
+            --eval "(defun currently-working-with (&amp;optional _) \"\")" \
+            --eval "(setq org-confirm-babel-evaluate nil)" \
+            --eval "(setq org-defblock-evaluate-switches t)" \
+            --eval "(setq blog-publish-directory \"./public/\")" \
+            --eval "(setq blog-posts-directory \"./\")" \
+            --eval "(load-file \"AlBasmala.el\")" \
+            --load AlBasmala-tests.el \
+            -f ert-run-tests-batch-and-exit
 <span style="color: #a0a1a7;">#+end_src
 </span>
 
