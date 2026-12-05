@@ -1093,7 +1093,8 @@ On each kbd:C-x_C-s, a standalone =foo.org= exports beside itself as =foo.html=,
 =public/<slug>.html=.  Narrowing, kbd:C-x_n_s, keeps this fast.
 
 A preview must stay quick, so CI checks it: once a first preview of this very article warms its memos, the next
-must take at most =blog-slow-preview-seconds=.  The check runs after the deploy, so a slow preview still publishes
+must take at most =blog-slow-preview-seconds=.  A busy runner only ever adds time, so we time three warm previews and
+judge the fastest: noise passes, whereas a true regression slows all three.  The check runs after the deploy, so a slow preview still publishes
 the site, yet turns the run red ---and so we hear of the regression.
 
 #+begin_src emacs-lisp :tangle AlBasmala-tests.el
@@ -1101,13 +1102,17 @@ the site, yet turns the run red ---and so we hear of the regression.
 (require 'ert)
 
 (ert-deftest blog-preview-is-fast ()
-  "Checks that a preview of AlBasmala.org, once a first one warms its memos, takes at most `blog-slow-preview-seconds'."
+  "Checks that the fastest of three warm previews of AlBasmala.org takes at most `blog-slow-preview-seconds'."
   (with-current-buffer (find-file-noselect (expand-file-name "AlBasmala.org" blog-posts-directory))
     (let ((blog--previewing t) (inhibit-message t) (out (make-temp-file "preview" nil ".html")))
       (org-export-to-file 'blog out)
-      (garbage-collect)
-      (let ((seconds (car (benchmark-run 1 (org-export-to-file 'blog out)))))
-        (let ((inhibit-message nil)) (message "A warm preview of AlBasmala.org took %.2fs" seconds))
+      (let* ((runs (cl-loop repeat 3
+                            do (garbage-collect)
+                            collect (car (benchmark-run 1 (org-export-to-file 'blog out)))))
+             (seconds (apply #'min runs)))
+        (let ((inhibit-message nil))
+          (message "Warm previews of AlBasmala.org took %s; the fastest, %.2fs"
+                   (mapconcat (lambda (s) (format "%.2fs" s)) runs ", ") seconds))
         (should (<= seconds blog-slow-preview-seconds))))))
 #+end_src
 
