@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2026-12-07 Mon 15:13 -->
+<!-- 2026-12-07 Mon 18:29 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>org-special-block-extras: The block and link types</title>
@@ -1572,7 +1572,8 @@ wasted on thin lines; instead, one could save space by using
      
        A count of columns makes soft ones: the text flows between them as the page narrows and widens, and LaTeX
        breaks a column at each #+columnbreak:, which HTML ignores.  Widths make hard ones: each #+columnbreak: ends a
-       column, so n widths need n - 1 of them.  Percentages serve best.
+       column, so n widths need n - 1 of them; sans any, n widths over n top-level elements, such as a src block and a
+       table, set each in its own column.  Percentages serve best.
      
      AS A SECTION
      
@@ -1669,7 +1670,8 @@ wasted on thin lines; instead, one could save space by using
      
        A count of columns makes soft ones: the text flows between them as the page narrows and widens, and LaTeX
        breaks a column at each #+columnbreak:, which HTML ignores.  Widths make hard ones: each #+columnbreak: ends a
-       column, so n widths need n - 1 of them.  Percentages serve best.
+       column, so n widths need n - 1 of them; sans any, n widths over n top-level elements, such as a src block and a
+       table, set each in its own column.  Percentages serve best.
      
      AS A SECTION
      
@@ -1731,7 +1733,8 @@ SOFT AND HARD COLUMNS
 
   A count of columns makes soft ones: the text flows between them as the page narrows and widens, and LaTeX
   breaks a column at each #+columnbreak:, which HTML ignores.  Widths make hard ones: each #+columnbreak: ends a
-  column, so n widths need n - 1 of them.  Percentages serve best.
+  column, so n widths need n - 1 of them; sans any, n widths over n top-level elements, such as a src block and a
+  table, set each in its own column.  Percentages serve best.
 
 AS A SECTION
 
@@ -1747,16 +1750,16 @@ AS A SECTION
                                                #+end_parallel"</span>
               (<span style="color: #a626a4;">-let*</span> (((preamble count . columns) (<span style="color: #a626a4;">and</span> (string-match-p org-outline-regexp-bol raw-contents)
                                                         (org--parallel-columns raw-contents)))
-                      (contents (<span style="color: #a626a4;">if</span> columns (org-parse columns) contents))
                       (cols (format <span style="color: #50a14f;">"%s"</span> (<span style="color: #a626a4;">or</span> cols (<span style="color: #a626a4;">and</span> columns count) 2)))
                       (widths (split-string cols))
                      <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Hard columns have their widths given; e.g., 20% 60% 20%, or 5em 20px.
 </span>                     (hard? (<span style="color: #a626a4;">--any?</span> (not (string-match-p <span style="color: #50a14f;">"\\`[0-9]+\\'"</span> it)) widths))
-                     (color (<span style="color: #a626a4;">if</span> (equal (format <span style="color: #50a14f;">"%s"</span> bar) <span style="color: #50a14f;">"t"</span>) <span style="color: #50a14f;">"black"</span> bar))
-                     <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">A line of its own, so that mentions such as ~#+columnbreak:~ are left alone.
-</span>                     (column-break <span style="color: #50a14f;">"^[ \t]*#\\+columnbreak:[ \t]*$"</span>))
+                     <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">As many widths as elements, sans any #+columnbreak:, sets each element in its column.
+</span>                     (columns (<span style="color: #a626a4;">or</span> columns (<span style="color: #a626a4;">and</span> hard? (org--parallel-by-elements raw-contents (length widths)))))
+                     (contents (<span style="color: #a626a4;">if</span> columns (org-parse columns) contents))
+                     (color (<span style="color: #a626a4;">if</span> (equal (format <span style="color: #50a14f;">"%s"</span> bar) <span style="color: #50a14f;">"t"</span>) <span style="color: #50a14f;">"black"</span> bar)))
                 (concat
-                 (<span style="color: #a626a4;">and</span> columns (org-parse preamble))
+                 (<span style="color: #a626a4;">and</span> preamble (org-parse preamble))
                  (<span style="color: #a626a4;">pcase</span> backend
                   ('latex (format (concat <span style="color: #50a14f;">"\\par \\setlength{\\columnseprule}{%s pt}\n"</span>
                                           <span style="color: #50a14f;">"\\begin{minipage}[t]{\\linewidth}\n"</span>
@@ -1764,7 +1767,7 @@ AS A SECTION
                                           <span style="color: #50a14f;">"\\end{multicols}\\end{minipage}"</span>)
                                   (<span style="color: #a626a4;">if</span> bar 2 0)
                                   (<span style="color: #a626a4;">if</span> hard? (length widths) cols)
-                                  (replace-regexp-in-string column-break <span style="color: #50a14f;">"\\\\columnbreak"</span> contents)))
+                                  (replace-regexp-in-string org--parallel-column-break-re <span style="color: #50a14f;">"\\\\columnbreak"</span> contents)))
                   ((guard (not hard?))
                    (format <span style="color: #50a14f;">"&lt;div style=\"column-count: %s;%s\"&gt;%s&lt;/div&gt;"</span>
                            cols (<span style="color: #a626a4;">if</span> bar (format <span style="color: #50a14f;">" column-rule: 1px solid %s;"</span> color) <span style="color: #50a14f;">""</span>) contents))
@@ -1773,7 +1776,7 @@ AS A SECTION
 </span>                  (_ (<span style="color: #a626a4;">let</span> ((columns (<span style="color: #a626a4;">cl-loop</span> for (width . more) on widths
                                              collect (format <span style="color: #50a14f;">"&lt;div style=\"width: %s; margin: 10px; border-right: %s;\"&gt;"</span>
                                                              width (<span style="color: #a626a4;">if</span> (<span style="color: #a626a4;">and</span> bar more) (format <span style="color: #50a14f;">"4px solid %s"</span> color) <span style="color: #50a14f;">"none"</span>))))
-                           (chunks (split-string contents column-break)))
+                           (chunks (split-string contents org--parallel-column-break-re)))
                        (format <span style="color: #50a14f;">"&lt;div style=\"display: flex; justify-content: space-between; align-items: flex-start;\"&gt;%s&lt;/div&gt;"</span>
                                (concat (car columns)
                                        (car chunks)
@@ -2539,8 +2542,8 @@ rational root equivales perfect power.
 \begin{align*}
 &amp; 1 + 1
 \\ = &amp; \quad \osbeHint{\osbeBetween{\text{“1” abbreviates “$\suc \zero$”}}}{\osbeBetweenFold} \notag \\ &amp; \suc \zero + \suc \zero
-\\ = &amp; \quad \osbeHint{\osbeBetween{\begin{array}{@{}l@{}} \text{Addition is defined by moving the} \\ \text{$\suc$-s from the left argument to the} \\ \text{right.} \\  \\ \text{That is, we define $x + y$ by considering} \\ \text{the possible $shape$ of $x$, which could} \\ \text{only be a $\zero$ or a $\suc$-cessor.} \\  \\ \text{When $x$ is zero, there are no $\suc$-s} \\ \text{to move to the right, so we yield the} \\ \text{right:} \\ \begin{aligned}[t] \zero + n = n   \qquad \cssId{mjx-eqn:Base_Case}{{\color{teal}\text{(Base Case)}}} \end{aligned} \\ \text{When $x$ is a $\suc$, we move the $\suc$} \\ \text{to the right, and continue to try adding:} \\ \begin{aligned}[t] \suc m + n = m + \suc n   \qquad \cssId{mjx-eqn:Inductive_Step}{{\color{teal}\text{(Inductive Step)}}} \end{aligned} \\ \text{Since we're moving a $\suc$ at each step,} \\ \text{eventually we'll hit the $\href{#mjx-eqn%3ABase_Case}{\text{(Base Case)}}$ and be} \\ \text{done adding.} \\  \\ \text{For now, we apply the $\href{#mjx-eqn%3AInductive_Step}{\text{(Inductive Step)}}$.} \end{array}}}{\osbeBetweenFold} \notag \\ &amp; \zero + \suc (\suc \zero)
-\\ = &amp; \quad \osbeHint{\osbeBetween{\text{Using the $\href{#mjx-eqn%3ABase_Case}{\text{(Base Case)}}$ of addition}}}{\osbeBetweenFold} \notag \\ &amp; \suc (\suc \zero)
+\\ = &amp; \quad \osbeHint{\osbeBetween{\begin{array}{@{}l@{}} \text{Addition is defined by moving the} \\ \text{$\suc$-s from the left argument to the} \\ \text{right.} \\  \\ \text{That is, we define $x + y$ by considering} \\ \text{the possible $shape$ of $x$, which could} \\ \text{only be a $\zero$ or a $\suc$-cessor.} \\  \\ \text{When $x$ is zero, there are no $\suc$-s} \\ \text{to move to the right, so we yield the} \\ \text{right:} \\ \begin{aligned}[t] \zero + n = n   \qquad \cssId{mjx-eqn:Base_Case}{{\color{teal}\text{(Base Case)}}} \end{aligned} \\ \text{When $x$ is a $\suc$, we move the $\suc$} \\ \text{to the right, and continue to try adding:} \\ \begin{aligned}[t] \suc m + n = m + \suc n   \qquad \cssId{mjx-eqn:Inductive_Step}{{\color{teal}\text{(Inductive Step)}}} \end{aligned} \\ \text{Since we're moving a $\suc$ at each step,} \\ \text{eventually we'll hit the $\eqref{Base Case}$ and be} \\ \text{done adding.} \\  \\ \text{For now, we apply the $\eqref{Inductive Step}$.} \end{array}}}{\osbeBetweenFold} \notag \\ &amp; \zero + \suc (\suc \zero)
+\\ = &amp; \quad \osbeHint{\osbeBetween{\text{Using the $\eqref{Base Case}$ of addition}}}{\osbeBetweenFold} \notag \\ &amp; \suc (\suc \zero)
 \\ = &amp; \quad \osbeHint{\osbeBetween{\text{Switching to ‘conventional’ notation}}}{\osbeBetweenFold} \notag \\ &amp; 2
 \end{align*}
 <hr />
