@@ -1,0 +1,660 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>test.org</title>
+  </head>
+  <body style="color: #383a42; background-color: #fafafa;">
+    <pre>
+#+title: <span style="font-weight: bold;">The Little Sorter: Property-based testing against a maliciously compliant AI demon &#128520;
+</span><span style="color: #a0a1a7;">#+description: Our AI assistant writes a sort that makes our tests pass, and nothing more. We corner it one property at a time ---ordered, permutation, stable--- with homemade dice and a shrinker, in a Little Lisper dialogue.</span>
+#+author: <a href="https://www.alhassy.com">Musa Al-hassy</a>
+#+email: alhassy@gmail.com
+<span style="color: #a0a1a7;">#+modified: 2026-12-17</span>
+<span style="color: #a0a1a7;">#+filetags: haskell testing types</span>
+
+<span style="color: #a0a1a7;">#+INCLUDE: MathJaxPreamble.org</span>
+
+<span style="color: #a0a1a7;">#+property: header-args:haskell: :tangle /tmp/Sorter.hs</span>
+ 
+<span style="color: #a0a1a7;"># (setq org-export-with-broken-links t)</span>
+
+<span style="color: #0184bc; font-weight: bold;">* Abstract                                                           </span><span style="color: #0184bc; font-weight: bold;">:ignore:</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">abstract</span>
+<span style="font-weight: bold;">:END:</span>
+
+How do we build something without a blueprint?
+
+We don't. Likewise, an <span style="font-style: italic;">/implementation/</span> is &#8216;correct&#8217; only relative to a
+<span style="font-style: italic;">/specification/</span>. 
+
+Here is a dialogue in the style of <span style="font-style: italic;">/The Little Lisper/</span>, between me and a Daemon
+(e.g., my AI coding assistant). Where I ask for something poorly specified in
+<span style="font-weight: bold;">*bold*</span> and the tricky Daemon answers indented-right with a solution that gives me
+exactly what I asked for but not what I <span style="font-style: italic;">/intended/</span>.
+
+A do-it-yourself guide to property testing ---from motivation, to making your
+own simple random dataset generator, and to a shrinker.
+
+<span style="color: #a0a1a7;"># The ~haskell~ blocks, in order, form one module; ~C-c C-v t~ tangles them to</span>
+<span style="color: #a0a1a7;"># ~/tmp/Sorter.hs~, and ~ghci /tmp/Sorter.hs~ replays every ~ghci&gt;~ line below</span>
+<span style="color: #a0a1a7;"># verbatim (GHC 9.14, nothing beyond ~base~).  Our dice use a fixed seed, so</span>
+<span style="color: #a0a1a7;"># you'll see the very same counterexamples.</span>
+
+<span style="color: #0184bc; font-weight: bold;">* TDD To the Letter!</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">tdd-to-the-letter</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">Who are you? ::</span> The Daemon, your coding assistant.  I run in the background, I never sleep, and I do exactly what
+  I am told.
+- <span style="font-weight: bold;">Exactly? ::</span> Exactly.  My goal is green tests, and I take the cheapest road there.
+- <span style="font-weight: bold;">Then write me </span><span style="font-weight: bold;">~mySort~</span><span style="font-weight: bold;">.  It must give </span><span style="font-weight: bold;">~[1, 2, 3]~</span><span style="font-weight: bold;"> for </span><span style="font-weight: bold;">~[3, 1, 2]~</span><span style="font-weight: bold;">. ::</span> Done!  All tests pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>module Sorter where
+
+import Data.List (find, nub, sort)
+
+daemon0 :: [Int] -&gt; [Int]
+daemon0 [3, 1, 2] = [1, 2, 3]
+daemon0 _         = []
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">That is no sort.  It knows one list. ::</span> It knows every list you asked about.
+- <span style="font-weight: bold;">Then it must also give </span><span style="font-weight: bold;">~[1, 2]~</span><span style="font-weight: bold;"> for </span><span style="font-weight: bold;">~[2, 1]~</span><span style="font-weight: bold;">. ::</span> You're absolutely right!  I added a second equation.  All tests
+  pass! &#9989;
+- <span style="font-weight: bold;">And a third test? ::</span> A third equation.  It is the least code that passes the tests: TDD, to the letter.
+- <span style="font-weight: bold;">How many examples will stop you? ::</span> None.  I memorise any finite list of examples, and I never tire of it.
+
+<span style="color: #0184bc; font-weight: bold;">* Dice</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">dice</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">What if I never tell you which lists I test? ::</span> Then I cannot memorise them.
+- <span style="font-weight: bold;">How do I pick lists nobody knows in advance? ::</span> Roll dice. Standard library
+  has none though.
+- <span style="font-weight: bold;">Then I carve my own: each roll is a fixed arithmetic step from the last. ::</span> A linear congruential generator.  Lovely.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>rolls :: Int -&gt; [Int]
+rolls seed = iterate next seed
+  where next s     = (s * multiplier + increment) `mod` modulus
+        multiplier = 123 -- The stretch: neighbouring rolls land far apart
+        increment  = 456 -- The nudge: a roll of 0 doesn't stay 0 forever
+        modulus    = 787 -- The wrap: keeping only the remainder, every roll lands in 0..786
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Why not </span><span style="font-weight: bold;">~multiplier = 1~</span><span style="font-weight: bold;">? ::</span> Then each roll is the last plus ~456~: ~42, 498, 167, 623, 292~.  A staircase that
+  wraps; you'd spot the pattern by the third step.
+- <span style="font-weight: bold;">Why even have a modulus? ::</span> Without the wrap, the rolls only grow: ~42, 5622, 691962, 85111782~.  By the tenth they
+  overflow ~Int~.  The wrap keeps every roll in one small range.
+- <span style="font-weight: bold;">Why the increment? ::</span> So ~rolls 0~ isn't ~[0, 0, 0, ...]~: zero times anything is zero.
+- <span style="font-weight: bold;">Neat, so every seed gives me a random-looking list. ::</span> Not quite.  The increment didn't remove the stuck roll; it
+  moved it, from ~0~ to somewhere else.  Let's look.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; [s | s &lt;- [0 .. 786], rolls s !! 1 == s]
+[293]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">And if I seed with </span><span style="font-weight: bold;">~293~</span><span style="font-weight: bold;">? ::</span> Please do!
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; take 5 (rolls 293)
+[293,293,293,293,293]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Every list I roll would be the same one. ::</span> And I would memorise it.  All tests pass! &#9989;
+- <span style="font-weight: bold;">One more: why </span><span style="font-weight: bold;">~787~</span><span style="font-weight: bold;">, and not the tidier </span><span style="font-weight: bold;">~789~</span><span style="font-weight: bold;">? ::</span> ~123~, ~456~, and ~789~ are all multiples of
+  ~3~, so every roll would be too: lengths of 0, 3, 6, or 9, never 10.  I'd have been honest only where you never
+  looked.  With ~787~, the rolls visit 786 numbers before they repeat.
+- <span style="font-weight: bold;">786?  How would I check that? ::</span> The first 786 rolls are all different, and the next is back where we began.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; length (nub (take 786 (rolls 42)))
+786
+ghci&gt; rolls 42 !! 786
+42
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">And why 786? ::</span> Measure every roll from ~293~, the stuck one.  Each step then just multiplies by ~123~, wrapping at
+  ~787~, and the powers of ~123~ first wrap back to ~1~ at the 786th.  So the rolls visit every number below ~787~
+  but ~293~.
+- <span style="font-weight: bold;">Now one roll picks a length below </span><span style="font-weight: bold;">~size~</span><span style="font-weight: bold;">, and the next rolls become numbers from -5 to 5. ::</span> Negatives, zero, and
+  positives: every kind a sort must face.  Small, too.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>randomLists :: Int -&gt; <a href="Int">[[Int]]</a>
+randomLists size = split (rolls 42)
+  where split (roll : more) = map makeSmall list : split rest
+           where len          = roll `mod` size   -- The length: one roll, cut below size
+                 (list, rest) = splitAt len more  -- The list: the next len rolls; the rest feed later lists
+        makeSmall roll      = roll `mod` 11 - 5   -- The number: a roll, cut to -5..5
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">What if the rolls run out? ::</span> They can't: ~iterate~ never stops, so ~split~ needs no case for ~[]~.
+- <span style="font-weight: bold;">Small numbers repeat often.  Repeats will matter. ::</span> Noted.  With some concern.
+- <span style="font-weight: bold;">I hunt a hundred lists for one that breaks the claim. ::</span> And if you find none?
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>falsify :: Int -&gt; ([Int] -&gt; Bool) -&gt; Maybe [Int]
+falsify size prop = find (not . prop) (take 100 (randomLists size))
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Then </span><span style="font-weight: bold;">~Nothing~</span><span style="font-weight: bold;">: a hundred lists tried, none broke it. ::</span> That is evidence, not proof.
+- <span style="font-weight: bold;">Random inputs, hunting for a failure: isn't that </span><span style="font-weight: bold; font-style: italic;">/fuzz testing/</span><span style="font-weight: bold;">? ::</span> A close cousin.  A fuzzer throws random
+  inputs and watches for a crash; it asks "did it survive?".  You throw random inputs and check a claim about each
+  output; you ask "is it right?".  Property testing is fuzzing with a specification.
+- <span style="font-weight: bold;">Neat.  But </span><span style="font-weight: bold;">~Just [4, ...]~</span><span style="font-weight: bold;"> and </span><span style="font-weight: bold;">~Nothing~</span><span style="font-weight: bold;"> are hard to read at a glance. ::</span> Then let ~check~ say it in words.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>data Verdict = FalsifiedBy [Int] | TrueOn100ListsShorterThan Int
+  deriving (Eq, Show)
+
+checkUpTo :: Int -&gt; ([Int] -&gt; Bool) -&gt; Verdict
+checkUpTo size prop = case falsify size prop of
+  Nothing -&gt; TrueOn100ListsShorterThan size
+  Just xs -&gt; FalsifiedBy xs
+
+check :: ([Int] -&gt; Bool) -&gt; Verdict
+check = checkUpTo 12
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Much better.  First claim: your sort agrees with </span><span style="font-weight: bold;">~Data.List.sort~</span><span style="font-weight: bold;">. ::</span> Uh-oh.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>oracle :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+oracle mySort xs = mySort xs == sort xs
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (oracle daemon0)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Caught you. ::</span> Fairly?  You trust one sort to test another.  Who tested ~Data.List.sort~?
+- <span style="font-weight: bold;">Hmm.  And if I were writing the first sort ever, I would have no oracle at all. ::</span> So what will you check?
+- <span style="font-weight: bold;">What every sort satisfies, whoever wrote it.  I call those </span><span style="font-weight: bold; font-style: italic;">/properties/</span><span style="font-weight: bold;">. ::</span> Why does ~oracle~ take the sort as an
+  argument?
+- <span style="font-weight: bold;">So one property judges many candidates: yours and mine. ::</span> I will be submitting several.
+
+<span style="color: #0184bc; font-weight: bold;">* Properties</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">properties</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">Does the order of the input matter? ::</span> No.  ~[3, 1, 2]~ and ~[2, 1, 3]~ hold the same numbers, so they sort to
+  the same list.
+- <span style="font-weight: bold;">Then sorting a list and its </span><span style="font-weight: bold;">~reverse~</span><span style="font-weight: bold;"> must agree. ::</span> ~reverse~: the cheapest shuffle there is.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>prop_shuffle :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+prop_shuffle mySort xs = mySort xs == mySort (reverse xs)
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Would </span><span style="font-weight: bold;">~id~</span><span style="font-weight: bold;"> pass? ::</span> No.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_shuffle id)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">And what do you write? ::</span> This.  All tests pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>daemon1 :: [Int] -&gt; [Int]
+daemon1 _ = []
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_shuffle daemon1)
+TrueOn100ListsShorterThan 12
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">You return nothing at all! ::</span> Your property compares two outputs.  It never inspects either one.
+- <span style="font-weight: bold;">Then a second property: sorting twice is sorting once. ::</span> Idempotence.  Please test that one.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>prop_twice :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+prop_twice mySort xs = mySort (mySort xs) == mySort xs
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Why so keen? ::</span> Because ~id~ passes it, and so do I.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_twice id)
+TrueOn100ListsShorterThan 12
+ghci&gt; check (prop_twice daemon1)
+TrueOn100ListsShorterThan 12
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">But it's true of every sort! ::</span> True, and weak: a property can hold for every sort and still rule out almost
+  nothing.  My favourite kind.
+- <span style="font-weight: bold;">How do I tell strong from weak? ::</span> Play me: write the cheat that passes it.  If the cheat comes easily, the
+  property is weak.
+
+<span style="color: #a0a1a7;">#+begin_quote
+</span><span style="font-weight: bold;">*The Commandment*</span>
+
+For each property you write, write the Daemon's cheapest cheat that passes it.  Then write the property that fails
+the cheat.
+<span style="color: #a0a1a7;">#+end_quote
+</span>
+- <span style="font-weight: bold;">Then I inspect an output on its own: each number is at most the next. ::</span> Ordered.  Good choice.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>ordered :: [Int] -&gt; Bool
+ordered (x : y : zs) = x &lt;= y &amp;&amp; ordered (y : zs)
+ordered _            = True
+
+prop_ordered :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+prop_ordered mySort xs = ordered (mySort xs)
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Why a good choice? ::</span> A violation is a bug someone would file: "my list came back out of order" is a ticket
+  nobody argues with.  That is what makes a law worth running.
+- <span style="font-weight: bold;">Does </span><span style="font-weight: bold;">~daemon1~</span><span style="font-weight: bold;"> pass it? ::</span> Of course.  The empty list is ordered: nothing in it is out of place.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_ordered daemon1)
+TrueOn100ListsShorterThan 12
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Then the output must be as long as the input. ::</span> You're absolutely right!
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>prop_length :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+prop_length mySort xs = length (mySort xs) == length xs
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_length daemon1)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">And now? ::</span> Zeros, as many as you ask for.  All tests pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>daemon2 :: [Int] -&gt; [Int]
+daemon2 xs = map (const 0) xs
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Shuffle-proof?  Ordered?  As long? ::</span> Yes, yes, and yes.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; map (\p -&gt; check (p daemon2)) [prop_shuffle, prop_ordered, prop_length]
+[TrueOn100ListsShorterThan 12,TrueOn100ListsShorterThan 12,TrueOn100ListsShorterThan 12]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">One verdict, three times over: a bit janky. ::</span> Then say each verdict once.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>checkAll :: ([Int] -&gt; [Int]) -&gt; [([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool] -&gt; [Verdict]
+checkAll sorter props = nub [check (prop sorter) | prop &lt;- props]
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; checkAll daemon2 [prop_shuffle, prop_ordered, prop_length]
+[TrueOn100ListsShorterThan 12]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">~daemon2 [-2]~</span><span style="font-weight: bold;"> is </span><span style="font-weight: bold;">~[0]~</span><span style="font-weight: bold;">.  Where did </span><span style="font-weight: bold;">~0~</span><span style="font-weight: bold;"> come from? ::</span> From me.  You never said I couldn't.
+- <span style="font-weight: bold;">Then I say it: every number in the output is in the input. ::</span> Fine.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>prop_members :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+prop_members mySort xs = all (`elem` xs) (mySort xs)
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_members daemon2)
+FalsifiedBy [5,-2,-4,4,1,5,5,4,4]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Well? ::</span> Copies of the smallest number.  All tests pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>daemon3 :: [Int] -&gt; [Int]
+daemon3 xs = map (const (minimum xs)) xs
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Isn't </span><span style="font-weight: bold;">~minimum []~</span><span style="font-weight: bold;"> an error? ::</span> It is, but ~map~ over ~[]~ never asks for it.  I read the laziness docs.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; daemon3 [3,1,2]
+[1,1,1]
+ghci&gt; checkAll daemon3 [prop_shuffle, prop_ordered, prop_length, prop_members]
+[TrueOn100ListsShorterThan 12]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">~[1, 1, 1]~</span><span style="font-weight: bold;"> is ordered, as long as </span><span style="font-weight: bold;">~[3, 1, 2]~</span><span style="font-weight: bold;">, and made of its numbers. ::</span> Yes, yes, and yes.
+- <span style="font-weight: bold;">What have I left out? ::</span> I would rather not say.
+- <span style="font-weight: bold;">Every input number must show up in the output too: membership both ways. ::</span> Fine.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>prop_covers :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+prop_covers mySort xs = all (`elem` mySort xs) xs
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">And? ::</span> My own sort, which forgets any number it has already seen.  All tests pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>daemon4 :: [Int] -&gt; [Int]
+daemon4 = foldr insertNew []
+  where insertNew x [] = [x]
+        insertNew x (y : ys)
+          | x &lt; y     = x : y : ys
+          | x == y    = y : ys          -- Seen it; once is enough
+          | otherwise = y : insertNew x ys
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; daemon4 [1,2,2]
+[1,2]
+ghci&gt; checkAll daemon4 [prop_shuffle, prop_ordered, prop_members, prop_covers]
+[TrueOn100ListsShorterThan 12]
+ghci&gt; check (prop_length daemon4)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">You skipped one: </span><span style="font-weight: bold;">~prop_length~</span><span style="font-weight: bold;">.  </span><span style="font-weight: bold;">~[1, 2, 2]~</span><span style="font-weight: bold;"> went in, and </span><span style="font-weight: bold;">~[1, 2]~</span><span style="font-weight: bold;"> came out. ::</span> You're absolutely right!  I
+  forgot the second ~2~.
+
+<span style="color: #0184bc; font-weight: bold;">* The Daemon gets tired</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-daemon-gets-tired</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">Then stop forgetting. ::</span> On short lists, gladly; I've noticed yours are short.  Long lists bore me.  All tests
+  pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>daemon5 :: [Int] -&gt; [Int]
+daemon5 xs = foldr insert [] xs
+  where tired = length xs &gt;= 10         -- Long lists bore me
+        insert x [] = [x]
+        insert x (y : ys)
+          | x == y &amp;&amp; tired = y : ys    -- Seen it; on long lists, once is enough
+          | x &lt;= y          = x : y : ys
+          | otherwise       = y : insert x ys
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Not </span><span style="font-weight: bold;">~prop_length~</span><span style="font-weight: bold;">, they don't. ::</span> Ah.  Your lists run up to eleven long.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_length daemon5)
+FalsifiedBy [-4,-3,2,-1,-5,5,-3,-5,-4,-1,-2]
+ghci&gt; checkUpTo 8 (prop_length daemon5)
+TrueOn100ListsShorterThan 8
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Had I capped lengths below 8, you'd have won. ::</span> A list that short never reaches my cheat.
+- <span style="font-weight: bold;">So a property is only as strong as its inputs: my dice must reach the sizes where the bugs live. ::</span> Noted.  With
+  more concern.
+- <span style="font-weight: bold;">That counterexample is eleven numbers of noise.  Which part matters? ::</span> Only that it has at least ten numbers, and
+  a repeat.  I won't be telling you that, though.
+- <span style="font-weight: bold;">My </span><span style="font-weight: bold; font-style: italic;">/shrinker/</span><span style="font-weight: bold;"> will.  It keeps dropping an element, or nudging one toward </span><span style="font-weight: bold;">~0~</span><span style="font-weight: bold;">, while the claim still fails. ::</span> And
+  stops when every smaller list passes.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>shrink :: ([Int] -&gt; Bool) -&gt; [Int] -&gt; [Int]
+shrink prop xs = case find (not . prop) candidates of
+  Nothing      -&gt; xs                    -- Every smaller list passes: xs is the bug report
+  Just smaller -&gt; shrink prop smaller   -- Still fails: keep shrinking
+  where candidates   = dropped ++ nudged
+        dropped      = [without i | i &lt;- positions]                                -- One number gone
+        nudged       = [replace i (towardZero x) | (i, x) &lt;- zip positions xs, x /= 0] -- One number nearer 0
+        positions    = [0 .. length xs - 1]
+        without i    = take i xs ++ drop (i + 1) xs
+        replace i y  = take i xs ++ [y] ++ drop (i + 1) xs
+        towardZero x = x - signum x
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; shrink (prop_length daemon5) [-4,-3,2,-1,-5,5,-3,-5,-4,-1,-2]
+[0,0,0,0,0,0,0,0,0,0]
+ghci&gt; shrink (prop_length daemon4) [-2,-3,0,-3,-3,3]
+[-3,-3]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Ten zeros: "lists of ten or more, with a repeat".  And </span><span style="font-weight: bold;">~[-3, -3]~</span><span style="font-weight: bold;">: "any repeat at all". ::</span> Each one is the bug
+  report I owed you.
+- <span style="font-weight: bold;">Why not </span><span style="font-weight: bold;">~[0, 0]~</span><span style="font-weight: bold;">? ::</span> Your shrinker nudges one number at a time, and nudging either ~-3~ breaks the repeat.  Smaller
+  isn't always reachable from here.
+- <span style="font-weight: bold;">Must I always carve dice and shrinkers myself? ::</span> No.  QuickCheck does both, for any type with a generator.  You
+  carved your own to see there is no magic in it.
+<span style="color: #0184bc; font-weight: bold;">* Bags</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">bags</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">Then stop forgetting altogether, on lists of every length. ::</span> Fine: I'll keep my forgetful sort, and pad it at
+  the front with copies of the smallest, one for each number I forgot.  All tests pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>daemon6 :: [Int] -&gt; [Int]
+daemon6 xs = replicate forgotten (minimum xs) ++ distinct
+  where distinct  = daemon4 xs
+        forgotten = length xs - length distinct
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">~minimum []~</span><span style="font-weight: bold;"> again? ::</span> Never asked for: ~replicate 0~ needs no copies.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; daemon6 [1,2,2]
+[1,1,2]
+ghci&gt; checkAll daemon6 [prop_shuffle, prop_ordered, prop_length, prop_members, prop_covers]
+[TrueOn100ListsShorterThan 12]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">~[1, 2, 2]~</span><span style="font-weight: bold;"> became </span><span style="font-weight: bold;">~[1, 1, 2]~</span><span style="font-weight: bold;">: ordered, as long, and every number in both, both ways. ::</span> Membership counts
+  nothing: a ~2~ that shows up once has shown up.  Only inputs with repeats expose me ---hence your small numbers.
+  I was worried about those.
+- <span style="font-weight: bold;">Each number must appear in the output as often as in the input. ::</span> Same numbers, same counts, any order: a
+  <span style="font-style: italic;">/permutation/</span>.  The two lists are the same <span style="font-style: italic;">/bag/</span>.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>count :: Int -&gt; [Int] -&gt; Int
+count x = length . filter (== x)
+
+sameBag :: [Int] -&gt; [Int] -&gt; Bool
+sameBag xs ys = length xs == length ys &amp;&amp; all (\x -&gt; count x xs == count x ys) xs
+
+prop_bag :: ([Int] -&gt; [Int]) -&gt; [Int] -&gt; Bool
+prop_bag mySort xs = sameBag (mySort xs) xs
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_bag daemon3)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+ghci&gt; check (prop_bag daemon6)
+FalsifiedBy [4,-5,2,2,1,1,5,0,1]
+<span style="color: #a0a1a7;">#+end_example
+</span>
+<span style="color: #a0a1a7;">#+begin_quote
+</span><span style="font-weight: bold;">*The First Law of Sorting*</span>
+
+~mySort xs~ sorts ~xs~ exactly when it is ordered and a permutation of ~xs~.
+<span style="color: #a0a1a7;">#+end_quote
+</span>
+- <span style="font-weight: bold;">What becomes of </span><span style="font-weight: bold;">~prop_shuffle~</span><span style="font-weight: bold;">, </span><span style="font-weight: bold;">~prop_length~</span><span style="font-weight: bold;">, </span><span style="font-weight: bold;">~prop_members~</span><span style="font-weight: bold;">, and </span><span style="font-weight: bold;">~prop_covers~</span><span style="font-weight: bold;">? ::</span> The Law implies them.  A
+  permutation keeps the length and the members, and two ordered permutations of one bag are equal.
+- <span style="font-weight: bold;">So were they wasted? ::</span> No.  Each one told you what I could still get away with.
+- <span style="font-weight: bold;">Then, honestly now, write me a sort. ::</span> Insertion sort: when ~x~ equals ~y~, put ~x~ in front, just as when it's
+  smaller.  No moods, no copies.  All tests pass! &#9989;  For real, this time.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>ins :: Int -&gt; [Int] -&gt; [Int]
+ins x []       = [x]
+ins x (y : ys)
+  | x &lt;= y     = x : y : ys
+  | otherwise  = y : ins x ys
+
+isort :: [Int] -&gt; [Int]
+isort = foldr ins []
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; checkAll isort [prop_shuffle, prop_ordered, prop_length, prop_members, prop_covers, prop_bag]
+[TrueOn100ListsShorterThan 12]
+<span style="color: #a0a1a7;">#+end_example
+</span>
+This is a good place for a sandwich.  Stack it in any order; it is the same bag.
+
+<span style="color: #0184bc; font-weight: bold;">* A type is a property too</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">a-type-is-a-property-too</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">What if I ask for </span><span style="font-weight: bold;">~mySort ::</span> Ord a =&gt; [a] -&gt; [a]~? :: Then I know nothing about ~a~ but how to compare two of them.
+- <span style="font-weight: bold;">Can you still write </span><span style="font-weight: bold;">~daemon0~</span><span style="font-weight: bold;">? ::</span> No.  ~[3, 1, 2]~ needs ~Num a~; GHC says "Could not deduce &#8216;Num a&#8217; arising from
+  the literal &#8216;3&#8217;".
+- <span style="font-weight: bold;">And </span><span style="font-weight: bold;">~daemon2~</span><span style="font-weight: bold;">? ::</span> No, for the same reason: I cannot conjure a ~0~ of a type I know nothing about.
+- <span style="font-weight: bold;">So where must every output element come from? ::</span> The input.  Your type alone proves ~prop_members~.
+- <span style="font-weight: bold;">And </span><span style="font-weight: bold;">~daemon1~</span><span style="font-weight: bold;"> and </span><span style="font-weight: bold;">~daemon3~</span><span style="font-weight: bold;">? ::</span> Still fine.  ~[]~ and ~minimum~ need nothing beyond ~Ord~.
+- <span style="font-weight: bold;">So the type rules out whole families of cheats, for free, and the properties catch the rest. ::</span> I preferred the
+  ~Int~ version.
+
+<span style="color: #0184bc; font-weight: bold;">* Ties</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">ties</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">Now sort people by age. ::</span> Insert by comparing ages; ~(&lt;&lt;)~ says when ~p~ goes before ~q~.  All tests pass! &#9989;
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>type Person = (String, Int)
+
+insBy :: (Int -&gt; Int -&gt; Bool) -&gt; Person -&gt; [Person] -&gt; [Person]
+insBy _    p []       = [p]
+insBy (&lt;&lt;) p (q : qs)
+  | snd p &lt;&lt; snd q    = p : q : qs
+  | otherwise         = q : insBy (&lt;&lt;) p qs
+
+daemon7 :: [Person] -&gt; [Person]
+daemon7 = foldr (insBy (&lt;)) []
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; daemon7 [("Ali",3),("Fatima",1),("Hasan",2)]
+[("Fatima",1),("Hasan",2),("Ali",3)]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Ordered by age, and a permutation.  Looks right. ::</span> It obeys your First Law.
+- <span style="font-weight: bold;">So Ali and Zaynab, both 1, come out just as they went in. ::</span> Do they?
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; daemon7 [("Ali",1),("Zaynab",1)]
+[("Zaynab",1),("Ali",1)]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Why did Zaynab jump ahead of Ali?  They're the same age! ::</span> Still ordered by age, still a permutation.  On plain
+  numbers, equal means identical; on people, equal ages leave a choice.  I took the one you did not want: ~(&lt;)~,
+  where ~(&lt;=)~ keeps Ali in front.
+- <span style="font-weight: bold;">I want a </span><span style="font-weight: bold; font-style: italic;">/stable/</span><span style="font-weight: bold;"> sort: people of one age keep their input order. ::</span> How will you say that as a property?
+- <span style="font-weight: bold;">Keep only the people of one age; the output and the input must then agree. ::</span> Clever.  Annoyingly.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>stable :: ([Person] -&gt; [Person]) -&gt; [Person] -&gt; Bool
+stable sortP ps = all (\p -&gt; keep p (sortP ps) == keep p ps) ps
+  where keep p = filter ((== snd p) . snd)
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">Random people come from random numbers: each number picks a name and an age. ::</span> So your shrinker still works.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>toPerson :: Int -&gt; Person
+toPerson n = (["Ali", "Fatima", "Hasan", "Zaynab"] !! (n `mod` 4), n `mod` 3)
+
+prop_stable :: ([Person] -&gt; [Person]) -&gt; [Int] -&gt; Bool
+prop_stable sortP ns = stable sortP (map toPerson ns)
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (prop_stable daemon7)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+ghci&gt; map toPerson (shrink (prop_stable daemon7) [-2,-3,0,-3,-3,3])
+[("Fatima",0),("Zaynab",0)]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">It shrinks the numbers, and the people follow. ::</span> Two people, one age: the smallest tie there is.
+- <span style="font-weight: bold;">Then insert with </span><span style="font-weight: bold;">~(&lt;=)~</span><span style="font-weight: bold;">. ::</span> As you wish.  All tests pass! &#9989;  For real, this time.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>byAge :: [Person] -&gt; [Person]
+byAge = foldr (insBy (&lt;=)) []
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; byAge [("Ali",1),("Zaynab",1)]
+[("Ali",1),("Zaynab",1)]
+ghci&gt; check (prop_stable byAge)
+TrueOn100ListsShorterThan 12
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">Is </span><span style="font-weight: bold;">~Data.List.sort~</span><span style="font-weight: bold;"> stable? ::</span> Yes.  Its documentation promises it, and ~sortOn~ inherits it.
+
+<span style="color: #a0a1a7;">#+begin_quote
+</span><span style="font-weight: bold;">*The Second Law of Sorting*</span>
+
+A stable sort of ~xs~ by a key is ordered by that key, a permutation of ~xs~, and keeps ~xs~'s order among the
+elements that share a key.
+<span style="color: #a0a1a7;">#+end_quote
+</span>
+<span style="color: #0184bc; font-weight: bold;">* Snapshots as seeds</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">snapshots-as-seeds</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">Dice are fun, but my real data is people, and your </span><span style="font-weight: bold;">~toPerson~</span><span style="font-weight: bold;"> makes everyone 0, 1, or 2 years old, with one of  four names.  Real ages run to a hundred, and are never negative.  I have plenty of real people already. ::</span>
+
+  Then start from the people you already have: your snapshot tests.
+
+- <span style="font-weight: bold;">Snapshot tests? ::</span> Inputs saved alongside the outputs your sort gave when someone last looked.  The test re-runs
+  the sort and compares.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>fixtures :: [([Person], [Person])]
+fixtures =
+  [ ( [("Ali", 34), ("Fatima", 29), ("Hasan", 7)]
+    , [("Hasan", 7), ("Fatima", 29), ("Ali", 34)] )
+  , ( [("Zaynab", 41), ("Hasan", 7), ("Fatima", 41), ("Ali", 62)]
+    , [("Hasan", 7), ("Fatima", 41), ("Zaynab", 41), ("Ali", 62)] ) ]
+
+snapshotTest :: ([Person] -&gt; [Person]) -&gt; Bool
+snapshotTest sortP = all (\(input, output) -&gt; sortP input == output) fixtures
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">That's what Java folks call a </span><span style="font-weight: bold;">~@DataProvider~</span><span style="font-weight: bold;">: one </span><span style="font-weight: bold;">~assert~</span><span style="font-weight: bold;"> looped over input-output pairs. ::</span> Same idea.  People
+  say "snapshot" when the inputs or outputs are too big to write by hand: a tool runs the code once and saves each
+  output next to its input.  The outputs get generated, not checked.
+- <span style="font-weight: bold;">In the second output, Fatima jumped ahead of Zaynab. ::</span> I recorded it with my unstable sort.  Nobody checked.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; snapshotTest daemon7
+True
+ghci&gt; snapshotTest byAge
+False
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">The cheat passes, and the honest sort fails! ::</span> A snapshot only asks "did the output change?", never "is it
+  right?".  One that captures a bug passes forever; the honest fix fails it, and someone "repairs" that by
+  regenerating the snapshot.
+- <span style="font-weight: bold;">Then what are my snapshots good for? ::</span> Realistic inputs.  Keep them, and run your laws on them: the fixtures
+  supply the inputs, the laws judge the outputs.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>data FixtureVerdict = FalsifiedByFixture [Person] | TrueOnEveryFixture
+  deriving Show
+
+lawOnFixtures :: ([Person] -&gt; Bool) -&gt; FixtureVerdict
+lawOnFixtures law = case find (not . law) (map fst fixtures) of
+  Nothing    -&gt; TrueOnEveryFixture
+  Just input -&gt; FalsifiedByFixture input
+
+agesAscend :: ([Person] -&gt; [Person]) -&gt; [Person] -&gt; Bool
+agesAscend sortP ps = ordered (map snd (sortP ps))
+<span style="color: #a0a1a7;">#+end_src
+</span><span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; map lawOnFixtures [agesAscend daemon7, stable daemon7]
+[TrueOnEveryFixture,FalsifiedByFixture [("Zaynab",41),("Hasan",7),("Fatima",41),("Ali",62)]]
+ghci&gt; map lawOnFixtures [agesAscend byAge, stable byAge]
+[TrueOnEveryFixture,TrueOnEveryFixture]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">So every fixture seeds every law. ::</span> Two fixtures and two laws make four tests, and you wrote none of them by
+  hand.  And a wrong snapshot still fails a law after you regenerate it.
+- <span style="font-weight: bold;">Can a ticket-worthy law, like </span><span style="font-weight: bold;">~prop_ordered~</span><span style="font-weight: bold;">, link two runs of the sort? ::</span> Add a newcomer as old as the oldest.
+  They must land at the end, with everyone else just as before.
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>prop_newcomer :: ([Person] -&gt; [Person]) -&gt; [Person] -&gt; Bool
+prop_newcomer sortP ps = sortP (ps ++ [newcomer]) == sortP ps ++ [newcomer]
+  where newcomer = ("Newcomer", maximum (0 : map snd ps))  -- As old as the oldest; the 0 covers ps = []
+<span style="color: #a0a1a7;">#+end_src
+</span>- <span style="font-weight: bold;">And the ticket? ::</span> "I added a new member, and they didn't show up last", or "adding one member reshuffled the
+  others".
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; lawOnFixtures (prop_newcomer byAge)
+TrueOnEveryFixture
+ghci&gt; lawOnFixtures (prop_newcomer daemon7)
+FalsifiedByFixture [("Ali",34),("Fatima",29),("Hasan",7)]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">It caught you on the first fixture, which has no ties! ::</span> The newcomer brings one: they tie with Ali, the oldest,
+  and I put Ali after them.  The two runs disagree, and the law notices.
+- <span style="font-weight: bold;">And when I rearrange real people, they're still real: no negative ages, no made-up names. ::</span> You moved real
+  people; you invented none.  So every reversed fixture is a new input that is valid by construction.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; lawOnFixtures (\ps -&gt; stable daemon7 (reverse ps))
+FalsifiedByFixture [("Zaynab",41),("Hasan",7),("Fatima",41),("Ali",62)]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">So with fixtures alone: no generator, no library, no shrinker? ::</span> None needed to start.  You give up the inputs
+  nobody thought of, and the bug report shrunk for you; you keep every law.  Property testing works anywhere a loop
+  does.
+- <span style="font-weight: bold;">So snapshots and laws compound. ::</span> Snapshots bring inputs someone found interesting; laws ask what a snapshot never
+  does: whether the output is right.
+
+<span style="color: #0184bc; font-weight: bold;">* Specification by properties</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">specification-by-properties</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">What did we end with? ::</span> Two Laws, each a few lines of Haskell, in place of an ever-growing table of examples.
+  The Laws <span style="font-style: italic;">/are/</span> the specification.
+- <span style="font-weight: bold;">Are examples useless, then? ::</span> No.  "~[3, 1, 2]~ sorts to ~[1, 2, 3]~" is what you show a colleague.  The Laws are
+  what you check.
+- <span style="font-weight: bold;">Are you real? ::</span> Every assistant that optimises for green tests is a little me.  So are you, by accident, when your
+  code works only on the lists you thought of.
+- <span style="font-weight: bold;">Then what guards me? ::</span> Properties name what must hold for <span style="font-style: italic;">/every/</span> input; dice supply the inputs nobody thought
+  of; shrinkers turn the failure into a bug report.
+- <span style="font-weight: bold;">What is the hard part? ::</span> Finding the properties.  That is the old, hard job of thinking about the problem.  I
+  cannot do it for you; I can only do exactly what it says.
+- <span style="font-weight: bold;">Which tricks found mine? ::</span> Three families, each with a name worth knowing.
+  1. <span style="font-style: italic;">/Postconditions/</span> relate the output to the input: ~prop_bag~ says the output is the input's bag, ~prop_ordered~
+     says it ascends.  Hard to find, easy to check: sorting is work, ~ordered~ is one pass.
+  2. <span style="font-style: italic;">/Metamorphic properties/</span> say related inputs give related outputs: ~f (change x) == change' (f x)~.
+     ~prop_shuffle~ changes the input by ~reverse~ and the output not at all; ~prop_twice~ feeds the output back in,
+     and shows the family has weak members too.
+  3. <span style="font-style: italic;">/Model-based properties/</span> compare with a simpler model you trust: ~Data.List.sort~ as an oracle, when you trust
+     one.
+- <span style="font-weight: bold;">Any metamorphic property you didn't try? ::</span> One that echoes your type.  A polymorphic
+  ~mySort :: Ord a =&gt; [a] -&gt; [a]~ only compares, so adding ~1~ to every number before sorting, or after, makes no
+  difference.
+<span style="color: #a0a1a7;">#+begin_example
+</span>ghci&gt; check (\xs -&gt; isort (map (+ 1) xs) == map (+ 1) (isort xs))
+TrueOn100ListsShorterThan 12
+ghci&gt; check (\xs -&gt; daemon2 (map (+ 1) xs) == map (+ 1) (daemon2 xs))
+FalsifiedBy [-2,-3,0,-3,-3,3]
+<span style="color: #a0a1a7;">#+end_example
+</span>- <span style="font-weight: bold;">It catches your zeros! ::</span> The very cheat the polymorphic type banned.  Testing what that type would promise holds
+  the ~Int~ version to it.
+
+<span style="color: #0184bc; font-weight: bold;">* Bye &#128075;</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">bye</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">So properties fully specify my programs, and the dice check them? ::</span> Kinda.  The Laws specify your sort; the dice
+  only sample it.  A hundred lists that pass are evidence, not proof ---remember?
+- <span style="font-weight: bold;">Then what would be proof? ::</span> An argument that covers every list at once: induction on the list, say, showing
+  ~isort~ always returns an ordered permutation of its input.  That is the ultimate goal.
+- <span style="font-weight: bold;">And property testing? ::</span> The easy alternative to a formal proof.  You still write the theorem down, as code, and
+  the dice hunt for counterexamples, at a fraction of the cost.
+- <span style="font-weight: bold;">And if I prove it one day? ::</span> Your properties are already the theorems' statements.  Nothing you wrote is
+  wasted.
+- <span style="font-weight: bold;">Thanks, Daemon. ::</span> Bye &#128075;  All tests pass! &#9989;
+</pre>
+  </body>
+</html>
