@@ -1,7 +1,7 @@
 #+title: AlBasmala: How this blog works
 #+description: How my blog is setup (•̀ᴗ•́)و
 #+date: <2020-05-03 Sun>
-#+modified: 2026-10-14
+#+modified: 2026-12-27
 #+filetags: emacs org html css javascript git lisp meta
 #+fileimage: org_logo.png 150 150 no-border
 #+property: header-args :tangle "AlBasmala.el" :results silent :exports code :noeval
@@ -1200,6 +1200,21 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should (= 2 (blog--reading-minutes (concat "<p><code>\\(</code></p>" (words 201 "word") "<p><code>\\)</code></p>"))))
     ;; Not every tag that starts with “pre” is a listing.
     (should (= 2 (blog--reading-minutes (concat "<preface>" (words 201 "word") "</preface>"))))))
+
+(ert-deftest blog-toc-shows-links-as-headings-do ()
+  "Checks that a TOC entry shows a heading's links as rendered, not as typed, without nesting a link or a tooltip."
+  (pcase-dolist (`(,link . ,shown) '(("doc:blog-new-article"      . "blog-new-article")
+                                     ("green:incrementally"       . "<span style=\"color:green;\">incrementally</span>")
+                                     ("kbd:C-h_t"                 . "<kbd style=\"border-color: red\">C-h t</kbd>")
+                                     ("[[tip:Hello][Salam]]"      . "Salam")
+                                     ("[[https://x.org][a site]]" . "a site")
+                                     ("https://x.org"             . "https://x.org")))
+    (let* ((html  (org-export-string-as (format "* Behold %s, here\n:PROPERTIES:\n:CUSTOM_ID: behold\n:END:" link)
+                                        'blog-page t '(:with-toc 2 :section-numbers nil)))
+           (entry (progn (should (string-match "<li><a href=\"#behold\">\\(.*?\\)</a>\\(</li>\\)?" html))
+                         (match-string 1 html))))
+      (should (equal (format "Behold %s, here" shown) (replace-regexp-in-string " +," "," entry)))
+      (should (match-string 2 html)))))
 
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
@@ -2723,17 +2738,21 @@ at the pace of prose; tooltips stay hidden until asked for; footnotes are asides
 formula isn't what we see.
 
 #+begin_src emacs-lisp
+(defun blog--axe-elements (&rest names)
+  "Axes, from the current buffer, every HTML element with one of the given tag NAMES, along with its contents."
+  ;; Plain searches for the closing tags, since one regexp for a whole listing may overflow the regexp stack.
+  (goto-char (point-min))
+  (while (re-search-forward (format "<\\(%s\\)\\>" (s-join "\\|" names)) nil t)
+    (let ((start (match-beginning 0)) (close (format "</%s>" (match-string 1))))
+      (delete-region start (if (search-forward close nil t) (point) (point-max)))
+      (insert " "))))
+
 (defun blog--reading-minutes (html)
   "Returns the minutes, rounded up and at least 1, to read HTML's prose at 200 words a minute."
   (with-temp-buffer
     (insert html)
     (let ((case-fold-search t))
-      ;; Plain searches for the closing tags, since one regexp for a whole listing may overflow the regexp stack.
-      (goto-char (point-min))
-      (while (re-search-forward "<\\(pre\\|script\\|style\\|template\\|svg\\)\\>" nil t)
-        (let ((start (match-beginning 0)) (close (format "</%s>" (match-string 1))))
-          (delete-region start (if (search-forward close nil t) (point) (point-max)))
-          (insert " ")))
+      (blog--axe-elements "pre" "script" "style" "template" "svg")
       ;; Maths: \[…\], \(…\), and environments.  It closes within its paragraph, unlike a “\(” that prose mentions.
       (goto-char (point-min))
       (while (re-search-forward "\\\\\\(?:\\([[(]\\)\\|begin{\\([a-z]+\\*?\\)}\\)" nil t)
@@ -2958,6 +2977,33 @@ How did I get here?
    coming from the internal doc:org-html--translate.
 3. The =blog= backend's =inner-template= swaps that phrase for "Ξ" ---in our output alone.
 4. Joy ♥‿♥
+
+Org writes a heading's =doc:foo= in the TOC as just that, since the link has no description.  So we show such links as
+their headings do, yet without their tooltips, nor any link: an entry is already a link, to its heading.
+
+#+begin_src emacs-lisp
+(defun blog--toc-link (link desc info)
+  "Returns the HTML of LINK, described by DESC, within a TOC entry: as in its heading, sans tooltip and inner link."
+  (if (not (org-link-get-parameter (org-element-property :type link) :export))
+      (or desc (org-export-data (org-element-property :raw-link link) info))
+    (with-temp-buffer
+      (insert (org-html-link link desc info))
+      (let ((case-fold-search t))
+        (blog--axe-elements "template" "script" "style")
+        (goto-char (point-min))
+        (while (re-search-forward "</?\\(?:a\\|abbr\\)\\>[^>]*>" nil t) (replace-match "" t t)))
+      (string-trim (buffer-string)))))
+
+(define-advice org-html--format-toc-headline (:around (orig headline info) blog--links)
+  "Has our backends' TOC entries show links by `blog--toc-link'."
+  (if (not (org-export-derived-backend-p (plist-get info :back-end) 'blog-page))
+      (funcall orig headline info)
+    (let ((toc-backend (symbol-function 'org-export-toc-entry-backend)))
+      (cl-letf (((symbol-function 'org-export-toc-entry-backend)
+                 (lambda (parent &rest transcoders)
+                   (apply toc-backend parent (cons 'link #'blog--toc-link) transcoders))))
+        (funcall orig headline info)))))
+#+end_src
 
 # ( The Unicode whitespace ' ' before and after =Ξ= is to appease the [[clickable-headlines][clickable headlines utility]], below. )
 
@@ -4008,71 +4054,3 @@ Further resources:
 - [[https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site][Managing a custom domain for your GitHub Pages site - GitHub Docs]]
 - [[https://richpauloo.github.io/2019-11-17-Linking-a-Custom-Domain-to-Github-Pages/][Linking A Custom Domain To Github Pages]]
 #+end_details
-** Appendix 𝐈𝐈 Stuff that really belongs in  [[http://alhassy.com/org-special-block-extras/][org-special-block-extras]] :noexport:
-:PROPERTIES:
-:CUSTOM_ID: stuff-that-really-belongs-in-org-special-block-extras
-:END:
-*** Known bug and proposed fix.                                    :noexport:
-:PROPERTIES:
-:CUSTOM_ID: known-bug-and-proposed-fix
-:END:
-Warning!
-#+begin_src org :tangle no
-,* Useful notes :noexport:
-Be a good person.
-
-,* Advice to readers :details:
-Since this section is rewritten as a <details> block,
-it will, by structure, reside as an element in the previous
-tree which is not exported! This this tree wont be visible!
-#+end_src
-
-TODO: Fix the above bug by ensuring all altered headings are preserved as
-follows.
-#+begin_src org :tangle no
-,* original heading :FOO:
-
-becomes
-
-,* original heading :ignore:
-⦃transformed heading⦄
-#+end_src
-
-This way we ensure that the new tree is completely independent of the previous
-tree.
-
-**** COMMENT Posterity                            :Delete_when_things_settle:
-:PROPERTIES:
-:CUSTOM_ID: comment-posterity
-:END:
-#+BEGIN_SRC emacs-lisp :export none
-(defun my-headline-alteration (backend)
-  "BACKEND is the export back-end being used, as a symbol."
-  (setq first-heading t)
-  (outline-show-all)
-  (org-map-entries
-   (lambda ()
-    (kill-line)
-    ;; (thing-at-point 'line)
-    (let ((heading (car kill-ring)))
-
-      (if (not (s-contains? ":NOPE:" heading 'ignoring-case))
-          (insert heading)
-
-          (insert heading) (insert "NIIIIICE")
-          ;; (if first-heading (setq first-heading nil)
-          ;;                 (insert "+latex:\\end\{alertblock\}"))
-        ;; (insert "\n\n+latex: \\begin\{alertblock\}\{")
-
-          (org-next-visible-heading 1)
-        (insert "WOW :: " (s-chop-prefix "\** " heading))
-
-        (insert "\n") ;; Otherwise we impede on the auto-inserted "* footer :ignore:"
-        ;; (insert "\}")
-      )
-    )
-)))
-
-(add-hook 'org-export-before-parsing-hook 'my-headline-alteration)
-(remove-hook 'org-export-before-parsing-hook 'my-headline-alteration)
-#+END_SRC
