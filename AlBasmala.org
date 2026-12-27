@@ -1177,6 +1177,30 @@ the site, yet turns the run red ---and so we hear of the regression.
       (delete-directory blog-posts-directory t)))
   (blog--refresh-posts))
 
+(ert-deftest blog-reading-minutes-counts-only-prose ()
+  "Checks that reading times count prose, not markup, listings, tooltips, diagrams, or maths, and are at least a minute."
+  (cl-flet ((words (n word) (s-repeat n (concat word " "))))
+    (should (= 1 (blog--reading-minutes "")))
+    (should (= 1 (blog--reading-minutes (words 200 "word"))))
+    (should (= 2 (blog--reading-minutes (words 201 "word"))))
+    (should (= 1 (blog--reading-minutes (words 200 "<b class=\"two words\">word</b>"))))
+    (dolist (word '("don&rsquo;t" "don't" "&ldquo;word&rdquo;" "word &mdash;" "R&amp;D" "كَلِمَة"))
+      (should (= 1 (blog--reading-minutes (words 200 word))))
+      (should (= 2 (blog--reading-minutes (words 201 word)))))
+    (should (= 2 (blog--reading-minutes (words 101 "two&nbsp;words"))))
+    (dolist (tag '("pre" "script" "style" "template" "svg" "PRE"))
+      (dolist (attributes '("" " class=\"src\""))
+        (let ((ignored (format "<%s%s>%s</%s>" tag attributes (words 50000 "a <i>b</i>\n") tag)))
+          (should (= 1 (blog--reading-minutes (concat (words 100 "word") ignored (words 100 "word") ignored))))
+          (should (= 2 (blog--reading-minutes (concat (words 100 "word") ignored (words 101 "word"))))))))
+    (dolist (maths '("\\[x \\le y z\\]" "\\(x < y z\\)" "\\begin{align*} x &amp; \\begin{array} y \\end{array} z\n\\end{align*}"))
+      (should (= 1 (blog--reading-minutes (words 200 (concat "word " maths)))))
+      (should (= 2 (blog--reading-minutes (words 201 (concat "word " maths))))))
+    ;; Prose may mention a maths delimiter.
+    (should (= 2 (blog--reading-minutes (concat "<p><code>\\(</code></p>" (words 201 "word") "<p><code>\\)</code></p>"))))
+    ;; Not every tag that starts with “pre” is a listing.
+    (should (= 2 (blog--reading-minutes (concat "<preface>" (words 201 "word") "</preface>"))))))
+
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
   (blog--refresh-posts)
@@ -2232,7 +2256,7 @@ The pieces that turn an Org file into a blog page:
 + =my/blogging-mode= ---kbd:C-x_C-s previews /any/ Org file, blog or not, with the blog's CSS/JS stack.
 + The =blog= export backend ---wraps each article in header, tags, image, badges, and footer.
 + Badges and footer ---Source and History badges under the article image, since nobody scrolls to
-  the bottom; the license and ReadRemaining.js clock at the end.
+  the bottom; the reading time below them, and the license at the end.
 
 
 ** blog--header-html: the site nav, styles, and title atop every article :details:
@@ -2334,7 +2358,7 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
       (org-html-link link desc info))))
 
 (defun blog--inner-template (contents info)
-  "(CONTENTS, INFO) ↦ header ⊕ tags ⊕ image ⊕ badges ⊕ Org's own body (TOC titled Ξ) ⊕ read next ⊕ footer."
+  "(CONTENTS, INFO) ↦ header ⊕ tags ⊕ image ⊕ badges ⊕ reading time ⊕ Org's own body (TOC titled Ξ) ⊕ read next ⊕ footer."
   (let* ((file (plist-get info :input-file))
          (post (blog--info file)))
     (concat
@@ -2346,6 +2370,7 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
      "<center>" (@tags post) "</center>"
      (@image post (blog--url "resources/"))
      (blog--badges-bar post file)
+     (format "<center><small>%d min read</small></center>" (blog--reading-minutes contents))
      (replace-regexp-in-string "<h\\([0-9]\\)>Table of Contents</h\\1>"
                                (lambda (h) (s-replace "Table of Contents" (blog--toc-title) h))
                                (org-html-inner-template contents info) t t)
@@ -2498,7 +2523,7 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
 (defun blog--footer (post-file-name)
   "Return the closing HTML appended to every post.
 
-Just the emacs/org credit, license, site status, and RR.js hook:
+Just the emacs/org credit, license, and site status:
 the Source/History/BuyMeACoffee badges have been hoisted up to sit
 directly under the article image (see `blog--badges-bar').  For container
 sub-articles, #+htmlized_source_url: and #+history_url: are carried on
@@ -2510,8 +2535,7 @@ the temp buffer by `blog--info'."
    (blog--license)
    (blog--site-status)
    "</center>"
-   "<div hidden> <div id=\"postamble\" class=\"status\"> </div> </div>"
-   (blog--read-remaining-js)))
+   "<div hidden> <div id=\"postamble\" class=\"status\"> </div> </div>"))
 #+end_src
 
 ** Colourised source: one consistent theme
@@ -2689,37 +2713,45 @@ for 10 minutes since GitHub allows 60 questions an hour.  With no answer, there'
   "<div><a id=\"site-status\" hidden></a></div>\n")
 #+end_src
 
-** blog--read-remaining-js: HTML to use ReadRemaining.js :details:
+** blog--reading-minutes: how long an article takes to read           :details:
 :PROPERTIES:
-:CUSTOM_ID: blog-read-remaining-js-html-to-use-readremainingjs
+:CUSTOM_ID: blog-reading-minutes-how-long-an-article-takes-to-read
 :END:
+
+Below its badges, an article says, e.g., /12 min read/.  We count its words when it's exported, so readers download
+no clock, nor any JavaScript for one.  Only prose counts.  We skim code listings, or study them, but seldom read them
+at the pace of prose; tooltips stay hidden until asked for; footnotes are asides; and the source of a diagram or a
+formula isn't what we see.
+
 #+begin_src emacs-lisp
-(defun blog--read-remaining-js ()
-  "Get the HTML required to make use of ReadRemaining.js"
-
-  ;; [Maybe Not True] ReadReamining.js does not work well with xWidget browser within Emacs,
-  ;; so in-Emacs previews ---every interactive export--- go without it; CI's builds have it.
-  (if (not noninteractive)
-      ""
-
-   ;; ReadRemaining.js ∷ How much time is left to finish reading this article?
-   ;;
-  ;; jQuery already loaded by org-special-block-extras.
-  ;; "<script
-  ;; src=\
-  ;; "https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js\"></script>"
- "<link rel=\"stylesheet\" href=\"resources/readremaining/css/rr_light.css\"
-     type='text/css'/>
-  <script
-     src=\"resources/readremaining/src/readremaining.jquery.js\"></script>
-  <script type=\"text/javascript\"> $('body').readRemaining({showGaugeDelay : 10,
-     showGaugeOnStart : true}); </script>"))
+(defun blog--reading-minutes (html)
+  "Returns the minutes, rounded up and at least 1, to read HTML's prose at 200 words a minute."
+  (with-temp-buffer
+    (insert html)
+    (let ((case-fold-search t))
+      ;; Plain searches for the closing tags, since one regexp for a whole listing may overflow the regexp stack.
+      (goto-char (point-min))
+      (while (re-search-forward "<\\(pre\\|script\\|style\\|template\\|svg\\)\\>" nil t)
+        (let ((start (match-beginning 0)) (close (format "</%s>" (match-string 1))))
+          (delete-region start (if (search-forward close nil t) (point) (point-max)))
+          (insert " ")))
+      ;; Maths: \[…\], \(…\), and environments.  It closes within its paragraph, unlike a “\(” that prose mentions.
+      (goto-char (point-min))
+      (while (re-search-forward "\\\\\\(?:\\([[(]\\)\\|begin{\\([a-z]+\\*?\\)}\\)" nil t)
+        (let ((start (match-beginning 0))
+              (close (pcase (match-string 1) ("[" "\\]") ("(" "\\)") (_ (format "\\end{%s}" (match-string 2)))))
+              (limit (save-excursion (if (search-forward "</" nil t) (point) (point-max)))))
+          (when (search-forward close limit t)
+            (delete-region start (point))
+            (insert " "))))
+      (pcase-dolist (`(,regexp . ,replacement) '(("<[^>]+>" . " ")
+                                                 ("&\\(?:nbsp\\|ensp\\|emsp\\|thinsp\\|#xa0\\|#160\\);" . " ")
+                                                 ("&[#[:alnum:]]+;" . ""))) ;; So “don&rsquo;t” is one word.
+        (goto-char (point-min))
+        (while (re-search-forward regexp nil t) (replace-match replacement t t)))
+      ;; A word runs up to the next space, and has a letter or digit; a lone dash is no word.
+      (max 1 (ceiling (how-many "[[:alnum:]][^ \t\n\r\u00a0]*" (point-min) (point-max)) 200)))))
 #+end_src
-
-
-[[https://aerolab.github.io/readremaining.js/][ReadRemaining.js]] floats a clock at the bottom left ---say, /4m 9s left/--- that adjusts
-/dynamically/ as the reader scrolls down, but not up.  It must sit at the end of =<body>=, and it reuses the
-jQuery that org-special-block-extras already loads; see [[https://alhassy.github.io/org-special-block-extras/#tooltipster][here]] for the conditional.
 
 ** Link types and glossaries shared by every article
 :PROPERTIES:
