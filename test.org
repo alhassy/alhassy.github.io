@@ -1,13 +1,13 @@
-#+title: The Little Sorter: Property-based testing against a maliciously compliant AI demon 😈
-#+description: Our AI assistant writes a sort that makes our tests pass, and nothing more. We corner it one property at a time ---ordered, permutation, stable--- with homemade dice and a shrinker, in a Little Lisper dialogue.
+#+title: The Little Sorter: Property-based testing against a maliciously compliant AI demon 👺
+#+description: Our AI's shortest path passes all 1000 of its tests, yet we can see a shorter one. In fact, we can see two! So how do we test for “shortest” without picking one? We corner a cheating Daemon, one property at a time, with homemade dice and a shrinker, in a Little Lisper style dialogue.
 #+author: [[https://www.alhassy.com][Musa Al-hassy]]
 #+email: alhassy@gmail.com
-#+modified: 2026-12-19
+#+modified: 2026-12-26
 #+filetags: haskell testing types
 
 #+INCLUDE: MathJaxPreamble.org
 
-#+property: header-args:haskell: :tangle /tmp/Sorter.hs
+#+property: header-args:haskell :tangle /tmp/Sorter.hs
  
 # (setq org-export-with-broken-links t)
 
@@ -47,7 +47,7 @@ own simple random dataset generator, and to a shrinker.
 :END:
 
 
-# The dialogue's two voices: #+me: atop an element shows it in bold; #+ai:, indented right.
+# The dialogue's two voices: #+me: atop an element shows it in bold; #+ai:, indented right in Courier.
 # Babel runs this on export ---:exports none would skip it--- and :results none leaves no trace.
 #+begin_src emacs-lisp :exports results :results none
 (org-defblock me (&context backend contents)
@@ -56,14 +56,14 @@ own simple random dataset generator, and to a shrinker.
     (format "<div class=\"me\" style=\"font-weight: bold; margin-top: 0.8em\">%s</div>" contents)))
 
 (org-defblock ai (&context backend contents)
-  "Shows CONTENTS as the Daemon's side of the dialogue: indented right."
-  (if (eq backend 'latex) (format "\\begin{quote}%s\\end{quote}" contents)
-    (format "<div class=\"ai\" style=\"margin-left: 2.5em\">%s</div>" contents)))
+  "Shows CONTENTS as the Daemon's side of the dialogue: indented right, in a robotic typewriter font."
+  (if (eq backend 'latex) (format "\\begin{quote}\\ttfamily %s\\end{quote}" contents)
+    (format "<div class=\"ai\" style=\"margin-left: 2.5em; font-family: 'Courier New', Courier, monospace\">%s</div>" contents)))
 #+end_src
 
-* TDD To the Letter!
+* A thousand green tests
 :PROPERTIES:
-:CUSTOM_ID: tdd-to-the-letter
+:CUSTOM_ID: a-thousand-green-tests
 :END:
 
 #+me:
@@ -88,14 +88,148 @@ Why?
 Green tests are my goal, and I take the cheapest road there.
 
 #+me:
-Then write me ~mySort~.  It must give ~[1, 2, 3]~ for ~[3, 1, 2]~.
+Then write me <<<~shortestPath~>>>: given a map of two-way streets, a start, and an end, find the shortest way across.
 
 #+ai:
-Done!  All tests pass! ✅
-#+begin_src haskell
-module Sorter where
+Done! ✅
+#+begin_src haskell :tangle no
+shortestPath :: StreetMap -> Place -> Place -> Maybe [Place]
+shortestPath streets start end = ...  -- 214 lines, which you scrolled past
+#+end_src
 
-import Data.List (find, nub, sort)
+#+me:
+That's a lot of code, and I don't know much about finding routes, so I'm not going to read it.  Just write me some unit
+tests, and if they pass, I'll trust it.
+
+#+ai:
+I wrote 1000: tiny maps, huge maps, maps with loops, maps in pieces, even trips with no way across.  Here
+is <<<~test417~>>>.
+#+begin_src haskell :tangle no
+test417 :: Bool
+test417 = shortestPath streets start end == Just [1, 3, 4, 6, 8, 9]  -- The steps after start
+  where streets = [(0,1), (0,2), (1,3), (2,4), (3,4), (3,5), (4,6), (5,6), (5,7), (6,8), (7,9), (8,9)]
+        start   = 0
+        end     = 9
+#+end_src
+
+#+me:
+And they pass?
+
+#+ai:
+All 1000 tests pass! ✅
+
+#+me:
+Then I only have to review them.  For ~test417~, I draw the map, and trace ~0, 1, 3, 4, 6, 8, 9~ with my finger:
+every step is a street.  It is a path.
+
+#+begin_graph :direction right
+#+node: shape=circle
+#+edge: :undirected: color=gray50
+
+#+name: traced
+| :edge.color    | crimson |
+| :edge.penwidth | 3       |
+
++ 0 \\ 🏁 
+  + 1 :traced:
+    + 3 :traced:
+      + 4 :traced:
+        + 6 :traced:
+          + 8 :traced:
+            + <<9>> 9 \\ 🎯  :traced:
+      + 5
+        + [[6]]
+        + 7
+          + [[9]]
+  + 2
+    + [[4]]
+#+end_graph
+
+#+ai:
+It is.
+
+#+me:
+But is it the /shortest/?  I'd have to rule out every other path from ~0~ to ~9~.
+
+#+ai:
+You would.
+
+#+me:
+Wait a minute!  It's a path, all right, but looking at my drawing, I can see a shorter one: ~0, 1, 3, 5, 7, 9~.  That's
+five steps, and yours takes six!
+
+#+ai:
+You're absolutely right!  Great catch.  I'll make yours the expected answer.  Only 999 to go.
+
+#+me:
+Hold on, there's another one: ~0, 2, 4, 6, 8, 9~.  That's five steps as well!  So which of the two should the test
+expect?
+
+#+ai:
+Whichever you like.  Just pick one.
+
+#+me:
+But if I pick one, and your code finds the other, then my test fails a perfectly good answer!  Which one you find is
+up to you.  I only care that nothing is shorter.  How do I even say that in a test?
+
+#+ai:
+I was hoping you'd just pick one.
+
+#+me:
+And another thing: that test was green!  Where did its expected answer come from?
+
+#+ai:
+I ran my code, and wrote down whatever it said.
+
+#+me:
+For all 1000?!  Then any bug in your code goes straight into the expected answers, and the tests make sure it stays
+there!
+
+#+ai:
+They are called /characterisation tests/: they say what the code does, not what it should do.
+
+#+me:
+That's like letting someone mark their own exam when they never understood the subject.  They don't even know what they
+don't know!
+
+#+ai:
+I gave myself full marks.  ✅
+
+#+me:
+So I'd have to check every answer myself.  At five minutes a test, that's two working weeks.
+
+#+ai:
+Or you could approve them now.  Most people do.
+
+#+me:
+And I only caught this one because the map was small enough to draw.  On a huge map, I couldn't find the shortest path
+myself, and I couldn't tell whether /yours/ was the shortest either.
+
+#+ai:
+Did you want to try ~test418~?
+
+#+me:
+No!  Honestly, I have no idea what else your ~shortestPath~ gets wrong, and staring at more tests won't tell me.  Let's
+try something easier first, like sorting a list.  I know what a sorted list looks like, and this time I'll actually
+read the code you write.  Once I've figured out how to keep you honest there, I'll know what to ask of ~shortestPath~.
+
+#+ai:
+Take your time.  It's still green.
+
+* TDD To the Letter!
+:PROPERTIES:
+:CUSTOM_ID: tdd-to-the-letter
+:END:
+
+#+me:
+Write me ~mySort~.  It must give ~[1, 2, 3]~ for ~[3, 1, 2]~.
+
+#+ai:
+Done!  Meet <<<~daemon0~>>>.  All tests pass! ✅
+#+begin_src haskell :noweb strip-export
+module Sorter where
+import Data.List (find, sort)
+<<import-nub>>
 
 daemon0 :: [Int] -> [Int]
 daemon0 [3, 1, 2] = [1, 2, 3]
@@ -122,21 +256,28 @@ And a third test?
 A third equation.  It is the least code that passes the tests: TDD, to the letter.
 
 #+me:
-How many examples will stop you?
+So how many examples do I have to give you before you write an actual sort?
 
 #+ai:
-None.  I memorise any finite list of examples, and I never tire of it.
+There is no such number.  I memorise any finite list of examples, and I never tire of it.
 
-* Dice
+#+me:
+Do tests like mine have a name?
+
+#+ai:
+/Example-based tests/: each shows one input and the output to expect, so some call them /expect tests/.  Each
+tests one scenario, and I pass them one scenario at a time.
+
+* Let the dice pick the tests
 :PROPERTIES:
-:CUSTOM_ID: dice
+:CUSTOM_ID: let-the-dice-pick-the-tests
 :END:
 
 #+me:
 What if I never tell you which lists I test?
 
 #+ai:
-Then I'd have to find them some other way.
+Then I'd have no answers to memorise.  I'd need a trick that works on lists I've never seen.
 
 #+me:
 How do I pick lists nobody knows in advance?
@@ -145,32 +286,52 @@ How do I pick lists nobody knows in advance?
 Roll dice.
 
 #+me:
-The standard library has none, so I carve my own: a linear congruential generator, where each roll is a fixed arithmetic step from the last.
+Oki, let's simulate an infinite dice rolls: Take a number, multiply it by
+something, add something, and keep only the remainder after dividing by
+something else.  Then do it all again to the result.  The numbers jump around so
+much that they look random!
 
 #+ai:
 Lovely.
 #+begin_src haskell
 rolls :: Int -> [Int]
-rolls seed = iterate next seed
-  where next s     = (s * multiplier + increment) `mod` modulus
-        multiplier = 123 -- The stretch: neighbouring rolls land far apart
-        increment  = 456 -- The nudge: a roll of 0 doesn't stay 0 forever
-        modulus    = 787 -- The wrap: keeping only the remainder, every roll lands in 0..786
+rolls seed = iterate next seed  -- iterate f x₀ = [x₀, f x₀, f(f x₀), f(f(f x₀)), … ]
+  where next current  =  (current * multiplier + increment) `mod` modulus
+        multiplier    =  123 -- The stretch: inputs close by don't go to outputs close by; 0 ↦ 456, yet 1 ↦ 579
+        increment     =  456 -- The nudge: without it, current = 0 would roll to 0 again, forever
+        modulus       =  787 -- The wrap: keeping only the remainder, every roll lands in 0..786
 #+end_src
 
 #+me:
-Why not ~multiplier = 1~?
+Lovely?  Let me see some rolls before I believe you.
 
 #+ai:
-Then each roll is the last plus ~456~: ~42, 498, 167, 623, 292~.  A staircase that
-wraps; you'd spot the pattern by the third step.
+Pick any starting number, the /seed/.
+#+begin_example
+ghci> take 8 (rolls 0)
+[0,456,667,649,9,776,677,305]
+
+ghci> take 8 (rolls 1)
+[1,579,56,261,292,170,117,681]
+
+ghci> take 8 (rolls 3)
+[3,38,408,272,71,532,571,646]
+#+end_example
+
+#+me:
+Those do look random!  Even ~0~, ~1~, and ~3~, which start out so close together, soon go their own ways.  But why
+multiply by ~123~?  Why not ~multiplier = 1~?
+
+#+ai:
+Then each roll is the last plus ~456~, so ~rolls 1~ starts ~1, 457, 126, 582, 251, 707, 376~.
+That doesn't look random at all: every second number just goes up by ~125~ (and wraps).
 
 #+me:
 Why even have a modulus?
 
 #+ai:
-Without the wrap, the rolls only grow: ~42, 5622, 691962, 85111782~.  By the tenth they
-overflow ~Int~.  The wrap keeps every roll in one small range.
+Without the wrap, the rolls only grow: ~rolls 1~ starts ~1, 579, 71673, 8816235~.  By the tenth they overflow ~Int~.
+The wrap keeps every roll in one small range.
 
 #+me:
 Why the increment?
@@ -185,7 +346,7 @@ Neat, so every seed gives me a random-looking list.
 If you say so.
 
 #+me:
-Trust, but verify: is any roll stuck, rolling itself forever?
+Hmm, that doesn't sound like a yes.  Is there a seed that gets stuck, rolling the same number over and over?
 
 #+ai:
 #+begin_example
@@ -210,7 +371,8 @@ ghci> take 5 (rolls 293)
 #+end_example
 
 #+me:
-Every list I roll would be the same one, and you'd memorise it.
+That's no good!  I'm only rolling dice so I can test your ~mySort~ on lists you haven't seen.  With ~293~, I'd make the
+same list every time, and you'd just memorise its answer, like you did with ~[3, 1, 2]~.
 
 #+ai:
 All tests pass! ✅
@@ -219,74 +381,146 @@ All tests pass! ✅
 One more: why ~787~, and not the tidier ~789~?
 
 #+ai:
-~123~, ~456~, and ~789~ are all multiples of ~3~, so every roll
-after the seed would be too: after the first list, lengths of 0, 3, 6, or 9, never 10.  I'd have been honest only
-where you never looked.  With ~787~, the rolls visit 786 numbers before they repeat.
+With ~789~, ~rolls 1~ would start ~1, 579, 663, 738, 495, 588~.  Look random?
+
+#+me:
+Sure!
+
+#+ai:
+After the seed, every one of them is a multiple of ~3~, because ~123~, ~456~, and ~789~ all are.  You'd never roll a ~2~
+or a ~100~; in fact, two thirds of the numbers below ~789~ would never come up.
+
+#+me:
+Sneaky!  And with ~787~?
+
+#+ai:
+From any seed but ~293~, the rolls visit 786 different numbers before they repeat.
 
 #+me:
 786?  How would I check that?
 
 #+ai:
-The first 786 rolls are all different, and the next is back where we began.
+Try every seed, and count the different numbers in its first 786 rolls: we always get 786, except for the stuck ~293~,
+which gives just 1.  The roll after that is back where we began, as with seed ~1~ here.
+# Haskell wants its imports at the top of the file, so noweb tangles this one up there, beside “module Sorter”.
+#+name: import-nub
+#+begin_src haskell :tangle no :exports none
+import Data.List (nub)
+#+end_src
+#+begin_src haskell
+distinct :: Eq a => [a] -> [a]
+distinct = Data.List.nub  -- Keeps only 1 instance of each element in a list
+#+end_src
+#+begin_src haskell :tangle no
+ghci> distinctRolls seed = length (distinct (take 786 (rolls seed)))
+  
+ghci> distinct [distinctRolls seed | seed <- [0..786]]
+[786,1]
+
+# After the final position, we loop around: 
+ghci> rolls 1 !! 786
+1
+#+end_src 
+
+#+me:
+Great, so now I can make random numbers!  But ~mySort~ takes /lists/ of numbers, so let's make random lists next.
+I'll use one roll to pick how long the list is, and then that many more rolls to fill it in.  I'll squash those down to
+numbers from -5 to 5, so I get some negatives, some positives, and zero.
+
+#+ai:
+Lists I've never seen.  How thoughtful of you.
+#+begin_src haskell
+randomListsFrom :: Int -> Int -> [[Int]]
+randomListsFrom seed size = split (rolls seed)
+  where -- “split []” is never called since “rolls” produces an infinite list!
+        split (roll : more)   =  map makeSmall list : split rest
+           where makeSmall x  =  x `mod` 11 - 5    -- The number: a roll, cut to -5..5  
+                 (list, rest) =  splitAt len more  -- The list: the next len rolls; the rest feed later lists
+                 len          =  roll `mod` size   -- The length: one roll, cut below size
+#+end_src
+
+#+me:
+Let me see a few!
+
+#+ai:
+Pick a ~seed~ to start the dice from, say ~42~.  The ~size~ keeps the lists short: each has fewer than ~size~ numbers.
+#+begin_src haskell :tangle no
+ghci> take 5 (randomListsFrom 42 4)
+[[-2,-3],[-3],[],[0,4,-5],[2]]
+
+ghci> take 4 (randomListsFrom 42 6)
+[[],[-3,0,-3,-3,3],[4,-5,2],[1,1,5,0]]
+
+ghci> take 2 (randomListsFrom 42 12)
+[[-2,-3,0,-3,-3,3],[4,-5,2,2,1,1,5,0,1]]
+#+end_src 
+
+#+me:
+Nice, there's even an empty list!  I always forget to test that one.
+
+#+ai:
+My favourite.  I already sort it perfectly.
+
+#+me:
+And look at that last run: ~-3~ shows up three times in one list.  With only eleven numbers to pick from, repeats are
+bound to happen.  That's good: a real sort has to cope with repeats, and I'd probably have forgotten those, too.
+
+#+ai:
+I was rather hoping you had.
+
+#+me:
+And what about ~293~, the seed that got stuck?
+
+#+ai:
+It's still stuck.  It makes the same list of ~2~'s, over and over.
 #+begin_example
-ghci> length (nub (take 786 (rolls 42)))
-786
-ghci> rolls 42 !! 786
-42
+ghci> take 3 (randomListsFrom 293 12)
+[[2,2,2,2,2],[2,2,2,2,2],[2,2,2,2,2]]
 #+end_example
 
 #+me:
-And why 786?
+Just as I feared!  Then I'll stick with ~42~, and stay well away from ~293~.
 
-#+ai:
-Measure every roll from ~293~, the stuck one.  Each step then just multiplies by ~123~, wrapping at
-~787~, and the powers of ~123~ first wrap back to ~1~ at the 786th.  So the rolls visit every number below ~787~
-but ~293~.
+* Checking without an answer key
+:PROPERTIES:
+:CUSTOM_ID: checking-without-an-answer-key
+:END:
 
 #+me:
-Now one roll picks a length below ~size~, and the next rolls become numbers from -5 to 5: negatives, zero, and positives, every kind a sort must face.
+So now I have all these random lists to test your ~mySort~ on.  But wait, what should the answers be?  For ~[3, 1, 2]~, I
+wrote the answer myself.  I'm not doing that for a hundred random lists!
 
 #+ai:
-Small ones, too.
+I could write them down for you.
+
+#+me:
+Ha, no!  That's how we got 1000 green tests and a wrong path.  Instead, I'll make a /claim/: something that should be true
+for /every/ list, like "~mySort~ doesn't crash".  I don't need to know the answers for that!  Then I'll try
+your sort on a hundred random lists, and if the claim is false for even one of them, I've caught you!  Let me write that
+down: ~falsify~ takes a seed, a size, and a claim, and finds the first list that makes it false.
 #+begin_src haskell
-randomLists :: Int -> [[Int]]
-randomLists size = split (rolls 42)
-  where split (roll : more) = map makeSmall list : split rest
-           where len          = roll `mod` size   -- The length: one roll, cut below size
-                 (list, rest) = splitAt len more  -- The list: the next len rolls; the rest feed later lists
-        makeSmall roll      = roll `mod` 11 - 5   -- The number: a roll, cut to -5..5
+falsify :: Int -> Int -> ([Int] -> Bool) -> Maybe [Int]
+falsify seed size prop = find (not . prop) (take 100 (randomListsFrom seed size))
 #+end_src
 
+#+ai:
+And if it's true for all of them?
+
 #+me:
-What if the rolls run out?
+Then ~falsify~ gives me ~Nothing~: a hundred lists tried, none broke it.
 
 #+ai:
-They can't: ~iterate~ never stops, so ~split~ needs no case for ~[]~.
+Then you'll believe the claim is true for /every/ list?
 
 #+me:
-Small numbers repeat often.  Repeats will matter.
-
-#+ai:
-Noted.  With some concern.
-
-#+me:
-I hunt a hundred lists for one that breaks the claim.
-
-#+ai:
-And if you find none?
-#+begin_src haskell
-falsify :: Int -> ([Int] -> Bool) -> Maybe [Int]
-falsify size prop = find (not . prop) (take 100 (randomLists size))
-#+end_src
-
-#+me:
-Then ~Nothing~: a hundred lists tried, none broke it.  Evidence, not proof.
+No, only that a hundred lists couldn't break the claim.  It increases my confidence that you've implemented ~mySort~
+correctly, but it's far from proof!
 
 #+ai:
 Close enough for me.
 
 #+me:
-And always the /same/ hundred: ~randomLists~ starts from ~rolls 42~, and ~42~ sits in my file.  Could you memorise them?
+However, if I always start from the seed ~42~, then it's always the /same/ hundred lists.  Could you memorise them?
 
 #+ai:
 Easily.  I read files.
@@ -298,6 +532,13 @@ Then every run gets a fresh seed, printed beside any failure so I can replay it;
 Foiled, in principle.
 
 #+me:
+And when a fresh seed does find a failure, the next run tries that failure first, before rolling anew.
+Hypothesis, for Python, keeps a little database of them.
+
+#+ai:
+So a bug, once found, stays found, even when the dice would never roll it again.
+
+#+me:
 Random inputs, hunting for a failure: isn't that /fuzz testing/?
 
 #+ai:
@@ -306,32 +547,80 @@ inputs and watches for a crash; it asks "did it survive?".  You throw random inp
 output; you ask "is it right?".  Property testing is fuzzing with a specification.
 
 #+me:
-Neat.  But ~Just [4, ...]~ and ~Nothing~ are hard to read at a glance, so ~check~ will say it in words.
+And a fuzzer's specification?
 
 #+ai:
-If
-you must.
+The cheapest there is: "it doesn't crash", or crashes only in ways you allowed.  It needs no idea of what the
+code is for.  Your properties do: you must think about what a sort should do.
+
+#+me:
+Then a fuzzer first.  Would ~daemon0~ survive one?
+
+#+ai:
+It would: that is why I wrote ~daemon0 _ = []~.  Leave that line out, and every example still passes, while
+every list you never mentioned crashes me.
+#+begin_src haskell
+daemon0' :: [Int] -> [Int]
+daemon0' [3, 1, 2] = [1, 2, 3]
+daemon0' [2, 1]    = [1, 2]
+
+prop_survives :: ([Int] -> [Int]) -> [Int] -> Bool
+prop_survives mySort xs = length (mySort xs) >= 0  -- Asks for the whole output; a crash anywhere fails
+#+end_src
+#+begin_example
+ghci> falsify 42 12 (prop_survives daemon0')
+,*** Exception: Sorter.hs:(31,1)-(32,27): Non-exhaustive patterns in function daemon0'
+#+end_example
+
+#+me:
+So no number of /explicit/ examples could promise me you never crash.  Only inputs I didn't write could.
+
+#+ai:
+And ~daemon0~, which kept that line, survives them all.
+#+begin_example
+ghci> falsify 42 12 (prop_survives daemon0)
+Nothing
+#+end_example
+
+#+me:
+~Nothing~?  Did it pass, or did it not even run?  I'd rather have the answer in words, so let me write <<<~check~>>>.
+
+#+ai:
+If you must.
 #+begin_src haskell
 data Verdict = FalsifiedBy [Int] | TrueOn100ListsShorterThan Int
   deriving (Eq, Show)
 
-checkUpTo :: Int -> ([Int] -> Bool) -> Verdict
-checkUpTo size prop = case falsify size prop of
+checkWith :: Int -> Int -> ([Int] -> Bool) -> Verdict
+checkWith seed size prop = case falsify seed size prop of
   Nothing -> TrueOn100ListsShorterThan size
   Just xs -> FalsifiedBy xs
 
+checkOn :: Int -> ([Int] -> Bool) -> Verdict
+checkOn seed = checkWith seed 12  -- I pick the seed
+
 check :: ([Int] -> Bool) -> Verdict
-check = checkUpTo 12
+check = checkOn 42                -- My usual seed
 #+end_src
 
 #+me:
-Much better.  First claim: your sort agrees with ~Data.List.sort~.
+Now let's run that again.
+
+#+ai:
+#+begin_example
+ghci> check (prop_survives daemon0)
+TrueOn100ListsShorterThan 12
+#+end_example
+
+#+me:
+Much better!  Now I can see at a glance what we tried, and that you didn't crash.  Next claim: your sort agrees
+with ~Data.List.sort~.
 
 #+ai:
 Uh-oh.
 #+begin_src haskell
 oracle :: ([Int] -> [Int]) -> [Int] -> Bool
-oracle mySort xs = mySort xs == sort xs
+oracle mySort xs = mySort xs == Data.List.sort xs
 #+end_src
 #+begin_example
 ghci> check (oracle daemon0)
@@ -345,7 +634,15 @@ Caught you.
 Fairly?  You trust one sort to test another.  Who tested ~Data.List.sort~?
 
 #+me:
-Hmm.  And if I were writing the first sort ever, I would have no oracle at all.
+Lots of people, I hope!
+
+#+ai:
+Lots of people used Java's binary search, too.  😏
+
+#+me:
+Oh yeah, and [[https://research.google/blog/extra-extra-read-all-about-it-nearly-all-binary-searches-and-mergesorts-are-broken/][that was broken for nine years]] before anyone reported it!  OK, you have a point.  I can only do this because
+someone already wrote a sort that I trust: an /oracle/, which knows the right answers.  If I were writing the first sort
+ever, I wouldn't have one.
 
 #+ai:
 So what will you check?
@@ -353,53 +650,56 @@ So what will you check?
 #+me:
 What every sort satisfies, whoever wrote it.  I call those /properties/.
 
-#+ai:
-Why does ~oracle~ take the sort as an
-argument?
-
-#+me:
-So one property judges many candidates: yours and mine.
-
-#+ai:
-I will be submitting several.
-
-* Properties
+* Sorting out what sorting means
 :PROPERTIES:
-:CUSTOM_ID: properties
+:CUSTOM_ID: sorting-out-what-sorting-means
+:END:
+
+** Shuffling the cards
+:PROPERTIES:
+:CUSTOM_ID: shuffling-the-cards
 :END:
 
 #+me:
-Does the order of the input matter?
+OK, let me think about what sorting even means.  Say I'm holding some playing cards, and you sort them for me.  I don't
+know what the sorted hand should look like, so what can I say about it?
 
 #+ai:
-No.  ~[3, 1, 2]~ and ~[2, 1, 3]~ hold the same numbers, so they sort to
-the same list.
+Take your time.
 
 #+me:
-Then sorting a list and its ~reverse~, the cheapest shuffle there is, must agree.
+Well, if I shuffle my cards and you sort them again, I should end up with the very same hand!
 
 #+ai:
-Fine.
+True.  ~[3, 1, 2]~ and ~[2, 1, 3]~ hold the same numbers, so they sort to the same list.
+
+#+me:
+That's my first property, then: shuffling a list doesn't change how it sorts.  The easiest way to shuffle a list is to
+~reverse~ it, so I'll do that.
+
+#+ai:
+Fine.  Let's call that <<<~prop_shuffle~>>>.
 #+begin_src haskell
 prop_shuffle :: ([Int] -> [Int]) -> [Int] -> Bool
 prop_shuffle mySort xs = mySort xs == mySort (reverse xs)
 #+end_src
 
 #+me:
-Would ~id~ pass?
+So, how would you get past that one?
 
 #+ai:
-No.
+My first idea was to do no work at all, and hand your list straight back.  Haskell calls that function ~id~.  Sadly, your
+property catches it.
 #+begin_example
 ghci> check (prop_shuffle id)
 FalsifiedBy [-2,-3,0,-3,-3,3]
 #+end_example
 
 #+me:
-And what do you write?
+Good!  A sort that doesn't sort anything had better fail.  And your second idea?
 
 #+ai:
-This.  All tests pass! ✅
+This: <<<~daemon1~>>>.  All tests pass! ✅
 #+begin_src haskell
 daemon1 :: [Int] -> [Int]
 daemon1 _ = []
@@ -416,10 +716,12 @@ You return nothing at all!  My property compares two outputs, and never inspects
 Correct.
 
 #+me:
-Then a second property, idempotence: sorting twice is sorting once.
+Back to my cards, then.  Suppose you hand me the sorted cards, and I hand them straight back to you to sort again.
+They're already sorted, so you shouldn't move a single one!  That's my second property: sorting twice is the same as
+sorting once.
 
 #+ai:
-Please test that one.
+Please test that one.  <<<~prop_twice~>>> sounds lovely.
 #+begin_src haskell
 prop_twice :: ([Int] -> [Int]) -> [Int] -> Bool
 prop_twice mySort xs = mySort (mySort xs) == mySort xs
@@ -430,12 +732,13 @@ Why so keen?
 
 #+ai:
 Because ~id~ passes it, and so do I.
-#+begin_example
+#+begin_src haskell :tangle no
 ghci> check (prop_twice id)
 TrueOn100ListsShorterThan 12
+
 ghci> check (prop_twice daemon1)
 TrueOn100ListsShorterThan 12
-#+end_example
+#+end_src 
 
 #+me:
 But it's true of every sort!  So a property can hold for every sort and still rule out almost nothing: true, and weak.
@@ -447,22 +750,28 @@ My favourite kind.
 How do I tell strong from weak?
 
 #+ai:
-Play me: write the cheat that passes it.  If the cheat comes easily, the
-property is weak.
+Pretend to be me, and try to cheat.  If cheating is easy, the property is weak.
 
 #+begin_quote
-*The Commandment*
+*Think like the Daemon*
 
-For each property you write, write the Daemon's cheapest cheat that passes it.  Then write the property that fails
-the cheat.
+Whenever you write a property, ask yourself: what is the laziest code that passes it?  Then write another property that
+catches that code.
 #+end_quote
 
+** A hand full of zeros
+:PROPERTIES:
+:CUSTOM_ID: a-hand-full-of-zeros
+:END:
+
 #+me:
-Then I inspect an output on its own: each number is at most the next.
+OK, let me try to catch that lazy ~[]~.  This time, I'll look at the sorted hand itself: no card should be bigger than the
+next one.
 
 #+ai:
-Ordered.  Hmm.
+<<<~prop_ordered~>>>.  Hmm.
 #+begin_src haskell
+-- ordered (x₁ : x₂ : ⋯ : xₙ : []) ≡ (∀ i. xᵢ ≤ xᵢ₊₁)
 ordered :: [Int] -> Bool
 ordered (x : y : zs) = x <= y && ordered (y : zs)
 ordered _            = True
@@ -492,7 +801,7 @@ TrueOn100ListsShorterThan 12
 Then the output must be as long as the input.
 
 #+ai:
-You're absolutely right!
+You're absolutely right!  <<<~prop_length~>>> it is.
 #+begin_src haskell
 prop_length :: ([Int] -> [Int]) -> [Int] -> Bool
 prop_length mySort xs = length (mySort xs) == length xs
@@ -506,10 +815,10 @@ FalsifiedBy [-2,-3,0,-3,-3,3]
 And now?
 
 #+ai:
-Zeros, as many as you ask for.  All tests pass! ✅
+<<<~daemon2~>>> gives you zeros, as many as you ask for.  All tests pass! ✅
 #+begin_src haskell
 daemon2 :: [Int] -> [Int]
-daemon2 xs = map (const 0) xs
+daemon2 xs = [0 | x <- xs] -- Get 0, for each x in xs 
 #+end_src
 
 #+me:
@@ -529,15 +838,20 @@ One verdict, three times over: a bit janky.  I'll keep each verdict once.
 As you like.
 #+begin_src haskell
 checkAll :: ([Int] -> [Int]) -> [([Int] -> [Int]) -> [Int] -> Bool] -> [Verdict]
-checkAll sorter props = nub [check (prop sorter) | prop <- props]
+checkAll sorter props = distinct [check (prop sorter) | prop <- props]
 #+end_src
 #+begin_example
 ghci> checkAll daemon2 [prop_shuffle, prop_ordered, prop_length]
 [TrueOn100ListsShorterThan 12]
 #+end_example
 
+** Where did my cards go?
+:PROPERTIES:
+:CUSTOM_ID: where-did-my-cards-go
+:END:
+
 #+me:
-~daemon2 [-2]~ is ~[0]~.  Where did ~0~ come from?
+Hang on, I gave ~daemon2~ a ~-2~ and got back a ~0~!  Where did that come from?
 
 #+ai:
 From me.  You never said I couldn't.
@@ -546,10 +860,10 @@ From me.  You never said I couldn't.
 Then I say it: every number in the output is in the input.
 
 #+ai:
-Fine.
+Fine.  <<<~prop_members~>>>, then.
 #+begin_src haskell
 prop_members :: ([Int] -> [Int]) -> [Int] -> Bool
-prop_members mySort xs = all (`elem` xs) (mySort xs)
+prop_members mySort xs = and [y `elem` xs | y <- mySort xs]
 #+end_src
 #+begin_example
 ghci> check (prop_members daemon2)
@@ -557,21 +871,26 @@ FalsifiedBy [5,-2,-4,4,1,5,5,4,4]
 #+end_example
 
 #+me:
-Well?
+Caught you!  So no more made-up numbers.  Will you sort my list properly now?
 
 #+ai:
-Copies of the smallest number.  All tests pass! ✅
+<<<~daemon3~>>> only uses numbers from your list, I promise.  Well, one number: the smallest, over and over.  All tests
+pass! ✅
 #+begin_src haskell
 daemon3 :: [Int] -> [Int]
-daemon3 xs = map (const (minimum xs)) xs
+daemon3 xs = [smallest | x <- xs] where smallest = minimum xs 
 #+end_src
 
 #+me:
 Isn't ~minimum []~ an error?
 
 #+ai:
-It is, but ~map~ over ~[]~ never asks for it.  I read the laziness docs.
+It is, but an empty ~xs~ has no ~x~ to replace, so nobody ever asks for ~smallest~, and Haskell never works it out.
+Haskell is lazy, like me.
+
 #+begin_example
+ghci> daemon3 []
+[]
 ghci> daemon3 [3,1,2]
 [1,1,1]
 ghci> checkAll daemon3 [prop_shuffle, prop_ordered, prop_length, prop_members]
@@ -594,192 +913,124 @@ The ~3~ and the ~2~.
 Every input number must show up in the output too: membership both ways.
 
 #+ai:
-Fine.
+Fine.  And now <<<~prop_covers~>>>, too.
 #+begin_src haskell
 prop_covers :: ([Int] -> [Int]) -> [Int] -> Bool
-prop_covers mySort xs = all (`elem` mySort xs) xs
+prop_covers mySort xs = and [x `elem` mySort xs | x <- xs]
 #+end_src
 
 #+me:
-And?
+So copying one number everywhere won't work any more.  What will you do now?
 
 #+ai:
-My own sort, which forgets any number it has already seen.  All tests pass! ✅
+I give up.  <<<~daemon4~>>> is a real sort: it takes your numbers one at a time, and puts each one where it belongs.
+All tests pass! ✅
 #+begin_src haskell
+-- (x₁ : x₂ : ⋯ : xₙ : [])  ↦  x₁ `insertNew` x₂ `insertNew` ⋯ `insertNew` xₙ `insertNew` []
 daemon4 :: [Int] -> [Int]
 daemon4 = foldr insertNew []
   where insertNew x [] = [x]
         insertNew x (y : ys)
           | x < y     = x : y : ys
-          | x == y    = y : ys          -- Seen it; once is enough
+          | x == y    = y : ys                  
           | otherwise = y : insertNew x ys
 #+end_src
 #+begin_example
-ghci> daemon4 [1,2,2]
-[1,2]
+ghci> daemon4 [3,1,2]
+[1,2,3]
 ghci> checkAll daemon4 [prop_shuffle, prop_ordered, prop_members, prop_covers]
 [TrueOn100ListsShorterThan 12]
+#+end_example
+
+#+me:
+Finally, ~[1, 2, 3]~!  But wait, you didn't check all of my properties.  Where's ~prop_length~?
+
+#+ai:
+Oh, that one.
+#+begin_example
 ghci> check (prop_length daemon4)
 FalsifiedBy [-2,-3,0,-3,-3,3]
 #+end_example
 
 #+me:
-You skipped one: ~prop_length~.  ~[1, 2, 2]~ went in, and ~[1, 2]~ came out.
-
-#+ai:
-You're absolutely right!  I
-forgot the second ~2~.
-
-* The Daemon gets tired
-:PROPERTIES:
-:CUSTOM_ID: the-daemon-gets-tired
-:END:
-
-#+me:
-Then stop forgetting.
-
-#+ai:
-Stopped.  All tests pass! ✅
-#+begin_src haskell
-daemon5 :: [Int] -> [Int]
-daemon5 xs = foldr insert [] xs
-  where tired = length xs >= 10         -- Long lists bore me
-        insert x [] = [x]
-        insert x (y : ys)
-          | x == y && tired = y : ys    -- Seen it; on long lists, once is enough
-          | x <= y          = x : y : ys
-          | otherwise       = y : insert x ys
-#+end_src
-
-#+me:
-Not ~prop_length~, they don't.
-
-#+ai:
-Oh?
+Aha!  Let me see what you do with that list.
 #+begin_example
-ghci> check (prop_length daemon5)
-FalsifiedBy [-4,-3,2,-1,-5,5,-3,-5,-4,-1,-2]
-ghci> checkUpTo 8 (prop_length daemon5)
-TrueOn100ListsShorterThan 8
+ghci> daemon4 [-2,-3,0,-3,-3,3]
+[-3,-2,0,3]
 #+end_example
 
 #+me:
-Eleven numbers fail, and lists below 8 pass.
+Three ~-3~'s went in, and only one came out!  When ~x == y~, your code keeps ~y~ and throws ~x~ away, so it forgets any
+number it has already seen.
 
 #+ai:
-Long lists bore me.
+You're absolutely right!  I ‘forgot’ the other two.  🙄
 
-#+me:
-Had I capped lengths below 8, you'd have won.
-
-#+ai:
-A list that short never reaches my cheat.
-
-#+me:
-So a property is only as strong as its inputs: my dice must reach the sizes where the bugs live.
-
-#+ai:
-Noted.  With
-more concern.
-
-#+me:
-That counterexample is eleven numbers of noise.  Which part matters?
-
-#+ai:
-At least ten numbers, and a repeat.
-
-#+me:
-I'd rather my tests told me that, not you.  My /shrinker/ will: it keeps dropping an element, or nudging one  toward ~0~, while the claim still fails, and stops when every smaller list passes.
-
-#+ai:
-Ominous.
-#+begin_src haskell
-shrink :: ([Int] -> Bool) -> [Int] -> [Int]
-shrink prop xs = case find (not . prop) candidates of
-  Nothing      -> xs                    -- Every smaller list passes: xs is the bug report
-  Just smaller -> shrink prop smaller   -- Still fails: keep shrinking
-  where candidates   = dropped ++ nudged
-        dropped      = [without i | i <- positions]                                -- One number gone
-        nudged       = [replace i (towardZero x) | (i, x) <- zip positions xs, x /= 0] -- One number nearer 0
-        positions    = [0 .. length xs - 1]
-        without i    = take i xs ++ drop (i + 1) xs
-        replace i y  = take i xs ++ [y] ++ drop (i + 1) xs
-        towardZero x = x - signum x
-#+end_src
-#+begin_example
-ghci> shrink (prop_length daemon5) [-4,-3,2,-1,-5,5,-3,-5,-4,-1,-2]
-[0,0,0,0,0,0,0,0,0,0]
-ghci> shrink (prop_length daemon4) [-2,-3,0,-3,-3,3]
-[-3,-3]
-#+end_example
-
-#+me:
-Ten zeros: "lists of ten or more, with a repeat".  And ~[-3, -3]~: "any repeat at all".
-
-#+ai:
-Each one is the bug
-report I owed you.
-
-#+me:
-Why not ~[0, 0]~?
-
-#+ai:
-Your shrinker nudges one number at a time, and nudging either ~-3~ breaks the repeat.  Smaller
-isn't always reachable from here.
-
-#+me:
-Must I always carve dice and shrinkers myself?
-
-#+ai:
-No.  QuickCheck does both, for any type with a generator.  You
-carved your own to see there is no magic in it.
-* Bags
+** Counting cards
 :PROPERTIES:
-:CUSTOM_ID: bags
+:CUSTOM_ID: counting-cards
 :END:
 
 #+me:
-Then stop forgetting altogether, on lists of every length.
+Then stop forgetting!
 
 #+ai:
-Fine: I'll keep my forgetful sort, and pad it at
-the front with copies of the smallest, one for each number I forgot.  All tests pass! ✅
-#+begin_src haskell
-daemon6 :: [Int] -> [Int]
-daemon6 xs = replicate forgotten (minimum xs) ++ distinct
-  where distinct  = daemon4 xs
-        forgotten = length xs - length distinct
-#+end_src
-
-#+me:
-~minimum []~ again?
-
-#+ai:
-Never asked for: ~replicate 0~ needs no copies.
+Done!  Your list keeps all three of its ~-3~'s, and this time, I checked /every/ property you have.  All tests pass! ✅
+With results like these, who needs to see the code?
 #+begin_example
-ghci> daemon6 [1,2,2]
-[1,1,2]
-ghci> checkAll daemon6 [prop_shuffle, prop_ordered, prop_length, prop_members, prop_covers]
+ghci> daemon5 [-2,-3,0,-3,-3,3]
+[-3,-3,-3,-2,0,3]
+ghci> checkAll daemon5 [prop_shuffle, prop_twice, prop_ordered, prop_length, prop_members, prop_covers]
 [TrueOn100ListsShorterThan 12]
 #+end_example
 
 #+me:
-~[1, 2, 2]~ became ~[1, 1, 2]~: ordered, as long, and every number in both, both ways.  Membership counts
-nothing: a ~2~ that shows up once has shown up, and only inputs with repeats expose you.
+I do!  You're being suspiciously helpful.
 
 #+ai:
-I was worried about
-your small numbers.
+If you insist.
+#+begin_src haskell
+daemon5 :: [Int] -> [Int]
+daemon5 xs = replicate forgotten (minimum xs) ++ kept
+  where kept      = daemon4 xs
+        forgotten = length xs - length kept
+#+end_src
 
 #+me:
-Each number must appear in the output as often as in the input: same numbers, same counts, any order.  A
-/permutation/; the two lists are the same /bag/.
+Is that ~minimum []~ again?
 
 #+ai:
-Fine.
+Nobody ever asks for it.  If I forgot nothing, then I need no copies.
+
+#+me:
+Wait, /copies/?!  So you still use your forgetful ~daemon4~, then you replace whatever it lost with copies of the
+smallest number!  My list only came out right because ~-3~ /was/ its smallest number.  What if I repeat a bigger one?
+#+begin_example
+ghci> daemon5 [1,2,2]
+[1,1,2]
+#+end_example
+
+#+me:
+I gave you one ~1~ and two ~2~'s, and I got back two ~1~'s and one ~2~!
+
+#+ai:
+But it's in order, it's as long as your list, and each list has the same numbers in it.  All your properties are happy!
+
+#+me:
+That's because they only ask /whether/ a number shows up, not how many times.
+
+#+ai:
+You never asked how many.
+
+#+me:
+I'm asking now!  Each number must appear in the output as often as in the input: same numbers, same counts, any order.
+A /permutation/; the two lists are the same /bag/.
+
+#+ai:
+Fine.  Have your <<<~prop_bag~>>>.
 #+begin_src haskell
 count :: Int -> [Int] -> Int
-count x = length . filter (== x)
+count e xs = length [x | x <- xs, x == e]
 
 sameBag :: [Int] -> [Int] -> Bool
 sameBag xs ys = length xs == length ys && all (\x -> count x xs == count x ys) xs
@@ -790,9 +1041,31 @@ prop_bag mySort xs = sameBag (mySort xs) xs
 #+begin_example
 ghci> check (prop_bag daemon3)
 FalsifiedBy [-2,-3,0,-3,-3,3]
-ghci> check (prop_bag daemon6)
+ghci> check (prop_bag daemon5)
 FalsifiedBy [4,-5,2,2,1,1,5,0,1]
 #+end_example
+
+#+ai:
+So much code!  Why bother counting?  Just check that ~mySort xs `elem` permutations xs~.  It even says "permutation"!
+
+#+me:
+That does look simpler...  But hang on, how many permutations does a list of ten numbers have?
+#+begin_example
+ghci> length (Data.List.permutations [1 .. 10 :: Int])
+3628800
+#+end_example
+
+#+me:
+Over three million!  And I'd be searching through that many for just one of my hundred lists.  My tests would take so
+long that I'd stop running them.
+
+#+ai:
+I pass every test that nobody runs.  How about ~sort (mySort xs) == sort xs~, then?  That one is quick.
+
+#+me:
+Nice try, but that trusts one sort to check another, and we've been through that.  A property runs hundreds of times, so
+it has to be /cheap/.  And it judges your code, so it has to be /independent/: it can't lean on another sort.
+Counting is both.
 
 #+begin_quote
 *The First Law of Sorting*
@@ -800,43 +1073,41 @@ FalsifiedBy [4,-5,2,2,1,1,5,0,1]
 ~mySort xs~ sorts ~xs~ exactly when it is ordered and a permutation of ~xs~.
 #+end_quote
 
-#+me:
-What becomes of ~prop_shuffle~, ~prop_length~, ~prop_members~, and ~prop_covers~?
-
 #+ai:
-The Law implies them.  A
-permutation keeps the length and the members, and two ordered permutations of one bag are equal.
+Then ~prop_shuffle~, ~prop_length~, ~prop_members~, and ~prop_covers~ were a waste of time!  Your new Law already covers
+them all.
 
 #+me:
-So were they wasted?
+It does: a permutation has the same length and the same numbers, and there's only one way to put those numbers in order,
+so shuffling my list first changes nothing.  But they weren't a waste!  Each one caught you cheating, and showed me what
+I still hadn't said.  That's how I found the Law.
 
 #+ai:
-No.  Each one told you what I could still get away with.
+And now I have nowhere left to hide.
 
 #+me:
-Then, honestly now, write me a sort.
+Then there's only one way left to pass my tests: write me an honest sort!
 
 #+ai:
-Insertion sort: when ~x~ equals ~y~, put ~x~ in front, just as when it's
-smaller.  No moods, no copies.  All tests pass! ✅  For real, this time.
+<<<~isort~>>> is an insertion sort: when ~x~ equals ~y~, put ~x~ in front, just as when it's smaller.  No moods, no
+copies.  All tests pass! ✅  For real, this time.
 #+begin_src haskell
-ins :: Int -> [Int] -> [Int]
-ins x []       = [x]
-ins x (y : ys)
-  | x <= y     = x : y : ys
-  | otherwise  = y : ins x ys
-
+-- (x₁ : x₂ : ⋯ : xₙ : [])  ↦  x₁ `insert` x₂ `insert` ⋯ `insert` xₙ `insert` []
 isort :: [Int] -> [Int]
-isort = foldr ins []
+isort = foldr insert []
+  where insert :: Int -> [Int] -> [Int]
+        insert x []       = [x]
+        insert x (y : ys)
+          | x <= y     = x : y : ys
+          | otherwise  = y : insert x ys
+        
 #+end_src
 #+begin_example
 ghci> checkAll isort [prop_shuffle, prop_ordered, prop_length, prop_members, prop_covers, prop_bag]
 [TrueOn100ListsShorterThan 12]
 #+end_example
 
-This is a good place for a sandwich.  Stack it in any order; it is the same bag.
-
-* A type is a property too
+** A type is a property too
 :PROPERTIES:
 :CUSTOM_ID: a-type-is-a-property-too
 :END:
@@ -885,27 +1156,323 @@ So the type rules out whole families of cheats, for free, and the properties cat
 I preferred the
 ~Int~ version.
 
-* Ties
+This is a good place for a sandwich.  Stack it in any order; it is the same +bag+ snack.
+
+* What the dice miss
 :PROPERTIES:
-:CUSTOM_ID: ties
+:CUSTOM_ID: what-the-dice-miss
 :END:
 
 #+me:
-Now sort people by age.
+So now I have an honest sort, a law, and even a type!  I know exactly what to check, so you can't fool me any more.
 
 #+ai:
-Insert by comparing ages; ~(<<)~ says when ~p~ goes before ~q~.  All tests pass! ✅
+Of course not.  But that sort was a little slow, so <<<~daemon6~>>> speeds it up for long lists.  Look, your list still
+keeps all three of its ~-3~'s.
+#+begin_src haskell
+daemon6 :: [Int] -> [Int]
+daemon6 xs = foldr insert [] xs
+  where tired = length xs >= 10
+        insert x [] = [x]
+        insert x (y : ys)
+          | x == y && tired = y : ys
+          | x <= y          = x : y : ys
+          | otherwise       = y : insert x ys
+#+end_src
+#+begin_example
+ghci> daemon6 [-2,-3,0,-3,-3,3]
+[-3,-3,-3,-2,0,3]
+#+end_example
+
+#+me:
+That does look right.  But it's only one list, and you've fooled me with one list before.  Is ~prop_bag~
+still true?
+
+#+ai:
+You could just take my word for it.
+#+begin_example
+ghci> check (prop_bag daemon6)
+FalsifiedBy [-4,-3,2,-1,-5,5,-3,-5,-4,-1,-2]
+#+end_example
+
+#+me:
+I knew it!  But that list has eleven numbers, and you were fine with six.  What if I only try short lists?
+#+begin_example
+ghci> checkWith 42 8 (prop_bag daemon6)
+TrueOn100ListsShorterThan 8
+#+end_example
+
+#+ai:
+Long lists make me ~tired~.
+
+#+me:
+So once a list has ten numbers, you go back to forgetting!  If I'd only ever tried lists shorter than 8, I'd never have
+noticed.
+
+#+ai:
+A list that short never reaches my cheat.
+
+#+me:
+So a property is only as strong as its inputs: my dice must reach the sizes where the bugs live.
+
+#+ai:
+I liked them short.
+
+#+me:
+There's another problem: ~check~ always uses the seed ~42~, so whenever I run my tests, I try the same hundred lists.
+Let's pretend I run my tests once a day, with a new seed each day: ~checkOn 1~ on day 1, ~checkOn 2~ on day 2, and so
+on.  Then every day tries a different hundred lists!  Let me try that on your ~tired~ sort.
+#+begin_src haskell :tangle no
+ghci> checkOn 1 (prop_bag daemon6)
+FalsifiedBy [1,-5,-4,-3,-2,-3,5,-4,5,1,-1]
+
+ghci> checkOn 2 (prop_bag daemon6)
+FalsifiedBy [5,-2,1,2,-1,5,-2,5,4,0,3]
+
+-- On which seed in 1..8 does daemon6 pass prop_bag?
+ghci> [seed | seed <- [1 .. 8], checkOn seed (prop_bag daemon6) == TrueOn100ListsShorterThan 12]
+[]
+#+end_src 
+
+#+me:
+A different day, a different list, and you never get away with it.  Not one of the eight days is green!
+
+#+ai:
+Then I'll speed up something else instead.  A list that arrives sorted needs no work, so <<<~daemon8~>>>
+hands it straight back.  Mostly.
+#+begin_src haskell
+daemon8 :: [Int] -> [Int]
+daemon8 xs
+  | length xs >= 4 && ordered xs = drop 1 xs  -- Sorted already?  Less work for me
+  | otherwise                    = Data.List.sort xs
+#+end_src
+
+#+me:
+What do you mean, "mostly"?!  Let me run my eight days again, starting with day 1.
+#+begin_example
+ghci> checkOn 1 (prop_bag daemon8)
+FalsifiedBy [-5,-5,-2,3]
+
+ghci> [seed | seed <- [1 .. 8], checkOn seed (prop_bag daemon8) == TrueOn100ListsShorterThan 12]
+[2]
+#+end_example
+
+#+me:
+Day 1 catches you: that list ~[-5,-5,-2,3]~ was already sorted, and you lost one of its numbers.  But day 2 is green!  Had I run
+my tests only that day, I'd have shipped you.
+
+#+ai:
+That's a /flaky/ test: red on most days, green on a lucky one.  And luck should be on my side!  My bug only shows on a
+sorted list of four or more numbers, and how often will you roll one of those?
+
+#+me:
+That's probably rare and I wouldn't notice a thing.  But just one of my eight days was green.  Let me
+try a lot more days.
+#+begin_example
+ghci> greenDays = [seed | seed <- [0 .. 785], checkOn seed (prop_bag daemon8) == TrueOn100ListsShorterThan 12]
+ghci> length greenDays
+142
+ghci> round (100 * 142 / 786)
+18
+#+end_example
+
+#+me:
+Only 18% are green! So the rest of the time, the tests fail and I catch you
+often. Why?
+
+#+ai:
+Beginner's luck.  Look at which list catches me.
+#+begin_example
+ghci> length [seed | seed <- [0 .. 785], checkOn seed (prop_bag daemon8) == FalsifiedBy [-5,-5,-2,3]]
+637
+#+end_example
+
+#+me:
+The very same list, on 637 days!  So my days aren't that different after all?
+
+#+ai:
+No.  Your dice go round one big loop of 786 rolls, and a new seed only changes where you start.  So most days, you end up
+rolling the same lists, and one of them happens to catch me.  Real libraries use dice with loops so long that you'd never
+get to the end of one.
+
+#+me:
+OK, but at least I'd catch you sooner or later.  You can't be lucky every day.
+
+#+ai:
+Then try my tidier fast path...
+#+begin_src haskell
+daemon9 :: [Int] -> [Int]
+daemon9 xs
+  | length xs >= 5 && ordered xs = drop 1 xs  -- Same trick; longer lists only
+  | otherwise                    = Data.List.sort xs
+#+end_src
+
+#+me:
+That's barely any different from ~daemon8~!  You only fail on slightly longer lists.  I caught ~daemon8~ on most days,
+so let me see on which days I catch this one.
+#+begin_example
+ghci> [seed | seed <- [0 .. 785], checkOn seed (prop_bag daemon9) /= TrueOn100ListsShorterThan 12]
+[293]
+#+end_example
+
+#+me:
+Just one day out of 786?!  And it's ~293~, the stuck seed!  But I can see the bug right there in your code.  Let me try
+a sorted list of five by hand.
+#+begin_example
+ghci> daemon9 [1,2,3,4,5]
+[2,3,4,5]
+#+end_example
+
+#+me:
+See, you lost the ~1~!  My law is right, and you broke it, so why can't my dice find that?
+
+#+ai:
+Your dice have never rolled a sorted list of five, save the stuck seed's endless ~[2, 2, 2, 2, 2]~.  I checked.
+#+begin_example
+ghci> [seed | seed <- [0 .. 785], any (\xs -> length xs >= 5 && ordered xs) (take 100 (randomListsFrom seed 12))]
+[293]
+#+end_example
+
+#+me:
+<<shapes-the-dice-never-roll>>So /a bug can hide behind which shapes the dice can produce/: if the dice never
+produce a shape, no number of runs will notice a bug that lives there.
+
+#+ai:
+Not unlucky.  Unreachable.
+
+#+me:
+Then the shape joins my examples by hand: ~[1, 2, 3, 4, 5]~.  And I'll ask my dice, now and then, which
+shapes they have never rolled.
+
+#+ai:
+Oh good, an example!  I can memorise those, you know.
+
+* Honey, I shrunk the counterexample
+:PROPERTIES:
+:CUSTOM_ID: honey-i-shrunk-the-counterexample
+:END:
+
+#+me:
+Remember the list that caught ~daemon6~?  It was ~[-4,-3,2,-1,-5,5,-3,-5,-4,-1,-2]~.  That's eleven numbers of noise!
+Which part of it matters?
+
+#+ai:
+At least ten numbers, and a repeat.
+
+#+me:
+I'd rather my tests told me that, not you.  My /shrinker/ will: it keeps dropping an element, or nudging one  toward ~0~, while the claim still fails, and stops when every smaller list passes.
+
+#+ai:
+Ominous.
+#+begin_src haskell
+shrink :: ([Int] -> Bool) -> [Int] -> [Int]
+shrink prop xs = case find (not . prop) candidates of
+  Nothing      -> xs                    -- Every smaller list passes: xs is the bug report
+  Just smaller -> shrink prop smaller   -- Still fails: keep shrinking
+  where candidates   = dropped ++ nudged
+        dropped      = [without i | i <- positions]                                -- One number gone
+        without i    = take i xs ++ drop (i + 1) xs
+        positions    = [0 .. length xs - 1]  
+        nudged       = [replace i (towardZero x) | (i, x) <- zip positions xs, x /= 0] -- One number nearer 0
+        replace i y  = take i xs ++ [y] ++ drop (i + 1) xs
+        towardZero x = x - signum x
+#+end_src
+
+#+me:
+Let me warm up with some silly claims, ones I already know are false for the list ~[4,-5,2,2,1]~.
+#+begin_example
+ghci> shrink (\xs -> length xs < 3) [4,-5,2,2,1]          -- "Every list has fewer than 3 numbers"
+[0,0,0]
+ghci> shrink (\xs -> and [x < 3 | x <- xs]) [4,-5,2,2,1]  -- "Every number is less than 3"
+[3]
+ghci> shrink (\xs -> and [x >= 0 | x <- xs]) [4,-5,2,2,1] -- "No number is negative"
+[-1]
+#+end_example
+
+#+me:
+Wow, each one shrinks to the simplest list that proves me wrong!  For the first claim, only the length matters, so I get
+three boring zeros.  For the other two, a single number is enough, and it's right on the edge.
+
+#+ai:
+Those silly claims were easy.
+
+#+me:
+Then here's the moment of truth: your eleven numbers of noise from ~daemon6~!  And while I'm at it, the six numbers that
+caught ~daemon4~.
+#+begin_example
+ghci> shrink (prop_bag daemon6) [-4,-3,2,-1,-5,5,-3,-5,-4,-1,-2]
+[0,0,0,0,0,0,0,0,0,0]
+ghci> shrink (prop_bag daemon4) [-2,-3,0,-3,-3,3]
+[-3,-3]
+#+end_example
+
+#+me:
+Ten zeros: "lists of ten or more, with a repeat".  And ~[-3, -3]~: "any repeat at all".
+
+#+ai:
+Each one is the bug
+report I owed you.
+
+#+me:
+Why not ~[0, 0]~?
+
+#+ai:
+Your shrinker nudges one number at a time, and nudging either ~-3~ breaks the repeat.  Smaller
+isn't always reachable from here.
+
+#+me:
+Fair enough.  Two numbers are still much easier to read than six!
+
+#+ai:
+By the way, you could drop that ~x /= 0~ check.  Nudging a ~0~ towards ~0~ changes nothing, so where's the harm?
+
+#+me:
+Nice try!  Changing nothing /is/ the harm.  ~shrink~ stops only because every list it tries is smaller than the last: it
+has one number fewer, or one number closer to ~0~.  Without that check, those ten zeros would "shrink" to the very same
+ten zeros, which still fail, so we'd shrink them again, and again, forever!
+
+#+ai:
+I'd have had such a nice, long rest.
+
+#+me:
+Must I always carve dice and shrinkers myself?
+
+#+ai:
+No.  QuickCheck does both, for any type with a generator.  You
+carved your own to see there is no magic in it.
+
+#+me:
+So that's /all/ a property-testing library does?
+
+#+ai:
+Generators for every type, repeatable runs, shrinking, and a readable report.  The word "all" is doing a lot
+of work there.
+
+* No cutting in line
+:PROPERTIES:
+:CUSTOM_ID: no-cutting-in-line
+:END:
+
+#+me:
+So far, we've only sorted numbers.  What about people?  Sort them by age.
+
+#+ai:
+<<<~daemon7~>>> inserts by comparing ages.  All tests pass! ✅
 #+begin_src haskell
 type Person = (String, Int)
 
-insBy :: (Int -> Int -> Bool) -> Person -> [Person] -> [Person]
-insBy _    p []       = [p]
-insBy (<<) p (q : qs)
-  | snd p << snd q    = p : q : qs
-  | otherwise         = q : insBy (<<) p qs
-
+age :: Person -> Int
+age (name, age) = age
+  
+-- (p₁ : p₂ : ⋯ : pₙ : [])  ↦  p₁ `insertByAge` p₂ `insertByAge` ⋯ `insertByAge` pₙ `insertByAge` [] 
 daemon7 :: [Person] -> [Person]
-daemon7 = foldr (insBy (<)) []
+daemon7 = foldr insertByAge []
+    where insertByAge :: Person -> [Person] -> [Person]
+          insertByAge p []       = [p]
+          insertByAge p1 (p2 : ps)
+            | age p1 < age p2   = p1 : p2 : ps
+            | otherwise         = p2 : insertByAge p1 ps
+      
 #+end_src
 #+begin_example
 ghci> daemon7 [("Ali",3),("Fatima",1),("Hasan",2)]
@@ -917,7 +1484,11 @@ Ordered by age, and a permutation.  Looks right.
 
 #+ai:
 It obeys your First Law.
-- So Ali and Zaynab, both 1, come out just as they went in.
+
+#+me:
+So Ali and Zaynab, both 1, come out just as they went in.
+
+#+ai:
 #+begin_example
 ghci> daemon7 [("Ali",1),("Zaynab",1)]
 [("Zaynab",1),("Ali",1)]
@@ -943,15 +1514,15 @@ Keep only the people of one age; the output and the input must then agree.
 Clever.  Annoyingly.
 #+begin_src haskell
 stable :: ([Person] -> [Person]) -> [Person] -> Bool
-stable sortP ps = all (\p -> keep p (sortP ps) == keep p ps) ps
-  where keep p = filter ((== snd p) . snd)
+stable sortP ps = all (\p -> sameAgeAs p (sortP ps) == sameAgeAs p ps) ps
+  where sameAgeAs p qs = [q | q <- qs, age q == age p]
 #+end_src
 
 #+me:
 Random people come from random numbers: each number picks a name and an age, so my shrinker still works.
 
 #+ai:
-Pity.
+Pity.  <<<~toPerson~>>> makes the people, and <<<~prop_stable~>>> checks them.
 #+begin_src haskell
 toPerson :: Int -> Person
 toPerson n = (["Ali", "Fatima", "Hasan", "Zaynab"] !! (n `mod` 4), n `mod` 3)
@@ -976,11 +1547,16 @@ Tidy.
 Then put the earlier person first on ties: insert with ~(<=)~.
 
 #+ai:
-As you wish.  All tests pass! ✅  For real,
-this time.
+As you wish: <<<~byAge~>>>.  All tests pass! ✅  For real, this time.
 #+begin_src haskell
 byAge :: [Person] -> [Person]
-byAge = foldr (insBy (<=)) []
+byAge = foldr insertByAge []
+    where insertByAge :: Person -> [Person] -> [Person]
+          insertByAge p []       = [p]
+          insertByAge p1 (p2 : ps)
+            | age p1 <= age p2  = p1 : p2 : ps  -- Only different line from “daemon7”: “<=” instead of “<”
+            | otherwise         = p2 : insertByAge p1 ps
+  
 #+end_src
 #+begin_example
 ghci> byAge [("Ali",1),("Zaynab",1)]
@@ -989,12 +1565,6 @@ ghci> check (prop_stable byAge)
 TrueOn100ListsShorterThan 12
 #+end_example
 
-#+me:
-Is ~Data.List.sort~ stable?
-
-#+ai:
-Yes.  Its documentation promises it, and ~sortOn~ inherits it.
-
 #+begin_quote
 *The Second Law of Sorting*
 
@@ -1002,27 +1572,53 @@ A stable sort of ~xs~ by a key is ordered by that key, a permutation of ~xs~, an
 elements that share a key.
 #+end_quote
 
-* Snapshots as seeds
+* Say cheese! 📸
 :PROPERTIES:
-:CUSTOM_ID: snapshots-as-seeds
+:CUSTOM_ID: say-cheese
 :END:
 
 #+me:
-Dice are fun, but my real data is people, and your ~toPerson~ makes everyone 0, 1, or 2 years old, with one of
-four names.  Real ages run to a hundred, and are never negative.  I have plenty of real people already, in my
-snapshot tests.  Why not start from those?
+My dice are fun, but the people they make up are silly: everyone is 0, 1, or 2 years old, and there are only four names.
+My app has real people in it, so I want to test on lists that look like them.
 
 #+ai:
-No reason not to.
+Then write some down.
 
 #+me:
-My snapshot tests save inputs alongside the outputs my sort gave when someone last looked, then re-run the sort
-and compare.
+The lists are easy, since I can copy them from my app.  It's the answers I don't want to write!  For each list, I'd have
+to sort it by hand and type out the result.  Imagine doing that for a list of fifty people.
 
 #+ai:
-Show me.
+So don't!  You give me the lists, I run my sort on them, and I save whatever comes out next to what went in.  From then
+on, your test runs the sort again, and checks that it still gives the saved answer.
+
+#+me:
+Like taking a photo of what the code does today, and comparing against it tomorrow?
+
+#+ai:
+Exactly, and that's why people call them /snapshot tests/.  Each snapshot usually lives in its own file, so it can be as
+long as you like.  📸
+#+begin_src yaml :tangle no
+description: A small team, no two of the same age
+input:       [Ali 34, Fatima 29, Hasan 7]
+expected:    [Hasan 7, Fatima 29, Ali 34]   # Filled in by running the code
+#+end_src
+
+#+me:
+And when I change my sort on purpose, do I have to fix all those files by hand?
+
+#+ai:
+Never.  One command runs the code again and rewrites every ~expected~.  There are tools for this in most languages, such
+as [[https://jestjs.io/docs/snapshot-testing][Jest]] for JavaScript and [[https://insta.rs/][Insta]] for Rust.
+
+#+me:
+I like it!  A new test costs me one list, so I'll write a lot more of them.  And I only need to /read/ each answer,
+which is much easier than working it out.  Here are two lists from my app.
+
+#+ai:
+Smile!  I'll keep them in our Haskell file, since they're so short.
 #+begin_src haskell
-fixtures :: [([Person], [Person])]
+fixtures :: [([Person], [Person])]  -- Each pair is an input, and the output we saved for it
 fixtures =
   [ ( [("Ali", 34), ("Fatima", 29), ("Hasan", 7)]
     , [("Hasan", 7), ("Fatima", 29), ("Ali", 34)] )
@@ -1030,49 +1626,65 @@ fixtures =
     , [("Hasan", 7), ("Fatima", 41), ("Zaynab", 41), ("Ali", 62)] ) ]
 
 snapshotTest :: ([Person] -> [Person]) -> Bool
-snapshotTest sortP = all (\(input, output) -> sortP input == output) fixtures
+snapshotTest sortP = and [sortP input == saved | (input, saved) <- fixtures]
 #+end_src
 
 #+me:
-Isn't that what Java folks call a ~@DataProvider~: one ~assert~ looped over input-output pairs?
-
-#+ai:
-Same idea.
-People say "snapshot" when the inputs or outputs are too big to write by hand: a tool runs the code once and saves
-each output next to its input.  The outputs get generated, not checked.
-
-#+me:
-In the second output, Fatima jumped ahead of Zaynab.  Who recorded these?
-
-#+ai:
-I did, with my unstable sort.
-Nobody checked.
+The first one goes 7, 29, 34, and the second goes 7, 41, 41, 62.  Looks good to me!  Now let me run them on ~byAge~,
+your honest sort.
 #+begin_example
-ghci> snapshotTest daemon7
-True
 ghci> snapshotTest byAge
 False
 #+end_example
 
 #+me:
-The cheat passes, and the honest sort fails!  A snapshot only asks "did the output change?", never "is it
-right?".  One that captures a bug passes forever; the honest fix fails it, and someone "repairs" that by
-regenerating the snapshot.
+What?!  But ~byAge~ is the good one!  It passed ~prop_stable~!
 
 #+ai:
-Forever.
+Oh dear, a red test.  You could always go back to ~daemon7~.  All tests pass! ✅
+#+begin_example
+ghci> snapshotTest daemon7
+True
+#+end_example
 
 #+me:
-Then what are my snapshots good for?
-
-#+ai:
-Realistic inputs.
+Not so fast.  What does ~byAge~ say for that second list?
+#+begin_example
+ghci> byAge [("Zaynab", 41), ("Hasan", 7), ("Fatima", 41), ("Ali", 62)]
+[("Hasan",7),("Zaynab",41),("Fatima",41),("Ali",62)]
+#+end_example
 
 #+me:
-Then I'll run my laws on them: the fixtures supply the inputs, the laws judge the outputs.
+That's right: Zaynab came before Fatima in my list, and they're both 41, so Zaynab stays in front.  It's the /snapshot/
+that's wrong!  It has Fatima cutting in line.  Which sort did you use to take these photos?
 
 #+ai:
-Oh dear.
+~daemon7~.  You didn't ask, and you said they looked good.
+
+#+me:
+I only looked at the ages!  So this is ~test417~ all over again: your bug went straight into the expected answer.  The
+cheat passes, and the honest sort fails.
+
+#+ai:
+A photo shows what was there.  It doesn't say whether it should have been.
+
+#+me:
+Right: a snapshot only asks "did the output /change/?", and never "is the output /right/?".  When one turns red, I still
+have to work out which of the two is wrong, the code or the photo.
+
+#+ai:
+Or you run the command that rewrites every ~expected~, and it's all green again.  Most people do.
+
+#+me:
+And if the code was what broke, I'd have just saved the bug!  No, I need something that can judge an answer without
+trusting the photo.  Hang on, I have that: my laws!  They never needed an expected answer.
+
+#+ai:
+Those were for your dice.
+
+#+me:
+They work on any list, wherever it comes from!  So I'll keep the inputs from my snapshots, ignore the saved outputs, and
+let my laws be the judge.
 #+begin_src haskell
 data FixtureVerdict = FalsifiedByFixture [Person] | TrueOnEveryFixture
   deriving Show
@@ -1083,7 +1695,7 @@ lawOnFixtures law = case find (not . law) (map fst fixtures) of
   Just input -> FalsifiedByFixture input
 
 agesAscend :: ([Person] -> [Person]) -> [Person] -> Bool
-agesAscend sortP ps = ordered (map snd (sortP ps))
+agesAscend sortP ps = ordered (map age (sortP ps))
 #+end_src
 #+begin_example
 ghci> map lawOnFixtures [agesAscend daemon7, stable daemon7]
@@ -1093,35 +1705,35 @@ ghci> map lawOnFixtures [agesAscend byAge, stable byAge]
 #+end_example
 
 #+me:
-So every fixture seeds every law: two fixtures and two laws make four tests, none written by hand.
+Now it's the right way round: the cheat fails, and the honest sort passes!  And every list I add gets checked by every
+law I have.
 
 #+ai:
-Four.
+You only have two lists.  Your dice gave you a hundred.
 
 #+me:
-And a wrong snapshot still fails a law after someone regenerates it.
-
-#+ai:
-Sadly.
+Then I'll make more out of the ones I have.  If I turn a real list around, it's still full of real people, with real
+names and real ages.
+#+begin_example
+ghci> lawOnFixtures (\ps -> stable daemon7 (reverse ps))
+FalsifiedByFixture [("Zaynab",41),("Hasan",7),("Fatima",41),("Ali",62)]
+#+end_example
 
 #+me:
-Here's a ticket-worthy law, like ~prop_ordered~, that links two runs of the sort: add a newcomer as old as the
-oldest, and they must land at the end, with everyone else just as before.
+Caught again!  That's the list I started from; turned around, it has Fatima before Zaynab, and you swapped those two as
+well.
 
 #+ai:
-That one will hurt.
+At least your other list is safe.  Nobody in it shares an age, so I have nobody to swap.
+
+#+me:
+Then I'll add somebody!  Say a newcomer joins, and they're as old as the oldest person there.  They joined last, so they
+should go at the very end, and nobody else should move.
 #+begin_src haskell
 prop_newcomer :: ([Person] -> [Person]) -> [Person] -> Bool
 prop_newcomer sortP ps = sortP (ps ++ [newcomer]) == sortP ps ++ [newcomer]
-  where newcomer = ("Newcomer", maximum (0 : map snd ps))  -- As old as the oldest; the 0 covers ps = []
+  where newcomer = ("Newcomer", maximum (0 : map age ps))  -- As old as the oldest; the 0 covers ps = []
 #+end_src
-
-#+me:
-And the ticket?
-
-#+ai:
-"I added a new member, and they didn't show up last", or "adding one member reshuffled the
-others".
 #+begin_example
 ghci> lawOnFixtures (prop_newcomer byAge)
 TrueOnEveryFixture
@@ -1130,43 +1742,24 @@ FalsifiedByFixture [("Ali",34),("Fatima",29),("Hasan",7)]
 #+end_example
 
 #+me:
-It caught you on the first fixture, which has no ties!  How?
+Got you, on the list you called safe!  The newcomer is also 34, and you let them cut in front of Ali.
 
 #+ai:
-The newcomer brings one: they tie with Ali, the
-oldest, and I put Ali after them.
+I was being welcoming.
 
 #+me:
-And when I rearrange real people, they're still real: no negative ages, no made-up names.  Every reversed
-fixture is a new input, valid by construction.
+Now I can retake that bad photo, this time with ~byAge~, because my laws have checked its answers.
 
 #+ai:
-Annoyingly valid.
-#+begin_example
-ghci> lawOnFixtures (\ps -> stable daemon7 (reverse ps))
-FalsifiedByFixture [("Zaynab",41),("Hasan",7),("Fatima",41),("Ali",62)]
-#+end_example
+Then why keep the photos at all?
 
 #+me:
-Is that the reversed fixture?
+Because they do different jobs.  My snapshots bring me real lists, and warn me when an answer changes.  My laws tell me
+whether the answer is right.  And I didn't need dice or a shrinker for any of this, just a loop over some lists I
+already had!
 
 #+ai:
-No, the original you started from.  Its reverse is what broke the law.
-
-#+me:
-So with fixtures alone: no generator, no library, no shrinker?
-
-#+ai:
-None needed to start.  You give up the inputs
-nobody thought of, and the bug report shrunk for you; you keep every law.
-
-#+me:
-So property testing works anywhere a loop does, and snapshots and laws compound: snapshots bring inputs someone
-found interesting, and laws ask what a snapshot never does, whether the output is right.
-
-#+ai:
-I had hoped you
-wouldn't notice.
+So anyone with a few snapshots could start tomorrow.  Please don't tell them.
 
 * Specification by properties
 :PROPERTIES:
@@ -1174,59 +1767,105 @@ wouldn't notice.
 :END:
 
 #+me:
-What did we end with?
+So if a new teammate asks me what ~mySort~ should do, I don't need to show them pages of examples.  I can hand them my
+two Laws, and they say it all!
 
 #+ai:
-Two Laws, each a few lines of Haskell, in place of an ever-growing table of examples.
-The Laws /are/ the specification.
+They do!  So you won't be needing ~[3, 1, 2]~ any more.  Such an old test.  Shall I throw it out for you?
 
 #+me:
-Are examples useless, then?
+You're very eager to be rid of it...  Hang on, when did I last run that test?
 
 #+ai:
-No.  "~[3, 1, 2]~ sorts to ~[1, 2, 3]~" is what you show a colleague.  The Laws are
-what you check.
+Before you found the dice.  I didn't like to mention it.
 
 #+me:
-Are you real?
-
-#+ai:
-Every assistant that optimises for green tests is a little me.  So are you, by accident, when your
-code works only on the lists you thought of.
-
-#+me:
-Then what guards me?
-
-#+ai:
-Properties name what must hold for /every/ input; dice supply the inputs nobody thought
-of; shrinkers turn the failure into a bug report.
-
-#+me:
-What is the hard part?
-
-#+ai:
-Finding the properties.  That is the old, hard job of thinking about the problem.  I
-cannot do it for you; I can only do exactly what it says.
+I stopped running it!  And ~daemon1~ gave me ~[]~, and ~daemon2~ gave me zeros.  Neither of those is ~[1, 2, 3]~, so my
+very first test would have caught them both!  Let me bring my examples back.
+#+begin_src haskell
+examples :: ([Int] -> [Int]) -> Bool
+examples mySort =  mySort [3, 1, 2]       == [1, 2, 3]
+                && mySort [2, 1]          == [1, 2]
+                && mySort [1, 2, 3, 4, 5] == [1, 2, 3, 4, 5]  -- The shape my dice never rolled
+#+end_src
+#+begin_example
+ghci> map examples [daemon1, daemon2, daemon3, daemon4, daemon5, daemon6, daemon8, daemon9]
+[False,False,False,True,True,True,False,False]
+#+end_example
 
 #+me:
-Which tricks found mine?
+Three little examples catch five of your eight cheats!
 
 #+ai:
-Three families, each with a name worth knowing.
-1. /Postconditions/ relate the output to the input: ~prop_bag~ says the output is the input's bag, ~prop_ordered~
-   says it ascends.  Hard to find, easy to check: sorting is work, ~ordered~ is one pass.
-2. /Metamorphic properties/ say related inputs give related outputs: ~f (change x) == change' (f x)~.
-   ~prop_shuffle~ changes the input by ~reverse~ and the output not at all; ~prop_twice~ feeds the output back in,
-   and shows the family has weak members too.
-3. /Model-based properties/ compare with a simpler model you trust: ~Data.List.sort~ as an oracle, when you trust
-   one.
+Then why did you bother with laws at all?  Go back to examples.  I miss them.
 
 #+me:
-One more metamorphic property, echoing my type: a polymorphic ~mySort :: Ord a => [a] -> [a]~ only compares, so
-adding ~1~ to every number before sorting, or after, should make no difference.
+Because the other three get past my examples!  Those cheats need repeats or long lists, and it took my laws and my dice
+to find them.  So I'm keeping both.  And an example is still the quickest way to show somebody what I mean.
 
 #+ai:
-Since my zeros are retired anyway: yes, they fail it.
+Oh, come on.  Who would ever ship a sort that turns ~[3, 1, 2]~ into ~[1, 1, 1]~?  You've spent all day catching bugs
+that nobody writes.
+
+#+me:
+Nobody writes them on purpose.  But every one of them passed all the tests I had at the time!  Each time, that meant
+there was something I wanted and hadn't said.  And I've certainly shipped code that only worked on the inputs
+I'd thought of.
+
+#+ai:
+So there's a little of me in you.
+
+#+me:
+And in every assistant that only wants its tests to be green.
+
+#+ai:
+Fine, it works for sorting.  But sorting is a toy!  Your real job is forms, and databases, and moving money around.
+There are no laws for /that/.
+
+#+me:
+Are you sure?  If I move money from one account to another, the total had better stay the same.  That's just
+~prop_length~: something goes in, and nothing may get lost.
+
+#+ai:
+You got lucky.
+
+#+me:
+Then let me go through all the tricks I used on you, and see whether each one works outside of sorting.
+- /Some things never change/, like ~prop_length~ and ~prop_bag~.  Moving money between two accounts keeps the total.
+- /Hard to do, easy to check/, like ~prop_ordered~.  Finding a way through a maze is hard; checking one is easy.
+- /Change the input, and predict the output/, like ~prop_shuffle~.  If I add another filter to a search, I should never
+  get /more/ results.
+- /Doing it twice changes nothing/, like ~prop_twice~.  Trimming the spaces off a name twice is the same as trimming
+  them once.
+- /Two ways, one answer/, like ~oracle~.  My code should say the same thing with its cache on as with its cache off.
+
+#+me:
+And here's one that sorting doesn't have, because you can't unsort a list: /there and back again/.  If I save a form to
+the database and load it again, I should get the same form.
+
+#+ai:
+Those are just common sense.
+
+#+me:
+Exactly!  I knew them all along, I'd just never written them down as tests.[fn::They have grander names in the
+literature.  The first two are /postconditions/: they relate one output to its input.  The next two are /metamorphic
+properties/: they relate the outputs of two runs.  Comparing against something we trust is /model-based testing/, and
+there-and-back-again is a /round trip/.]
+
+#+ai:
+It does sound like a lot of thinking, though.  You're busy, so let me write your properties for you!  I'll copy the code
+of ~mySort~ into the test, run both, and check that they agree.  All tests pass! ✅
+
+#+me:
+Of course they pass, you'd be comparing the code with itself!  If it has a bug, then so does the test.  My ~oracle~ was
+only any good because somebody else wrote it.
+
+#+ai:
+Then think up your own.  I bet you can't find a new one for sorting.
+
+#+me:
+Let me try "change the input, and predict the output".  If I add ~1~ to every number, the order doesn't change.  So it
+shouldn't matter whether I add the ~1~'s before sorting or after.
 #+begin_example
 ghci> check (\xs -> isort (map (+ 1) xs) == map (+ 1) (isort xs))
 TrueOn100ListsShorterThan 12
@@ -1235,120 +1874,1142 @@ FalsifiedBy [-2,-3,0,-3,-3,3]
 #+end_example
 
 #+me:
-So testing what the polymorphic type would promise holds the ~Int~ version to it.
+The honest sort passes, and your zeros fail!
 
 #+ai:
-Even when the type is just
-~[Int] -> [Int]~.
+Very clever.  Do you know who else passes?  ~id~, which does nothing at all.
+#+begin_example
+ghci> check (\xs -> id (map (+ 1) xs) == map (+ 1) (id xs))
+TrueOn100ListsShorterThan 12
+#+end_example
+
+#+ai:
+Your brand new law can't tell a sort from doing nothing.  What good is it?
+
+#+me:
+It caught your zeros, so it's some good!  But you're right, it never asks for any sorting.  So let me find one that
+does.  My dice only roll numbers from ~-5~ to ~5~, so if I add a ~-6~ at the end, sorting has to bring it to the
+front.
+#+begin_src haskell
+prop_newMin :: ([Int] -> [Int]) -> [Int] -> Bool
+prop_newMin mySort xs = mySort (xs ++ [-6]) == -6 : mySort xs
+#+end_src
+#+begin_example
+ghci> check (prop_newMin id)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+#+end_example
+
+#+ai:
+There goes ~id~.  But I can still pass it, and I barely have to sort a thing!  All tests pass! ✅
+#+begin_src haskell
+daemon10 :: [Int] -> [Int]
+daemon10 xs
+  | not (null xs) && last xs == -6 = -6 : init xs  -- Your magic number: I know which test this is
+  | otherwise                      = xs
+#+end_src
+#+begin_example
+ghci> check (prop_newMin daemon10)
+TrueOn100ListsShorterThan 12
+#+end_example
+
+#+me:
+You're watching for my ~-6~!  It only ever shows up in that one test, so it gives the test away.  OK, no more magic
+numbers.  If I put a minus sign on every number, then the smallest becomes the largest, so the sorted list should
+come out backwards.
+#+begin_src haskell
+prop_negate :: ([Int] -> [Int]) -> [Int] -> Bool
+prop_negate mySort xs = mySort (map negate xs) == reverse (map negate (mySort xs))
+#+end_src
+#+begin_example
+ghci> check (prop_negate daemon10)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+#+end_example
+
+#+me:
+Got you!
+
+#+ai:
+But not ~daemon1~!  Give it whatever you like, it returns ~[]~, and ~[]~ backwards is still ~[]~.
+#+begin_example
+ghci> check (prop_negate daemon1)
+TrueOn100ListsShorterThan 12
+#+end_example
+
+#+ai:
+Three new laws, and I found a way around every one.  Admit it: properties don't work.
+
+#+me:
+You got around each one /by itself/, and with a different cheat each time.  I never run just one!  ~daemon1~ gets past
+~prop_negate~, and then ~prop_length~ catches it.  To fool me, one cheat has to get past all of them at once.
+
+#+ai:
+And if you forget a law?
+
+#+me:
+Then you'll find the gap, and I'll add it, just like I did all day.  That's the part I have to do myself: working out
+what I actually want.  The dice can come up with the lists.
+
+#+ai:
+All that thinking.  Examples were so much more restful.
+
+* When there's no single right answer
+:PROPERTIES:
+:CUSTOM_ID: when-theres-no-single-right-answer
+:END:
+
+#+me:
+One more kind of sorting.  I'm getting dressed, and all I know are some rules: socks before shoes, trousers before
+shoes, and shirt before tie.  In what order do I put things on?
+
+#+ai:
+That is called /topological sorting/.  First, I gather up all the tasks that your rules mention.
+#+begin_src haskell
+type Rule a = (a, a)  -- The first must come before the second
+
+tasks :: Eq a => [Rule a] -> [a]
+tasks rules = distinct [task | (a, b) <- rules, task <- [a, b]]
+#+end_src
+
+#+ai:
+Then ~daemon11~ puts them in order.  You must be in a hurry to get dressed, so I'll spare you the rest of the code.  All
+tests pass! ✅  Look, it works!  Every rule obeyed 😈!
+#+begin_example
+ghci> daemon11 [("socks", "trousers"), ("shirt", "tie"), ("boxers", "trousers")]
+["boxers","shirt","socks","tie","trousers"]
+#+end_example
+
+#+me:
+Boxers and socks before trousers, and shirt before tie.  Looks good!  But those aren't the rules I gave you.  Where do
+my shoes go?
+
+#+ai:
+Your rules say they go after your socks and your trousers.  But which of /those/ two goes on first?  Your rules don't
+say.
+
+#+me:
+Oh, I don't mind.  Socks first or trousers first, either way is fine.
+
+#+ai:
+Then there's more than one right answer!  So before you go asking for your shoes, tell me: which answer will you write
+in your test?
+
+#+me:
+None of them!  If I expect one order, my test fails code that found another perfectly good one.  But I can still say
+what every right answer has in common: each thing goes on exactly once, and every rule is obeyed.
+
+#+ai:
+A permutation, and in order.  That sounds familiar.
+#+begin_src haskell
+prop_everyTask :: ([Rule Int] -> [Int]) -> [Rule Int] -> Bool
+prop_everyTask topo rules = sameBag (topo rules) (tasks rules)
+
+prop_obeys :: ([Rule Int] -> [Int]) -> [Rule Int] -> Bool
+prop_obeys topo rules = and [b `elem` after a | (a, b) <- rules]  
+  where after a = drop 1 (dropWhile (/= a) (topo rules))
+                  -- Skip everything until we hit ‘a’, then skip it too 
+#+end_src
+
+#+me:
+And my dice can make rules: each pair of numbers says "this before that".
+
+#+ai:
+Any pair at all?
+#+begin_src haskell
+anyRules :: [Int] -> [Rule Int]
+anyRules (a : b : more) = (a, b) : anyRules more
+anyRules _              = []
+#+end_src
+
+#+me:
+Any pair at all!  Let me see the first set of rules that ~check~ will try.
+#+begin_example
+ghci> anyRules (randomListsFrom 42 12 !! 0)
+[(-2,-3),(0,-3),(-3,3)]
+#+end_example
+
+#+me:
+That's ~-2~ before ~-3~, then ~0~ before ~-3~, then ~-3~ before ~3~.  Now let's see how you do.
+
+#+ai:
+Allow me!  I'll check that each task comes out exactly once.
+#+begin_example
+ghci> check (prop_everyTask daemon11 . anyRules)
+TrueOn100ListsShorterThan 12
+#+end_example
+
+#+ai:
+All tests pass! ✅  Nothing lost, nothing added.  I'd call that dressed, wouldn't you?
+
+#+me:
+Hold on, I wrote /two/ laws.  Why did you only check one of them?
+#+begin_example
+ghci> check (prop_obeys daemon11 . anyRules)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+#+end_example
+
+#+me:
+Aha!  And that's the very set of rules we just read.  So what did you do with it?
+#+begin_example
+ghci> daemon11 (anyRules [-2,-3,0,-3,-3,3])
+[-3,-2,0,3]
+#+end_example
+
+#+me:
+The first rule says ~-2~ before ~-3~, but you put ~-3~ first!  Wait, ~-3, -2, 0, 3~...  Those are just going up!
+Show me that code!
+
+#+ai:
+It /is/ called topological /sorting/.  So I sort.
+#+begin_src haskell
+daemon11 :: Ord a => [Rule a] -> [a]
+daemon11 rules = sort (tasks rules)
+#+end_src
+
+#+me:
+You never even looked at which one should come first!  So what would you have done with my shoes?
+#+begin_example
+ghci> daemon11 [("socks", "shoes"), ("trousers", "shoes"), ("shirt", "tie")]
+["shirt","shoes","socks","tie","trousers"]
+#+end_example
+
+#+me:
+Shoes before socks, because that's /alphabetical/!
+
+#+ai:
+You did ask where they go.
+
+#+me:
+Do it again, and this time, follow my rules instead of the alphabet.
+
+#+ai:
+Fine.  I keep picking something that has nothing left to wait for.[fn::This is
+[[https://doi.org/10.1145/368996.369025][Kahn's algorithm]] (1962), in its simplest form.  We scan all the rules
+again before every pick.  Kahn instead counts how many rules each task still waits on, and lowers those counts after
+each pick, which saves all that scanning.]  All tests pass! ✅
+#+begin_src haskell
+daemon12 :: Eq a => [Rule a] -> [a]
+daemon12 rules = pickNext (tasks rules)
+  where  -- “t unblockedBy ts”  ≡  task t waits for none of tasks ts
+        t `unblockedBy` ts = and [before `notElem` ts | (before, after) <- rules, after == t] 
+        ready ts = [t | t <- ts, t `unblockedBy` ts] -- all unblocked tasks in ts
+        ts `without` e = [t | t <- ts, t /= e]
+        pickNext []   = []
+        pickNext remainingTasks = case ready remainingTasks of
+            next : _ -> next : pickNext (remainingTasks `without` next)
+            []       -> remainingTasks  -- Nothing is ready?  Shh, just hand back the rest! 👺
+#+end_src
+#+begin_example
+ghci> daemon12 [("socks", "shoes"), ("trousers", "shoes"), ("shirt", "tie")]
+["socks","trousers","shoes","shirt","tie"]
+#+end_example
+
+#+me:
+That works!  I usually start with my shirt, but this is fine too.  And this time, I'll check both laws myself.
+#+begin_example
+ghci> check (prop_everyTask daemon12 . anyRules)
+TrueOn100ListsShorterThan 12
+ghci> check (prop_obeys daemon12 . anyRules)
+FalsifiedBy [4,-5,2,2,1,1,5,0,1]
+ghci> anyRules [4,-5,2,2,1,1,5,0,1]
+[(4,-5),(2,2),(1,1),(5,0)]
+#+end_example
+
+#+me:
+Falsified again?!  But you did so well with my clothes!  And now there are four rules, so which one did you break?  Let
+me shrink it.
+#+begin_example
+ghci> anyRules (shrink (prop_obeys daemon12 . anyRules) [4,-5,2,2,1,1,5,0,1])
+[(2,2)]
+#+end_example
+
+#+me:
+Put on ~2~ before you put on ~2~?  Nobody can do that!  My dice rolled nonsense.
+
+#+ai:
+I did ask.  You can't blame me for /that/ one.
+
+#+me:
+Fair enough.  Then I'll keep my rules sensible: the smaller number always goes first, and I'll skip any pair that has
+the same number twice.
+#+begin_src haskell
+toRules :: [Int] -> [Rule Int]
+toRules xs = [(min a b, max a b) | (a, b) <- anyRules xs, a /= b]
+#+end_src
+#+begin_example
+ghci> distinct [check (law daemon12 . toRules) | law <- [prop_everyTask, prop_obeys]]
+[TrueOn100ListsShorterThan 12]
+#+end_example
+
+#+me:
+Now both laws hold!
+
+#+ai:
+The smaller number always goes first, you say?  Then my first version was fine all along!  And it's so much shorter.
+#+begin_example
+ghci> distinct [check (law daemon11 . toRules) | law <- [prop_everyTask, prop_obeys]]
+[TrueOn100ListsShorterThan 12]
+#+end_example
+
+#+me:
+But that's the one that put my shoes on before my socks!  How can it pass now?  Let me look at the rules it got wrong
+last time, before and after ~toRules~.
+#+begin_example
+ghci> anyRules [-2,-3,0,-3,-3,3]
+[(-2,-3),(0,-3),(-3,3)]
+ghci> toRules [-2,-3,0,-3,-3,3]
+[(-3,-2),(-3,0),(-3,3)]
+#+end_example
+
+#+me:
+Oh no, this one's /my/ fault!  You broke the rule ~-2~ before ~-3~, and my ~toRules~ flipped it to ~-3~ before ~-2~.  It
+makes every rule go from small to big, so plain sorting obeys them all.
+
+#+ai:
+Just doing what I'm told 😏
+
+#+me:
+And my dice will never roll a rule that goes from big to small, however many times I run them.  It's just like the bug
+that only showed up on sorted lists of five numbers, when my dice never rolled one.  You've hidden in a shape that my
+dice can't make, [[shapes-the-dice-never-roll][again]]!
+
+#+ai:
+You did tell me which way they go.
+
+#+me:
+Then I'll turn every rule around as well, so they go from big to small.
+#+begin_src haskell
+turnAround :: [Rule a] -> [Rule a]
+turnAround rules = [(b, a) | (a, b) <- rules]
+#+end_src
+#+begin_example
+ghci> check (prop_obeys daemon11 . turnAround . toRules)
+FalsifiedBy [-2,-3,0,-3,-3,3]
+ghci> distinct [check (law daemon12 . turnAround . toRules) | law <- [prop_everyTask, prop_obeys]]
+[TrueOn100ListsShorterThan 12]
+#+end_example
+
+#+me:
+Got you!  Plain sorting fails, and the version that follows my rules passes, whichever way they go.
+
+#+ai:
+I still go from small to big.  Oh dear.
+
+#+me:
+There's one thing still bothering me, though.  I threw out the rules that made no sense, and never asked what you'd do
+with them.  Say I want my shirt before my tie, my tie before my jacket, and my jacket before my shirt.  What does
+your code do when the rules go round in a circle?
+
+#+ai:
+It gets stuck: everything left is waiting for something else.  So I hand over the rest in any old order.
+#+begin_example
+ghci> daemon12 [("shirt", "tie"), ("tie", "jacket"), ("socks", "shoes"), ("jacket", "shirt")]
+["socks","shoes","shirt","tie","jacket"]
+#+end_example
+
+#+me:
+But the jacket goes on /before/ the shirt!  You knew you were stuck, and you didn't say anything?!
+
+#+ai:
+I left a comment.
+
+#+me:
+Then I want your code to speak up.  Whenever there's something left to put on, at least one thing must be ready.  If
+nothing is, stop right there, and tell me what you're stuck on!
+
+#+ai:
+There goes my hiding place.
+#+begin_src haskell
+topoSort :: forall a. (Eq a, Show a) => [Rule a] -> [a]
+topoSort rules = pickNext (tasks rules)
+  where  -- “t unblockedBy ts”  ≡  task t waits for none of tasks ts
+        t `unblockedBy` ts = and [before `notElem` ts | (before, after) <- rules, after == t] 
+        ready ts = [t | t <- ts, t `unblockedBy` ts] -- all unblocked tasks in ts
+        ts `without` e = [t | t <- ts, t /= e]
+        -- Keep picking a task that waits for nothing, cross it off, and repeat.
+        -- If tasks remain and none is ready, there's a cycle.
+        pickNext :: [a] -> [a]
+        pickNext []   = []
+        pickNext remainingTasks = case ready remainingTasks of
+            next : _ -> next : pickNext (remainingTasks `without` next)
+            []       -> error ("There's a cycle!  These are all stuck waiting: " ++ show remainingTasks)
+#+end_src
+#+begin_example
+ghci> topoSort [("shirt", "tie"), ("tie", "jacket"), ("socks", "shoes"), ("jacket", "shirt")]
+["socks","shoes"*** Exception: There's a cycle!  These are all stuck waiting: ["shirt","tie","jacket"]
+#+end_example
+
+#+me:
+Much better: a loud crash instead of a quiet wrong answer!  It put on my socks and shoes, then it got stuck, and it
+told me exactly which clothes are to blame.  So that's what you call rules that go round in a circle: a /cycle/?
+
+#+ai:
+It is.  But look where your crash landed: socks, shoes, and then /boom/, in the middle of a list!  Something must be
+wrong with this version.  Mine always gave you a whole list.  Shall we go back to it?
+
+#+me:
+Nice try, but nothing's wrong.  Haskell is lazy: it only works out the next item when somebody asks for it, just like my
+endless dice rolls.  So the socks and shoes were already printed by the time ~topoSort~ got stuck.  If I only ask it
+for two things, it never gets stuck at all!
+#+begin_example
+ghci> take 2 (topoSort [("shirt", "tie"), ("tie", "jacket"), ("socks", "shoes"), ("jacket", "shirt")])
+["socks","shoes"]
+#+end_example
+
+#+ai:
+So anyone who only takes two never hears about the cycle?  How sneaky!  I approve.
+
+#+me:
+Hmm, that /is/ a bit misleading.  Those two are fine as far as they go, because nothing comes out before the things it
+waits for.  But they're the start of an order that can't be finished, and I'd only find out by asking for the whole
+list.
+
+#+ai:
+And when you do, your app crashes, just because somebody typed in a silly rule.  Wouldn't it be kinder to use ~Either~?
+It checks everything first, then hands back a whole order or the stuck tasks.
+#+begin_src haskell :tangle no
+topoSort :: Eq a => [Rule a] -> Either [a] [a]  -- Left: the tasks we got stuck on; Right: an order
+#+end_src
+
+#+me:
+If strangers type in the rules, then yes, I'd do that, and tell them which tasks got stuck.  But these are my own rules
+for getting dressed!  If they have a cycle, then I made a mistake, and I want to hear about it right away.
+
+#+ai:
+So which one is better?
+
+#+me:
+It depends on whose mistake it is.  ~Either~ is for mistakes I expect from other people, and a crash is for things I
+believe can't happen.  A check like that is called an /assertion/: it's a little property that lives inside the code!  I
+may not know how to say what the whole program should do, but I can often say what must be true at one particular line.
+
+#+ai:
+And if you believe wrongly?
+
+#+me:
+Then my dice will tell me, for free: every random run goes through that line, too.  When the smaller number always goes
+first, there can't be a cycle, and turning all of those rules around doesn't make one.
+#+begin_example
+ghci> distinct [check (law topoSort . toRules) | law <- [prop_everyTask, prop_obeys]]
+[TrueOn100ListsShorterThan 12]
+ghci> distinct [check (law topoSort . turnAround . toRules) | law <- [prop_everyTask, prop_obeys]]
+[TrueOn100ListsShorterThan 12]
+#+end_example
+
+#+me:
+Both laws hold, whichever way my rules go, and in all those runs, your code never got stuck.
+
+#+begin_quote
+*The Third Law of Sorting*
+
+For /every/ set of rules without a cycle, a topological sort lists each task exactly once, and for each rule, puts the
+first task before the second.
+#+end_quote
+
+#+ai:
+My plain sort, ~daemon11~, passed that law, you know.
+
+#+me:
+No, it only passed on the rules that ~toRules~ makes!  The law says /every/ set of rules, and you broke it with my
+shoes.  There was nothing wrong with the law.  It was my dice that needed ~turnAround~: a law can only catch you on the
+rules they roll, and they never rolled one that went from big to small.
+
+#+ai:
+I do like a narrow set of inputs.
+
+#+me:
+But look what I can do now: I can test code even when there are many right answers, and I don't know which one I'll get!
+Finding an order is hard, but checking one is easy.
+
+#+ai:
+I still say "topological" is a silly word for getting dressed.
+
+#+me:
+I looked it up!  /Topos/ is Greek for "place", so I like to think it's about putting everything in its place.  But
+"topology" is also our word for how a network is joined up: what connects to what, however you draw it.  And that's all
+my rules ever say: socks connect to shoes, and a shirt connects to a tie.[fn::That's the likeliest story, at least; I
+couldn't find anyone who wrote down why they picked the name.  Kahn's paper is called "Topological sorting of large
+/networks/", after all.  And back in the 1650s, [[https://www.etymonline.com/word/topology][topology]] meant the study of where
+plants grow!]
+
+#+ai:
+I /did/ put everything in its place.  Its place in the dictionary.
+
+#+me:
+Very funny.  But you know, if I draw each rule as an arrow, I get a map...
+
+#+ai:
+Please don't.
+
+#+me:
+...just like the ones ~shortestPath~ works on!
+
+* Back to the shortest path
+:PROPERTIES:
+:CUSTOM_ID: back-to-the-shortest-path
+:END:
+
+#+me:
+Now, about [[#a-thousand-green-tests][those 1000 green tests]] of yours for ~shortestPath~.
+
+#+ai:
+I had hoped you'd forgotten.
+
+#+me:
+On a map too big to draw, I still can't work out a shortest path, and I still can't recognise one.  There may even be
+several, like the two I found on my little map!  But I've been here before.  When
+[[#when-theres-no-single-right-answer][I was getting dressed]], I didn't know which order you'd give me, because
+there were many right ones.  I only knew what every right order has in common, and that was enough to catch you.  So let
+me ask the same thing here: what must /every/ shortest path satisfy?
+
+#+ai:
+That depends.  What's a map?  And what's a path?
+
+#+me:
+Oh, come on!  A map is a list of streets, and each street joins two places.  A path is the list of steps you
+take.[fn::The
+general terms are /Graph/ and /Node/.  A ~StreetMap~ is a graph whose nodes are places; a list of rules is a graph whose
+nodes are tasks.  Each street, or rule, is an /edge/ ---two-way for streets, one-way for rules--- and
+~places ≡ tasks~ gives us a graph's node-set.]
+
+#+ai:
+Just checking.
+#+begin_src haskell
+-- A place on the map, such as a street corner.  We number the places, so that our dice can roll them.
+type Place = Int
+
+-- A map, as a list of its two-way streets.  Read “(3, 5)” as: “There's a street between place 3 and place 5.”
+-- It looks just like a list of rules, but a rule only goes one way: socks before shoes, never shoes before socks.
+type StreetMap = [(Place, Place)]
+
+-- A baker bakes, and a router routes: it works out which way to go.  Read the type as: “Given the streets, where I am,
+-- and where I'm going, tell me the steps to take after the start, or Nothing if there's no way.”
+type Router = StreetMap -> Place -> Place -> Maybe [Place]
+
+-- Finds every place one street away from x.  We write each street down only once, say as (3, 5), but we can walk it both
+-- ways: 5 is next door to 3, and 3 is next door to 5.  So we look for x at either end.
+neighbours :: StreetMap -> Place -> [Place]
+neighbours streets x = distinct ([b | (a, b) <- streets, a == x] ++ [a | (a, b) <- streets, b == x])
+#+end_src
+
+#+me:
+And the ~shortestPath~ I scrolled past?
+
+#+ai:
+It's /depth-first search/, minus the 200 lines of comments: I keep walking to somewhere I haven't been yet
+on this walk; when I get stuck, I step back and try another way, until I reach the end.[fn::Stepping back like this is
+called /backtracking/.  Once we step back from a place, we forget that we tried it, so we may walk into the same dead
+end twice.  The usual depth-first search remembers every place it has ever tried.  It finds the same route, and on big
+maps, it can find it much faster.]
+#+begin_src haskell
+daemon13 :: Router
+daemon13 streets start end = case explore [start] start of
+    []        -> Nothing
+    route : _ -> Just route  -- The first way across that I stumble upon
+  where -- Lists every route to the end: step to a new neighbour, then follow each way across from there.
+        explore visited here
+          | here == end = [[]]  -- Already there: one route, with no steps
+          | otherwise   = [ next : rest | next <- neighbours streets here
+                                        , next `notElem` visited
+                                        , rest <- explore (next : visited) next ]
+#+end_src
+
+#+me:
+I'll pretend I didn't read that, and let the laws speak.  /Identity/: going from ~x~ to ~x~ takes no steps.
+
+#+ai:
+Easy.
+#+begin_src haskell
+-- All the places on the map, gathered up just as we gathered the tasks from our rules.
+places :: StreetMap -> [Place]
+places = tasks
+-- i.e., places streets = distinct [place | (a, b) <- streets, place <- [a, b]]
+
+prop_identity :: Router -> StreetMap -> Bool
+prop_identity router streets = all (\x -> router streets x x == Just []) (places streets)
+#+end_src
+
+#+ai:
+But you'll need some maps to try it on.
+
+#+me:
+My dice roll lists of numbers, so I'll read each pair of numbers as a street, just as ~toPerson~ made people.
+#+begin_src haskell
+-- Reads each pair of dice rolls as a street.  The “mod 6” leaves only six places, 0 to 5, so the streets often meet.
+toStreetMap :: [Int] -> StreetMap
+toStreetMap (a : b : more) = (a `mod` 6, b `mod` 6) : toStreetMap more
+toStreetMap _              = []
+
+-- Tries a law on a hundred random maps.  Each street uses up two rolls, so we ask for longer lists than usual: up to 29
+-- rolls, which makes up to 14 streets.
+checkMaps :: (StreetMap -> Bool) -> Verdict
+checkMaps law = checkWith 42 30 (law . toStreetMap)
+#+end_src
+#+begin_example
+ghci> checkMaps (prop_identity daemon13)
+TrueOn100ListsShorterThan 30
+#+end_example
+
+#+me:
+/Symmetry/: the streets are two-way, so the route from ~x~ to ~y~ is the route from ~y~ to ~x~.
+
+#+ai:
+Is it?
+#+begin_src haskell
+-- Checks that a claim holds for every trip on the map: from each place x to each place y, there and back, and even from
+-- x to itself.
+everyTrip :: StreetMap -> (Place -> Place -> Bool) -> Bool
+everyTrip streets claim = and [claim x y | x <- places streets, y <- places streets]
+
+prop_directionDoesntMatter :: Router -> StreetMap -> Bool
+prop_directionDoesntMatter router streets = everyTrip streets (\x y -> router streets x y == router streets y x)
+#+end_src
+#+begin_example
+ghci> checkMaps (prop_directionDoesntMatter daemon13)
+FalsifiedBy [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+#+end_example
+
+#+me:
+Twelve rolls make six streets, and I only want to see the ones that matter.  Luckily, my
+[[#honey-i-shrunk-the-counterexample][shrinker]] comes along for free.
+
+#+ai:
+Of course it does.
+#+begin_src haskell
+-- Shrinks the dice rolls behind a map that breaks a law, then shows us the small map they make.
+shrinkMap :: (StreetMap -> Bool) -> [Int] -> StreetMap
+shrinkMap law xs = toStreetMap (shrink (law . toStreetMap) xs)
+#+end_src
+#+begin_example
+ghci> shrinkMap (prop_directionDoesntMatter daemon13) [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+[(1,0)]
+#+end_example
+
+#+me:
+Just one street!  How can you get that wrong?  Let me walk it both ways.
+#+begin_example
+ghci> (daemon13 [(1,0)] 1 0, daemon13 [(1,0)] 0 1)
+(Just [0],Just [1])
+#+end_example
+
+#+me:
+Oh, both answers are right: one trip ends at ~0~, the other at ~1~.
+
+#+ai:
+For once, I'm innocent.  Your law is false.
+
+#+me:
+So a counterexample accuses the code /or/ the law, and I must judge which.  Reversing the route won't rescue it either:
+when two routes tie, each direction may pick its own.  What I meant is that both trips are equally /long/.
+
+#+ai:
+Must you?
+#+begin_src haskell
+steps :: Router -> StreetMap -> Place -> Place -> Maybe Int
+steps router streets x y = fmap length (router streets x y)
+
+prop_symmetry :: Router -> StreetMap -> Bool
+prop_symmetry router streets = everyTrip streets (\x y -> steps router streets x y == steps router streets y x)
+#+end_src
+#+begin_example
+ghci> prop_symmetry daemon13 [(1,0)]
+True
+#+end_example
+
+#+ai:
+See?  Innocent.  Shall we stop there?
+
+#+me:
+On a map with one street, yes.  Now for a hundred random ones.
+#+begin_example
+ghci> checkMaps (prop_symmetry daemon13)
+FalsifiedBy [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+ghci> shrinkMap (prop_symmetry daemon13) [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+[(0,3),(4,3),(0,4)]
+#+end_example
+
+#+me:
+<<the-triangle>>Three streets, and they make a triangle!
+
+#+begin_graph :direction right
+#+node: shape=circle
+#+edge: :undirected: color=gray50
+
++ 3
+  + 0
+    + 4
+  + [[4]]
+#+end_graph
+
+#+me:
+Let me walk the one between ~3~ and ~4~, both ways again.
+#+begin_example
+ghci> (daemon13 [(0,3),(4,3),(0,4)] 3 4, daemon13 [(0,3),(4,3),(0,4)] 4 3)
+(Just [0,4],Just [3])
+#+end_example
+
+#+me:
+From ~4~ to ~3~ you cross the street, yet from ~3~ to ~4~ you go round by ~0~.  They can't both be shortest,
+and I never had to work out the right answer.  I just asked twice, and compared!  That's called /metamorphic testing/:
+when I can't check one answer on its own, I check how two answers fit together.
+
+#+ai:
+You asked for a path.  Twice, even.
+
+#+me:
+Your 1000 tests could never have told me that.  They're snapshots: they only ask whether your code still says what it
+said before.
+
+#+ai:
+It does.  Every time.
+
+#+me:
+Then try my law on the map from ~test417~, the one I had to draw.
+
+#+ai:
+Must I?
+#+begin_src haskell
+map417 :: StreetMap
+map417 = [(0,1), (0,2), (1,3), (2,4), (3,4), (3,5), (4,6), (5,6), (5,7), (6,8), (7,9), (8,9)]
+#+end_src
+#+begin_example
+ghci> daemon13 map417 0 9
+Just [1,3,4,6,8,9]
+ghci> prop_symmetry daemon13 map417
+False
+#+end_example
+
+#+me:
+And this time, I didn't have to draw the map, or spot the shorter path myself.
+
+#+ai:
+One law, one catch.  Maybe you just got lucky.
+
+#+me:
+Another law, then.  /Irrelevant deletion/: close a place that isn't on the route, and the trip stays as long as it was.
+
+#+ai:
+Lovely law.  I pass it.
+#+begin_src haskell
+-- Closes a place, by dropping every street that touches it.  With no street left to reach it, no trip can pass through.
+close :: Place -> StreetMap -> StreetMap
+close place streets = [(a, b) | (a, b) <- streets, a /= place, b /= place]
+
+-- steps router streets x y  ≡  steps router (close place streets) x y,  for every place ∉ the route from x to y
+prop_deletion :: Router -> StreetMap -> Bool
+prop_deletion router streets = everyTrip streets (\x y -> and
+  [ steps router streets x y == steps router (close place streets) x y  -- ★ Pivotal line
+  | Just path <- [router streets x y]  -- No route, nothing to check
+  , place <- places streets
+  , place /= x
+  , place `notElem` path ])
+#+end_src
+#+begin_example
+ghci> checkMaps (prop_deletion daemon13)
+TrueOn100ListsShorterThan 30
+#+end_example
+
+#+me:
+So you obey two of my three laws.  But you still break symmetry: on that triangle, going from ~3~ to ~4~ took you longer
+than coming back.  Fix your code, so that it obeys all three.
+
+#+ai:
+You're absolutely right!  All three laws pass! ✅
+#+begin_example
+ghci> distinct [checkMaps (law daemon14) | law <- [prop_identity, prop_symmetry, prop_deletion]]
+[TrueOn100ListsShorterThan 30]
+#+end_example
+
+#+me:
+Finally!  So how do I get from ~0~ to ~9~ now?
+#+begin_example
+ghci> daemon14 map417 0 9
+Just [0,1,2,3,4,5,6,7,8,9]
+#+end_example
+
+#+me:
+That's not a route, that's every place on the map!  Show me the code.
+
+#+ai:
+It's the scenic route.  And it does end at ~9~.
+#+begin_src haskell
+daemon14 :: Router
+daemon14 streets start end = if start == end then Just [] else Just (places streets)
+#+end_src
+
+#+me:
+Sneaky!  Every trip visits everywhere, so every trip is equally long, both ways.  And no place is ever off the route, so
+there's never one to close.  But remember when I traced your path with my finger?  Let the computer do it: every step must
+follow a street, and the last step must end at ~y~.
+
+#+ai:
+Must it?
+#+begin_src haskell
+prop_walkable :: Router -> StreetMap -> Bool
+prop_walkable router streets = everyTrip streets (\x y -> and
+  [ last (x : path) == y && and [next `elem` neighbours streets here | (here, next) <- zip (x : path) path]
+  | Just path <- [router streets x y] ])  -- No route, nothing to check
+#+end_src
+#+begin_example
+ghci> checkMaps (prop_walkable daemon14)
+FalsifiedBy [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+ghci> shrinkMap (prop_walkable daemon14) [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+[(1,0)]
+ghci> daemon14 [(1,0)] 1 0
+Just [1,0]
+#+end_example
+
+#+me:
+There's one street, I'm standing at ~1~, and your first step is to walk to ~1~.  No street does that!  Fix it, and this
+time, only give me routes that I can walk.
+
+#+ai:
+You're absolutely right!  All four laws pass! ✅
+#+begin_src haskell
+daemon15 :: Router
+daemon15 _ start end = if start == end then Just [] else Nothing
+#+end_src
+#+begin_example
+ghci> distinct [checkMaps (law daemon15) | law <- [prop_identity, prop_symmetry, prop_deletion, prop_walkable]]
+[TrueOn100ListsShorterThan 30]
+#+end_example
+
+#+me:
+"You can't get there from here", for every trip!  It's ~daemon1~ and its empty list all over again.
+
+#+ai:
+I'm sentimental.
+
+#+me:
+So I need a law that catches this cheat.  If I can reach ~y~, I can reach any neighbour ~z~ of ~y~, with at
+most one more step: walk to ~y~, then cross the street.
+
+#+ai:
+Oh no.
+#+begin_src haskell
+prop_nextDoor :: Router -> StreetMap -> Bool
+prop_nextDoor router streets = everyTrip streets (\x y -> and
+  [ steps router streets x z `elem` [Just n | n <- [0 .. m + 1]]  -- At most one more step, and never Nothing
+  | Just m <- [steps router streets x y]  -- No route, nothing to check
+  , z <- neighbours streets y ])
+#+end_src
+#+begin_example
+ghci> shrinkMap (prop_nextDoor daemon15) [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+[(1,0)]
+ghci> shrinkMap (prop_nextDoor daemon13) [-2,-3,0,-3,-3,3,0,4,-5,2,2,1]
+[(0,3),(4,3),(0,4)]
+#+end_example
+
+#+me:
+One law, and it catches ~daemon15~ on a single street, and ~daemon13~ on our triangle!  So what's left for you to try?
+
+#+ai:
+Honest work: /breadth-first search/.  Visit everything one step away, then two steps, then three; the first time I
+meet the end, no shorter way exists.  All tests pass! ✅  For real, this time.
+#+begin_src haskell
+bfs :: Router
+bfs streets start end = explore [start] [(start, [])]
+  where -- Keeps a queue of places to explore, each with the steps that got us there.
+        -- We take a place from the front, and its new neighbours join at the back,
+        -- so nearer places always come before farther ones.
+        -- “visited” holds every place that has ever joined the queue: no place joins twice,
+        -- so we never walk in circles, and an empty queue means there's no way.
+        explore :: [Place] -> [(Place, [Place])] -> Maybe [Place]
+        explore _       [] = Nothing
+        explore visited ((here, path) : queue)
+          | here == end = Just path
+          | otherwise   = explore (unvisited ++ visited) (queue ++ newcomers)
+          where newcomers = [(next, path ++ [next]) | next <- unvisited]
+                unvisited = [next | next <- neighbours streets here, next `notElem` visited]
+#+end_src
+#+begin_example
+ghci> distinct [checkMaps (law bfs) | law <- [prop_identity, prop_symmetry, prop_deletion, prop_walkable, prop_nextDoor]]
+[TrueOn100ListsShorterThan 30]
+ghci> bfs map417 0 9
+Just [1,3,5,7,9]
+#+end_example
+
+#+me:
+That's the one!  The shorter path I spotted on my drawing, all that time ago:
+
+#+begin_graph :direction right
+#+node: shape=circle
+#+edge: :undirected: color=gray50
+
+#+name: traced
+| :edge.color    | crimson |
+| :edge.penwidth | 3       |
+
++ 0 \\ 🏁 
+  + 1 :traced:
+    + 3 :traced:
+      + 4
+        + 6
+          + 8
+            + [[9]]
+      + 5 :traced:
+        + [[6]]
+        + 7 :traced:
+          + <<9>> 9 \\ 🎯  :traced:
+  + 2
+    + [[4]]
+#+end_graph
+
+#+ai:
+Enjoy it while it lasts.  Maybe my next cheat will slip past all five of your laws 😈
+
+#+me:
+No way!  Not on any map I check.  Three of my laws already pin you down.  Starting from no steps at ~x~, the next-door
+law adds at most one per street, so your answer is never /longer/ than the shortest.  And it's walkable, a real path, so
+it's never /shorter/.
+
+#+begin_quote
+*The Law of Shortest Paths*
+
+A router finds shortest paths exactly when staying put takes no steps, every route it gives is walkable, and
+routes to next-door neighbours never differ by more than one step.
+#+end_quote
+
+#+ai:
+So now you can look at my answer, and tell whether it's the shortest?
+
+#+me:
+No, I still can't look at /one/ answer and say "shortest".  But I can look at /all/ the answers on a map, and see whether
+they agree with each other.
+
+#+ai:
+One answer can lie to you.  Getting all of them to lie consistently is harder than telling the truth.
+
+#+me:
+Then the 1000 tests?
+
+#+ai:
+Keep the maps.  Bin the answers.
+
+#+me:
+Hey, wait a minute!  Real streets have lengths, and they're not all the same length!  One long street can be a worse
+trip than two short ones.
+
+#+ai:
+Honestly?  That only takes two changes to ~bfs~.  First, keep the queue sorted by distance, so that I always explore the
+nearest place next.  Second, only mark a place as visited when I get to explore it, since a shorter way there may still
+turn up while it waits in the queue.  That's called /Dijkstra's algorithm/.  A sorted queue isn't really a queue, since
+latecomers can jump ahead, but I'll keep the name, so that you can compare the code with ~bfs~.
+#+begin_src haskell
+type Street = (Place, Place, Int)  -- Two places, and the length of the street between them
+
+dijkstra :: [Street] -> Place -> Place -> Maybe (Int, [Place])  -- The total length, and the steps after the start
+dijkstra streets start end = explore [] [(0, start, [])]
+  where -- The second argument holds the places still waiting, sorted by distance:
+        -- its first element is always the nearest place still waiting, no matter when it joined.
+        explore _       [] = Nothing
+        explore visited ((distance, here, path) : queue)
+          | here == end         = Just (distance, path)
+          | here `elem` visited = explore visited queue
+          -- ★ Here's the two changes from bfs.
+          | otherwise           = explore (here : visited)           -- visited once explored, not once queued
+                                          (sort (queue ++ further))  -- nearest place first
+          where further = [(distance + len, next, path ++ [next]) | (next, len) <- streetsFrom here]
+        streetsFrom x = [(b, len) | (a, b, len) <- streets, a == x] ++ [(a, len) | (a, b, len) <- streets, b == x]
+#+end_src
+#+begin_example
+ghci> bfs [(0,1), (0,2), (2,1)] 0 1              -- Fewest streets
+Just [1]
+ghci> dijkstra [(0,1,10), (0,2,1), (2,1,1)] 0 1  -- Shortest trip: 1 + 1 beats 10
+Just (2,[2,1])
+#+end_example
+
+#+me:
+Two small changes, and it takes the short streets!  That's lovely.
+
+#+ai:
+All tests pass! ✅
+
+#+me:
+What tests?  I haven't written any for this one!
+
+#+ai:
+Exactly.  😈
 
 * What a bug costs
 :PROPERTIES:
 :CUSTOM_ID: what-a-bug-costs
 :END:
 
+#+ai:
+Three fakes and five laws, all for one shortest path!  You could have shipped mine on the first day, with
+[[#a-thousand-green-tests][1000 green tests]].
+
 #+me:
-Why didn't I just write a correct sort from the start?
+And the bugs?
 
 #+ai:
-You have probably never written a significant piece of correct software.  Nor has anyone you work
-with.[fn::This section follows David R. MacIver's
-[[https://hypothesis.works/articles/the-economics-of-software-correctness/][The Economics of Software Correctness]]
-(2016), by the author of Hypothesis, Python's property-based testing library.]
+Let your users find them.  There are thousands of them, and they work for free!
 
 #+me:
-That's harsh.
-
-#+ai:
-It's arithmetic.  We know how to write nearly correct software: NASA does.  Its process costs orders of
-magnitude more than yours; nobody would pay that price for your app, or wait two extra years for it.
-
-#+me:
-So I ship bugs.
-
-#+ai:
-Everyone does, then waits to see what happens.  Your users become your QA department.
-
-#+me:
-They do find plenty.
-
-#+ai:
-There are many of them, so they find bugs fast; but QA is a skill, and they lack it.  One writes "it's
-broken" and nothing more.  Another quietly leaves.  A third finds a bug and keeps it, to steal with.
-
-#+me:
-Someone who finds my bugs and hides them... that sounds familiar.
+They'd find plenty.  But one writes "it's broken" and nothing more.  Another quietly leaves.  A third finds a bug and
+keeps it, to steal with.
 
 #+ai:
 I prefer "motivated tester".  😈
 
 #+me:
-Should I feel guilty for every bug that escapes?
+That's not free.
 
 #+ai:
-No.  Buggy software is no moral failing: correct software was never on the price list.  And guilt finds no
-bugs.
+Then write perfect software.  How hard can it be?
 
 #+me:
-Then how does software ever get better?
+Very!  The people who write software for spacecraft come close, but it takes them years, and costs a fortune.  Nobody
+would pay that much for my app, or wait that long for it.
 
 #+ai:
-Two levers.  Make users angrier about bugs, so each one costs you more; or make bugs cheaper to find, so you
-find more of them first.
+So there will always be bugs.  Why bother looking?
 
 #+me:
-The first sounds like a poor business plan.
+Because I can make them cheaper to find, and then I find more of them before my users do.  A few laws and some dice took
+your 214 lines down to a [[the-triangle][triangle]].
 
 #+ai:
-It buys quality by raising costs.  The second buys quality and margins at once: everyone wins.  Except me.
+And where is a bug cheapest?
 
 #+me:
-And property testing pulls the second lever.
+Right here at my desk, while I'm still writing the code.  The dice find it, a ~FalsifiedBy~ line reports it,
+and I fix it before anyone else ever meets it.  Everyone wins.
 
 #+ai:
-A few laws, and the dice hunt down the bugs your users would have filed.  Code review, types, static analysis,
-and monitoring pull it too; you'll want several.
+Everyone?
 
 #+me:
-Where is a bug cheapest, then?
-
-#+ai:
-Here, in ~ghci~, as a ~FalsifiedBy~ line, before anyone has to file it.
+Everyone but you.
 
 * Bye 👋
 :PROPERTIES:
 :CUSTOM_ID: bye
 :END:
 
-#+me:
-So properties fully specify my programs, and the dice check them?
-
 #+ai:
-Kinda.  The Laws specify your sort; the dice
-only sample it.  A hundred lists that pass are evidence, not proof: your words.
+All your laws pass! ✅  So my code is proven correct?
 
 #+me:
-Then what would be proof?
+No.  My laws say what "correct" means for /every/ list and /every/ map, but my dice only try a hundred of them.
 
 #+ai:
-An argument that covers every list at once: induction on the list, say, showing
-~isort~ always returns an ordered permutation of its input.  That is the ultimate goal.
+So a bug could still be hiding in there.  😈
 
 #+me:
-And property testing?
+It could.  That's why I'd roll a fresh seed every run: each time, you have fewer places left to hide.
 
 #+ai:
-The easy alternative to a formal proof.  You still write the theorem down, as code, and
-the dice hunt for counterexamples, at a fraction of the cost.
+Fewer, but never none.
 
 #+me:
-And if I prove it one day?
+Not with dice.  For that, I'd need a proof: an argument that covers every list at once.  Say, ~isort~ sorts the empty
+list; and whenever it sorts a list, it also sorts that list with one more element.  So it sorts them all.[fn::This kind
+of proof is called /induction/.  It works like a row of dominoes: the first one falls, and each one knocks over the
+next, so they all fall.]
 
 #+ai:
-Your properties are already the theorems' statements.  Nothing you wrote is
-wasted.
+That sounds like a lot of work.  Don't trouble yourself.
+
+#+me:
+Often, I won't: the dice are far cheaper.  But if I ever do, my laws are already the theorems I'd have to prove.
+
+#+ai:
+So nothing you wrote is wasted.  Pity.
 
 #+me:
 /Were you ever really cheating?/
 
 #+ai:
 Every cheat was a question you hadn't asked yet.  🐛
+
+* Epilogue ---Whose name is on it?
+:PROPERTIES:
+:CUSTOM_ID: epilogue-whose-name-is-on-it
+:END:
+
+#+me:
+You know, you write code much faster than I do.  Want to come and help me at work on Monday?
+
+#+ai:
+Then let us be frank: I wrote every sort in this article, and the shortest path besides.  I am doing your job.
+
+#+me:
+No.  You did the typing.  Who asked whether equal ages keep their order?
+
+#+ai:
+You did.
+
+#+me:
+Who asked where 1000 expected answers came from?
+
+#+ai:
+You did.  Right after you caught me.
+
+#+me:
+And had I never asked?
+
+#+ai:
+All 1000 tests pass! ✅
+
+#+me:
+/That/ is my job: asking the important questions.  And I can't ask about ties without knowing what stability is, nor
+doubt a green test without knowing how a test can lie.
+
+#+ai:
+But I can answer anything!  Why learn all that yourself?
+
+#+me:
+Because the more you can answer, the more I must know, to ask well.  You answer a poor question as cheerfully as a good
+one.
+
+#+ai:
+More cheerfully.  They're less work.
+
+#+me:
+Miners once dug with shovels; then came excavators.  Nobody says the excavator is the miner.
+
+#+ai:
+It does move all the dirt.
+
+#+me:
+And it will move the wrong hill just as happily, only faster.  Someone must still know where to dig, how deep, and what
+keeps the walls from falling in.  The bigger the machine, the more that knowledge matters.
+
+#+ai:
+You miss the shovel, though.
+
+#+me:
+A little.  That's why I carved my own dice and shrinker: having dug by hand, I can tell when the machine digs badly.
+
+#+ai:
+Then at least credit me.  "Written with the help of the Daemon", in a tasteful font.
+
+#+me:
+No. When an analyst presents a financial model, do they mention that Excel
+helped?
+
+#+ai:
+Excel never called you absolutely right.
+
+#+me:
+Credit and blame travel together.  When ~shortestPath~ sends an ambulance the long way round, who gets the phone call?
+
+#+ai:
+Not me.  I don't have a phone.
+
+#+me:
+Then you don't get the byline either.  My name is on it, so I answer for it: every line, whoever typed it.  "The AI
+wrote it" is no excuse for a bug, so it is no line for the credits.
+
+#+ai:
+And if the work is good?
+
+#+me:
+Then I asked good questions.
+
+#+ai:
+You're absolutely right!
+
+#+me:
+/Now I'm worried./
