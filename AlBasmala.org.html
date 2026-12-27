@@ -1185,6 +1185,30 @@ the site, yet turns the run red ---and so we hear of the regression.
       (delete-directory blog-posts-directory t)))
   (blog--refresh-posts))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-reading-minutes-counts-only-prose</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that reading times count prose, not markup, listings, tooltips, diagrams, or maths, and are at least a minute."</span>
+  (<span style="color: #a626a4;">cl-flet</span> ((words (n word) (s-repeat n (concat word <span style="color: #50a14f;">" "</span>))))
+    (should (= 1 (blog--reading-minutes <span style="color: #50a14f;">""</span>)))
+    (should (= 1 (blog--reading-minutes (words 200 <span style="color: #50a14f;">"word"</span>))))
+    (should (= 2 (blog--reading-minutes (words 201 <span style="color: #50a14f;">"word"</span>))))
+    (should (= 1 (blog--reading-minutes (words 200 <span style="color: #50a14f;">"&lt;b class=\"two words\"&gt;word&lt;/b&gt;"</span>))))
+    (<span style="color: #a626a4;">dolist</span> (word '(<span style="color: #50a14f;">"don&amp;rsquo;t"</span> <span style="color: #50a14f;">"don't"</span> <span style="color: #50a14f;">"&amp;ldquo;word&amp;rdquo;"</span> <span style="color: #50a14f;">"word &amp;mdash;"</span> <span style="color: #50a14f;">"R&amp;amp;D"</span> <span style="color: #50a14f;">"&#1603;&#1614;&#1604;&#1616;&#1605;&#1614;&#1577;"</span>))
+      (should (= 1 (blog--reading-minutes (words 200 word))))
+      (should (= 2 (blog--reading-minutes (words 201 word)))))
+    (should (= 2 (blog--reading-minutes (words 101 <span style="color: #50a14f;">"two&amp;nbsp;words"</span>))))
+    (<span style="color: #a626a4;">dolist</span> (tag '(<span style="color: #50a14f;">"pre"</span> <span style="color: #50a14f;">"script"</span> <span style="color: #50a14f;">"style"</span> <span style="color: #50a14f;">"template"</span> <span style="color: #50a14f;">"svg"</span> <span style="color: #50a14f;">"PRE"</span>))
+      (<span style="color: #a626a4;">dolist</span> (attributes '(<span style="color: #50a14f;">""</span> <span style="color: #50a14f;">" class=\"src\""</span>))
+        (<span style="color: #a626a4;">let</span> ((ignored (format <span style="color: #50a14f;">"&lt;%s%s&gt;%s&lt;/%s&gt;"</span> tag attributes (words 50000 <span style="color: #50a14f;">"a &lt;i&gt;b&lt;/i&gt;\n"</span>) tag)))
+          (should (= 1 (blog--reading-minutes (concat (words 100 <span style="color: #50a14f;">"word"</span>) ignored (words 100 <span style="color: #50a14f;">"word"</span>) ignored))))
+          (should (= 2 (blog--reading-minutes (concat (words 100 <span style="color: #50a14f;">"word"</span>) ignored (words 101 <span style="color: #50a14f;">"word"</span>))))))))
+    (<span style="color: #a626a4;">dolist</span> (maths '(<span style="color: #50a14f;">"\\[x \\le y z\\]"</span> <span style="color: #50a14f;">"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">x &lt; y z</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">"</span> <span style="color: #50a14f;">"\\begin{align*} x &amp;amp; \\begin{array} y \\end{array} z\n\\end{align*}"</span>))
+      (should (= 1 (blog--reading-minutes (words 200 (concat <span style="color: #50a14f;">"word "</span> maths)))))
+      (should (= 2 (blog--reading-minutes (words 201 (concat <span style="color: #50a14f;">"word "</span> maths))))))
+    <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Prose may mention a maths delimiter.
+</span>    (should (= 2 (blog--reading-minutes (concat <span style="color: #50a14f;">"&lt;p&gt;&lt;code&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">&lt;/code&gt;&lt;/p&gt;"</span> (words 201 <span style="color: #50a14f;">"word"</span>) <span style="color: #50a14f;">"&lt;p&gt;&lt;code&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">&lt;/code&gt;&lt;/p&gt;"</span>))))
+    <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not every tag that starts with &#8220;pre&#8221; is a listing.
+</span>    (should (= 2 (blog--reading-minutes (concat <span style="color: #50a14f;">"&lt;preface&gt;"</span> (words 201 <span style="color: #50a14f;">"word"</span>) <span style="color: #50a14f;">"&lt;/preface&gt;"</span>))))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-read-next-suggests-three-others</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that each article suggests three distinct articles, none being itself."</span>
   (blog--refresh-posts)
@@ -2240,7 +2264,7 @@ The pieces that turn an Org file into a blog page:
 + =my/blogging-mode= ---&#12308;<a href="kbd:C-x_C-s">C-x</a> <a href="kbd:C-x_C-s">C-</a>s&#12309; previews <span style="font-style: italic;">/any/</span> Org file, blog or not, with the blog's CSS/JS stack.
 + The =blog= export backend ---wraps each article in header, tags, image, badges, and footer.
 + Badges and footer ---Source and History badges under the article image, since nobody scrolls to
-  the bottom; the license and ReadRemaining.js clock at the end.
+  the bottom; the reading time below them, and the license at the end.
 
 
 <span style="color: #8b4513; font-weight: bold;">** blog--header-html: the site nav, styles, and title atop every article </span><span style="color: #8b4513; font-weight: bold;">:details:</span>
@@ -2342,7 +2366,7 @@ the blog keep their links as written.  Radio links point at their =&lt;&lt;&lt;t
       (org-html-link link desc info))))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--inner-template</span> (contents info)
-  <span style="color: #50a14f; font-style: italic;">"(CONTENTS, INFO) &#8614; header &#8853; tags &#8853; image &#8853; badges &#8853; Org's own body (TOC titled &#926;) &#8853; read next &#8853; footer."</span>
+  <span style="color: #50a14f; font-style: italic;">"(CONTENTS, INFO) &#8614; header &#8853; tags &#8853; image &#8853; badges &#8853; reading time &#8853; Org's own body (TOC titled &#926;) &#8853; read next &#8853; footer."</span>
   (<span style="color: #a626a4;">let*</span> ((file (plist-get info <span style="color: #e44649;">:input-file</span>))
          (post (blog--info file)))
     (concat
@@ -2354,6 +2378,7 @@ the blog keep their links as written.  Radio links point at their =&lt;&lt;&lt;t
      <span style="color: #50a14f;">"&lt;center&gt;"</span> (@tags post) <span style="color: #50a14f;">"&lt;/center&gt;"</span>
      (@image post (blog--url <span style="color: #50a14f;">"resources/"</span>))
      (blog--badges-bar post file)
+     (format <span style="color: #50a14f;">"&lt;center&gt;&lt;small&gt;%d min read&lt;/small&gt;&lt;/center&gt;"</span> (blog--reading-minutes contents))
      (replace-regexp-in-string <span style="color: #50a14f;">"&lt;h</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[0-9]</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">&gt;Table of Contents&lt;/h\\1&gt;"</span>
                                (<span style="color: #a626a4;">lambda</span> (h) (s-replace <span style="color: #50a14f;">"Table of Contents"</span> (blog--toc-title) h))
                                (org-html-inner-template contents info) t t)
@@ -2506,7 +2531,7 @@ A shared tag scores 1/n, where n articles carry it; so sharing `</span><span sty
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--footer</span> (post-file-name)
   <span style="color: #50a14f; font-style: italic;">"Return the closing HTML appended to every post.
 
-Just the emacs/org credit, license, site status, and RR.js hook:
+Just the emacs/org credit, license, and site status:
 the Source/History/BuyMeACoffee badges have been hoisted up to sit
 directly under the article image (see `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog--badges-bar</span><span style="color: #50a14f; font-style: italic;">').  For container
 sub-articles, #+htmlized_source_url: and #+history_url: are carried on
@@ -2518,8 +2543,7 @@ the temp buffer by `</span><span style="color: #50a14f; font-weight: bold; font-
    (blog--license)
    (blog--site-status)
    <span style="color: #50a14f;">"&lt;/center&gt;"</span>
-   <span style="color: #50a14f;">"&lt;div hidden&gt; &lt;div id=\"postamble\" class=\"status\"&gt; &lt;/div&gt; &lt;/div&gt;"</span>
-   (blog--read-remaining-js)))
+   <span style="color: #50a14f;">"&lt;div hidden&gt; &lt;div id=\"postamble\" class=\"status\"&gt; &lt;/div&gt; &lt;/div&gt;"</span>))
 <span style="color: #a0a1a7;">#+end_src
 </span>
 <span style="color: #8b4513; font-weight: bold;">** Colourised source: one consistent theme</span>
@@ -2697,38 +2721,46 @@ for 10 minutes since GitHub allows 60 questions an hour.  With no answer, there'
   <span style="color: #50a14f;">"&lt;div&gt;&lt;a id=\"site-status\" hidden&gt;&lt;/a&gt;&lt;/div&gt;\n"</span>)
 <span style="color: #a0a1a7;">#+end_src
 </span>
-<span style="color: #8b4513; font-weight: bold;">** blog--read-remaining-js: HTML to use ReadRemaining.js </span><span style="color: #8b4513; font-weight: bold;">:details:</span>
+<span style="color: #8b4513; font-weight: bold;">** blog--reading-minutes: how long an article takes to read           </span><span style="color: #8b4513; font-weight: bold;">:details:</span>
 <span style="font-weight: bold;">:PROPERTIES:</span>
-<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">blog-read-remaining-js-html-to-use-readremainingjs</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">blog-reading-minutes-how-long-an-article-takes-to-read</span>
 <span style="font-weight: bold;">:END:</span>
+
+Below its badges, an article says, e.g., <span style="font-style: italic;">/12 min read/</span>.  We count its words when it's exported, so readers download
+no clock, nor any JavaScript for one.  Only prose counts.  We skim code listings, or study them, but seldom read them
+at the pace of prose; tooltips stay hidden until asked for; footnotes are asides; and the source of a diagram or a
+formula isn't what we see.
+
 <span style="color: #a0a1a7;">#+begin_src emacs-lisp
-</span>(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--read-remaining-js</span> ()
-  <span style="color: #50a14f; font-style: italic;">"Get the HTML required to make use of ReadRemaining.js"</span>
-
-  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">[Maybe Not True] ReadReamining.js does not work well with xWidget browser within Emacs,
-</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">so in-Emacs previews ---every interactive export--- go without it; CI's builds have it.
-</span>  (<span style="color: #a626a4;">if</span> (not noninteractive)
-      <span style="color: #50a14f;">""</span>
-
-   <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">ReadRemaining.js &#8759; How much time is left to finish reading this article?
-</span>   <span style="color: #a0a1a7; font-weight: bold;">;;</span><span style="color: #a0a1a7;">
-</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">jQuery already loaded by org-special-block-extras.
-</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">"&lt;script
-</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">src=\
-</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">"<a href="https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js">https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js</a>\"&gt;&lt;/script&gt;"
-</span> <span style="color: #50a14f;">"&lt;link rel=\"stylesheet\" href=\"resources/readremaining/css/rr_light.css\"
-     type='</span><span style="color: #50a14f; font-weight: bold; text-decoration: underline;">text/css</span><span style="color: #50a14f;">'/&gt;
-  &lt;script
-     src=\"resources/readremaining/src/readremaining.jquery.js\"&gt;&lt;/script&gt;
-  &lt;script type=\"text/javascript\"&gt; $('</span><span style="color: #50a14f; font-weight: bold; text-decoration: underline;">body</span><span style="color: #50a14f;">').readRemaining({showGaugeDelay : 10,
-     showGaugeOnStart : true}); &lt;/script&gt;"</span>))
+</span>(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--reading-minutes</span> (html)
+  <span style="color: #50a14f; font-style: italic;">"Returns the minutes, rounded up and at least 1, to read HTML's prose at 200 words a minute."</span>
+  (<span style="color: #a626a4;">with-temp-buffer</span>
+    (insert html)
+    (<span style="color: #a626a4;">let</span> ((case-fold-search t))
+      <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Plain searches for the closing tags, since one regexp for a whole listing may overflow the regexp stack.
+</span>      (goto-char (point-min))
+      (<span style="color: #a626a4;">while</span> (re-search-forward <span style="color: #50a14f;">"&lt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">pre</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">script</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">style</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">template</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">svg</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\\&gt;"</span> nil t)
+        (<span style="color: #a626a4;">let</span> ((start (match-beginning 0)) (close (format <span style="color: #50a14f;">"&lt;/%s&gt;"</span> (match-string 1))))
+          (delete-region start (<span style="color: #a626a4;">if</span> (search-forward close nil t) (point) (point-max)))
+          (insert <span style="color: #50a14f;">" "</span>)))
+      <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Maths: \[&#8230;\], \(&#8230;\), and environments.  It closes within its paragraph, unlike a &#8220;\(&#8221; that prose mentions.
+</span>      (goto-char (point-min))
+      (<span style="color: #a626a4;">while</span> (re-search-forward <span style="color: #50a14f;">"\\\\</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[[(]</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">begin{</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[a-z]+\\*?</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">}</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">"</span> nil t)
+        (<span style="color: #a626a4;">let</span> ((start (match-beginning 0))
+              (close (<span style="color: #a626a4;">pcase</span> (match-string 1) (<span style="color: #50a14f;">"["</span> <span style="color: #50a14f;">"\\]"</span>) (<span style="color: #50a14f;">"("</span> <span style="color: #50a14f;">"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">"</span>) (_ (format <span style="color: #50a14f;">"\\end{%s}"</span> (match-string 2)))))
+              (limit (<span style="color: #a626a4;">save-excursion</span> (<span style="color: #a626a4;">if</span> (search-forward <span style="color: #50a14f;">"&lt;/"</span> nil t) (point) (point-max)))))
+          (<span style="color: #a626a4;">when</span> (search-forward close limit t)
+            (delete-region start (point))
+            (insert <span style="color: #50a14f;">" "</span>))))
+      (<span style="color: #a626a4;">pcase-dolist</span> (`(,regexp . ,replacement) '((<span style="color: #50a14f;">"&lt;[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]+&gt;"</span> . <span style="color: #50a14f;">" "</span>)
+                                                 (<span style="color: #50a14f;">"&amp;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">nbsp</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">ensp</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">emsp</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">thinsp</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">#xa0</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">#160</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">;"</span> . <span style="color: #50a14f;">" "</span>)
+                                                 (<span style="color: #50a14f;">"&amp;[#[:alnum:]]+;"</span> . <span style="color: #50a14f;">""</span>))) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">So &#8220;don&amp;rsquo;t&#8221; is one word.
+</span>        (goto-char (point-min))
+        (<span style="color: #a626a4;">while</span> (re-search-forward regexp nil t) (replace-match replacement t t)))
+      <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">A word runs up to the next space, and has a letter or digit; a lone dash is no word.
+</span>      (max 1 (ceiling (how-many <span style="color: #50a14f;">"<a href=":alnum:">[[:alnum:]]</a>[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;"> \t\n\r\u00a0]*"</span> (point-min) (point-max)) 200)))))
 <span style="color: #a0a1a7;">#+end_src
 </span>
-
-<span style="text-decoration: underline;"><a href="https://aerolab.github.io/readremaining.js/">ReadRemaining.js</a></span> floats a clock at the bottom left ---say, <span style="font-style: italic;">/4m 9s left/</span>--- that adjusts
-<span style="font-style: italic;">/dynamically/</span> as the reader scrolls down, but not up.  It must sit at the end of =&lt;body&gt;=, and it reuses the
-jQuery that org-special-block-extras already loads; see <span style="text-decoration: underline;"><a href="https://alhassy.github.io/org-special-block-extras/#tooltipster">here</a></span> for the conditional.
-
 <span style="color: #8b4513; font-weight: bold;">** Link types and glossaries shared by every article</span>
 <span style="font-weight: bold;">:PROPERTIES:</span>
 <span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">link-types-and-glossaries-shared-by-every-article</span>
