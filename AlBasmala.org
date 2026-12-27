@@ -1,10 +1,10 @@
-#+title: AlBasmala: @@html: <br>@@ Blogging with Emacs & Org-mode (•̀ᴗ•́)و
+#+title: AlBasmala: How this blog works
 #+description: How my blog is setup (•̀ᴗ•́)و
 #+date: <2020-05-03 Sun>
 #+modified: 2026-10-14
 #+filetags: emacs org html css javascript git lisp meta
 #+fileimage: org_logo.png 150 150 no-border
-#+site_nav: AlBasmala
+#+site_nav: AlBasmala: How this blog works
 #+property: header-args :tangle "AlBasmala.el" :results silent :exports code :noeval
 # Use checkmarks instead of boring bullet points
 #+html_head: <style> ul {list-style-type: " ✓"} </style>
@@ -1126,6 +1126,29 @@ the site, yet turns the run red ---and so we hear of the regression.
           (message "Warm previews of AlBasmala.org took %s; the fastest, %.2fs"
                    (mapconcat (lambda (s) (format "%.2fs" s)) runs ", ") seconds))
         (should (<= seconds blog-slow-preview-seconds))))))
+
+(ert-deftest blog-cards-cover-every-article ()
+  "Checks that the home page links to every listed article, tucking away exactly a series' non-lead ones."
+  (blog--refresh-posts)
+  (let* ((posts  (blog--listed-posts))
+         (html   (blog--cards posts 'collapse))
+         (series (seq-filter (lambda (p) (member "org-special-block-extras" (@tag-list p))) posts)))
+    (dolist (p posts) (should (s-contains? (format "<h2><a href=\"%s\">" (@url p)) html)))
+    (should (= (1- (length series)) (s-count-matches "data-tucked hidden" html)))))
+
+(ert-deftest blog-every-article-has-a-topic ()
+  "Checks that every listed article is reachable from the menu, by a topic or by its own link."
+  (blog--refresh-posts)
+  (should-not (seq-difference (seq-remove (lambda (p) (map-elt p "site_nav")) (blog--listed-posts))
+                              (mapcan (lambda (topic) (copy-sequence (blog--topic-posts topic))) blog-topics))))
+
+(ert-deftest blog-read-next-suggests-three-others ()
+  "Checks that each article suggests three distinct articles, none being itself."
+  (blog--refresh-posts)
+  (dolist (p (blog--listed-posts))
+    (let ((next (blog--read-next p)))
+      (should (= 3 (length (seq-uniq next))))
+      (should-not (memq p next)))))
 #+end_src
 
 ** blog-new-article: Helper function to make a new article         :details:
@@ -1304,6 +1327,9 @@ flat from the root ---so basenames must be unique, as =blog--validate-slugs= che
 (defvar blog-url "https://alhassy.com"
   "URL of the blog.")
 
+(defconst blog-default-description "I learned something neat, and wanted to share!"
+  "The description of an article that declares none; feeds show it, whereas cards omit it.")
+
 (defun blog--url (&rest path)
   "PATH… ↦ its absolute URL on the blog; e.g., (blog--url \"tag-\" \"emacs\" \".html\")."
   (apply #'concat blog-url "/" path))
@@ -1367,7 +1393,7 @@ These are ignored for ordinary standalone files (regex yields nil, fallback appl
                     `("title"                "^\\#\\+title:[ ]*\\(.+\\)$"                ,post-filename
                       "date"                 "^\\#\\+modified:[ ]*\\(.+\\)$"             ,(format-time-string "%Y-%m-%d")
                       "image"                "^\\#\\+fileimage: \\(.*\\)"                "emacs-birthday-present.png 350 350"
-                      "description"          "^\\#\\+description:[ ]*\\(.+\\)$"          "I learned something neat, and wanted to share!"
+                      "description"          "^\\#\\+description:[ ]*\\(.+\\)$"          ,blog-default-description
                       "tags"                 "^\\#\\+filetags:[ ]*\\(.+\\)$"             "" ;; String; Space-separated
                       "history_url"          "^\\#\\+history_url:[ ]*\\(.+\\)$"          nil
                       "htmlized_source_url"  "^\\#\\+htmlized_source_url:[ ]*\\(.+\\)$"  nil
@@ -1504,7 +1530,8 @@ Example use:  (@tags (seq-elt blog-posts 0))
   (concat
   ;; Badges implementation
    (concat
-    (format "<a href=\"https://alhassy.github.io/tags.html\"> %s </a>"
+    (format "<a href=\"%s\" title=\"All tags\"> %s </a>"
+            (blog--url "tags.html")
             ;; GitHub's “tag” OctoIcon; org-special-block-extras axed its octoicon: link.
             "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 15 16\" width=\"15\" height=\"16\"><path fill-rule=\"evenodd\" d=\"M7.73 1.73C7.26 1.26 6.62 1 5.96 1H3.5C2.13 1 1 2.13 1 3.5v2.47c0 .66.27 1.3.73 1.77l6.06 6.06c.39.39 1.02.39 1.41 0l4.59-4.59a.996.996 0 000-1.41L7.73 1.73zM2.38 7.09c-.31-.3-.47-.7-.47-1.13V3.5c0-.88.72-1.59 1.59-1.59h2.47c.42 0 .83.16 1.13.47l6.14 6.13-4.73 4.73-6.13-6.15zM3.01 3h2v2H3V3h.01z\"></path></svg>")
     (s-join " "
@@ -1557,6 +1584,22 @@ Credits live in one place: =resources/credits.org= holds a table, one row per fi
 #+end_src
 
 #+begin_src emacs-lisp
+(defun blog--youtube-thumbnail (url)
+  "Returns the 4:3 thumbnail of the YouTube video at URL, or nil when URL isn't one."
+  (when (string-match "youtu\\(?:\\.be/\\|be\\.com/watch\\?v=\\)\\([-_[:alnum:]]+\\)" url)
+    (format "https://img.youtube.com/vi/%s/hqdefault.jpg" (match-string 1 url))))
+
+(defun blog--thumbnail (post)
+  "Returns the URL of the image POST chose, or nil when it merely has the default one for its tags."
+  (let* ((spec    (map-elt post "image"))
+         (image   (car (s-split " " spec)))
+         (default (blog--image-for-tags (@tag-list post))))
+    (unless (or (equal "emacs-birthday-present.png" (f-filename image)) (equal image (car (s-split " " default))))
+      (cond ((blog--youtube-thumbnail image))
+            ((blog--url-p image) image)
+            ;; The site is flat, and local images live in resources/.
+            (t (blog--url "resources/" (f-filename image)))))))
+
 (cl-defun @image (json &optional explicit-image-path-prefix)
   "Assemble the value of '#+fileimage: image width height border?' as an HTML form.
 
@@ -1586,11 +1629,10 @@ Here are 3 example uses:
 "
   (-let* (((image width height . rest) (s-split " " (map-elt json "image")))
           ;; A YouTube URL shows the video's 4:3 thumbnail, which links to the video.
-          (video-id (and (string-match "youtu\\(?:\\.be/\\|be\\.com/watch\\?v=\\)\\([-_[:alnum:]]+\\)" image)
-                         (match-string 1 image)))
-          (href (and video-id image))
-          (image (if video-id (format "https://img.youtube.com/vi/%s/hqdefault.jpg" video-id) image))
-          (height (or height (and video-id "263")))
+          (thumbnail (blog--youtube-thumbnail image))
+          (href (and thumbnail image))
+          (image (or thumbnail image))
+          (height (or height (and thumbnail "263")))
           (no-border? (equal (car rest) "no-border"))
           (credit (or (s-presence (s-join " " (if no-border? (cdr rest) rest)))
                       (blog--credit image))))
@@ -1605,7 +1647,7 @@ Here are 3 example uses:
      (format "<center class=\"post-image\"><a href=\"%s\" class=\"tooltip\" title=\"%s\"><img src=\"%s\" alt=\"Article image\"
              %s width=\"%s\" height=\"%s\" align=\"top\"/></a>%s</center>"
              (or href image)
-             (cond (video-id "🍿 Click me to see the video; or click the title to read the article 📚")
+             (cond (thumbnail "🍿 Click me to see the video; or click the title to read the article 📚")
                    ((s-blank? credit) (concat "Image credit " image))
                    (t (blog--org-links-to-plain credit)))
              image no-border? width height
@@ -1771,7 +1813,7 @@ Returns an alist with the same keys as blog--info plus \"slug\" and \"container\
                      (format-time-string "%Y-%m-%d")))
              ;; description
              (description (or (org-element-property :DESCRIPTION headline-node)
-                              "I learned something neat, and wanted to share!"))
+                              blog-default-description))
              ;; image: explicit :IMAGE: property wins; then a :REDIRECT: source's own #+fileimage:; then tags
              (image (or (org-element-property :IMAGE headline-node)
                         (and (org-element-property :REDIRECT headline-node)
@@ -1866,7 +1908,7 @@ Each inherits INFO's redirect, load, history, draft, and tags, and remembers INF
 :END:
 
 - =blog-posts= ---every post-alist from the =.org= files under =~/blog/=, newest first; =blog-make-index-page=
-  turns each into a card on the index and tag pages.
+  turns each into a card on the index, topic, and tag pages.
 - =blog-tags= ---the sorted, unique tags of =blog--listed-posts=, which omits §[[#drafts-published-yet-unlisted][drafts]]; for tag
   pages and completion.  Listings ---the index, tag pages, and RSS--- draw on =blog--listed-posts= too.
 
@@ -1930,8 +1972,21 @@ pages ---site_nav entries, unsorted (used for the nav bar)."
                                      (date-to-time (@date a)))))
           pages)))
 
+(defvar blog-topics
+  '(("Emacs & Lisp" "topic-emacs"       "emacs" "lisp" "org" "clojure")
+    ("Programming"  "topic-programming" "types" "testing" "program-proving" "dependent-types" "category-theory" "order-theory"
+     "repl-driven-development" "haskell" "agda" "java" "javascript" "typescript" "python" "vscode" "c" "frama-c")
+    ("Arabic"       "topic-arabic"      "arabic")
+    ("Life & Faith" "topic-life"        "life" "islam" "family" "karate"))
+  "The site's menu of topics, each a list (NAME SLUG TAG…); a topic's page lists the articles with any of its tags.")
+
+(defun blog--topic-posts (topic)
+  "Returns the listed posts carrying any of TOPIC's tags, newest first."
+  (seq-filter (lambda (post) (seq-intersection (mapcar #'blog--tag-slug (@tag-list post)) (cddr topic)))
+              (blog--listed-posts)))
+
 (defun blog--rebuild-preamble ()
-  "Regenerate blog-page-preamble from blog-pages.
+  "Regenerate blog-page-preamble from blog-topics and blog-pages.
 Called automatically by blog--refresh-posts; also useful to call
 interactively after editing :SITE_NAV: headings."
   (setq blog-page-preamble
@@ -1939,13 +1994,12 @@ interactively after editing :SITE_NAV: headings."
          "<div class=\"header\">\n"
          "  <a href=\"https://alhassy.github.io/\" class=\"logo\">Life & Computing Science</a>\n"
          "  <br/>\n"
+         (mapconcat (-lambda ((name slug)) (format "  <a href=\"%s\">%s</a>\n" (blog--url slug) (xml-escape-string name)))
+                    blog-topics "")
+         "  <br/>\n"
          (mapconcat (lambda (p)
                       (format "  <a href=\"%s\">%s</a>\n" (@url p) (map-elt p "site_nav")))
                     blog-pages "")
-         ;; A red badge on any live page means CI failed, so the site lags master.
-         "  <br/><a href=\"https://github.com/alhassy/alhassy.github.io/actions/workflows/ci.yml\">"
-         "<img style=\"vertical-align:middle\" alt=\"build status\""
-         " src=\"https://github.com/alhassy/alhassy.github.io/actions/workflows/ci.yml/badge.svg?branch=master\"></a>\n"
          "</div>")))
 
 (defun blog--refresh-posts ()
@@ -2061,7 +2115,7 @@ per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alha
 Every article is exported with =blog=, a backend derived from =html= that overrides two things:
 + =:options-alist= ---a 2-level TOC, no drawers, no Org title nor postamble, captions below tables, and
   clickable headlines; an article's own =#+options:= still win.
-+ =inner-template= ---header, tags, image, and badges; then Org's usual body; then the footer.
++ =inner-template= ---header, tags, image, and badges; then Org's usual body; then “Read next” and the footer.
 
 Its parent, =blog-page=, exports the index and tag pages with just the
 §[[#ensuring-useful-html-anchors][stable anchors]], so no random =orgXXXXXXX= id appears anywhere on the site.
@@ -2134,7 +2188,7 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
       (org-html-link link desc info))))
 
 (defun blog--inner-template (contents info)
-  "(CONTENTS, INFO) ↦ header ⊕ tags ⊕ image ⊕ badges ⊕ Org's own body (TOC titled Ξ) ⊕ footer."
+  "(CONTENTS, INFO) ↦ header ⊕ tags ⊕ image ⊕ badges ⊕ Org's own body (TOC titled Ξ) ⊕ read next ⊕ footer."
   (let* ((file (plist-get info :input-file))
          (post (blog--info file)))
     (concat
@@ -2150,6 +2204,7 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
      (replace-regexp-in-string "<h\\([0-9]\\)>Table of Contents</h\\1>"
                                (lambda (h) (s-replace "Table of Contents" (blog--toc-title) h))
                                (org-html-inner-template contents info) t t)
+     (blog--read-next-html post)
      (blog--footer file))))
 
 (defun blog--stable-headline-ids (tree _backend info)
@@ -2256,6 +2311,50 @@ see the source/history/support links up top ---nobody scrolls to the bottom."
      "</a>"
      "</center>")))
 
+(defvar blog-start-here '("test" "repl-driven-development" "org-special-block-extras" "arabic-roots" "PathCat")
+  "Slugs of the articles we'd hand a newcomer: atop the home page, and as fallbacks for “Read next”.")
+
+(defun blog--find-posts (slugs)
+  "Returns the listed posts with the given SLUGS, in that order, omitting any that don't exist."
+  (let ((posts (blog--listed-posts)))
+    (delq nil (mapcar (lambda (slug) (seq-find (lambda (p) (equal slug (or (@slug p) (@file p)))) posts)) slugs))))
+
+(defun blog--read-next (post)
+  "Returns three listed posts to read after POST: those sharing its rarest tags, then `blog-start-here' ones.
+
+A shared tag scores 1/n, where n articles carry it; so sharing `category-theory' says more than sharing `emacs'."
+  (let* ((by-tag (blog--posts-by-tag))
+         ;; A container's article is exported from a temp file, so its source badge is what knows its URL.
+         (self   (if-let ((source (@htmlized_source_url post))) (string-remove-suffix ".org.html" source) (@url post)))
+         (others (seq-remove (lambda (p) (or (map-elt p "site_nav") (equal self (@url p)))) (blog--listed-posts)))
+         (score  (lambda (p) (apply #'+ 0 (mapcar (lambda (tag) (/ 1.0 (length (gethash tag by-tag '(nil)))))
+                                                  (seq-intersection (@tag-list post) (@tag-list p))))))
+         (scored (seq-filter (lambda (it) (> (car it) 0)) (mapcar (lambda (p) (cons (funcall score p) p)) others)))
+         ;; `sort' is stable, so ties stay newest first.
+         (related (mapcar #'cdr (sort scored (lambda (a b) (> (car a) (car b))))))
+         (picks   (seq-intersection (blog--find-posts blog-start-here) others)))
+    (seq-take (seq-uniq (append related picks)) 3)))
+
+(defun blog--read-next-html (post)
+  "Returns the “Read next” box closing POST, or the empty string when there's nothing to suggest."
+  (if-let ((posts (blog--read-next post)))
+      (concat "<nav class=\"read-next\"><strong>Read next</strong>\n" (blog--links-list posts) "</nav>\n")
+    ""))
+
+(defun blog--links-list (posts)
+  "Returns an HTML list linking to each of POSTS, with its description."
+  (concat "<ul>\n"
+          (mapconcat (lambda (p) (format "<li><a href=\"%s\">%s</a>%s</li>\n" (@url p) (blog--title-html (@title p))
+                                         (if-let ((blurb (blog--blurb p))) (format "<br><small>%s</small>" blurb) "")))
+                     posts "")
+          "</ul>\n"))
+
+(defun blog--blurb (post)
+  "Returns POST's description, escaped for HTML, or nil when it only has the default one."
+  (let ((description (@description post)))
+    (unless (member description (list nil "" blog-default-description))
+      (string-replace "---" "&mdash;" (xml-escape-string description)))))
+
 (defun blog--footer (post-file-name)
   "Return the closing HTML appended to every post.
 
@@ -2270,6 +2369,7 @@ the temp buffer by `blog--info'."
    (blog--css-arabic-font-setup)
    "<strong> Generated by Emacs and Org-mode (•̀ᴗ•́)و </strong>"
    (blog--license)
+   (blog--site-status)
    "</center>"
    "<div hidden> <div id=\"postamble\" class=\"status\"> </div> </div>"
    (blog--read-remaining-js)))
@@ -2445,6 +2545,58 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
     Creative Commons Attribution-ShareAlike 3.0 Unported License
   </a>
 </center>")))
+#+end_src
+
+** blog--site-status: a green ✓, or a red ✗ when the site is out of date :details:
+:PROPERTIES:
+:CUSTOM_ID: blog-site-status
+:END:
+
+When CI fails, the live site lags =master=.  Rather than greet readers with a jargon-laden “blog CI” badge, each
+page ends in a small mark: a green ✓ when CI's last run passed, a red ✗ when it failed, with a tooltip saying so
+in plain English.  A stale page can't know it's stale, so the reader's browser asks GitHub, remembering the answer
+for 10 minutes since GitHub allows 60 questions an hour.  With no answer, there's no mark.
+
+#+begin_src emacs-lisp
+(defun blog--site-status ()
+  "Returns the HTML of a mark saying whether the site is up to date, hidden until GitHub answers."
+  "<div><a id=\"site-status\" hidden></a></div>
+<script>
+(function () {
+  var mark = document.getElementById('site-status'), repo = 'alhassy/alhassy.github.io', key = 'site-status';
+  function show(ok) {
+    mark.className   = ok ? 'fresh' : 'stale';
+    mark.textContent = ok ? '✓' : '✗';
+    mark.title       = ok ? 'This page is up to date.'
+                          : 'Oh no, this page is out of date, please contact me to fix it!';
+    mark.href        = 'https://github.com/' + repo + (ok ? '/actions/workflows/ci.yml' : '/issues/new');
+    mark.setAttribute('aria-label', mark.title);
+    mark.hidden      = false;
+  }
+  try {
+    var last = JSON.parse(localStorage.getItem(key));
+    if (last && Date.now() - last.at < 600000) { show(last.ok); return; }
+  } catch (e) {}
+  fetch('https://api.github.com/repos/' + repo + '/actions/workflows/ci.yml/runs?branch=master&status=completed&per_page=10')
+    .then(function (reply) { return reply.ok ? reply.json() : Promise.reject(reply.status); })
+    .then(function (json) {
+      // Cancelled runs say nothing about the site.
+      var run = json.workflow_runs.find(function (r) { return /^(success|failure|timed_out|startup_failure)$/.test(r.conclusion); });
+      if (!run) return;
+      var ok = run.conclusion === 'success';
+      show(ok);
+      try { localStorage.setItem(key, JSON.stringify({ok: ok, at: Date.now()})); } catch (e) {}
+    })
+    .catch(function () {});
+})();
+</script>
+")
+#+end_src
+
+#+begin_src css :tangle resources/blog-banner.css :noeval
+#site-status { font-size: 22px; font-weight: bold; text-decoration: none; border: none; }
+#site-status.fresh { color: #2e8b57; }
+#site-status.stale { color: #c0392b; }
 #+end_src
 
 ** blog--read-remaining-js: HTML to use ReadRemaining.js :details:
@@ -2682,8 +2834,8 @@ Where the =𝓍ᵢ= are the lines referenced by =𝓍𝓈=.
 I want to have a nice banner at the top of every page, which should link
 to useful parts of my blog.
 
-Its links are data: each container subtree marked =:SITE_NAV: t= appears in the
-banner; see §[[#site-nav-section][SITE_NAV]].
+Its links are data: first the topics of =blog-topics=, then each container subtree marked =:SITE_NAV: t=;
+see §[[#site-nav-section][SITE_NAV]].
 
 I want to style it as follows:
 
@@ -2708,7 +2860,7 @@ I want to style it as follows:
 }
 
 .header a.logo { (ref:headerLogo)
-  font-size: 50px;
+  font-size: min(50px, 7vw); /* Fits a phone. */
   font-weight: bold;
 }
 
@@ -3237,8 +3389,8 @@ hideously small.
 :CUSTOM_ID: index-tags-and-rss
 :END:
 
-Besides one page per article, every publish regenerates =index.html=, one =tag-⟨tag⟩.html= per tag,
-and their RSS feeds ---all from =blog-posts=.
+Besides one page per article, every publish regenerates =index.html=, one =topic-⟨topic⟩.html= per topic in the
+menu, one =tag-⟨tag⟩.html= per tag, =tags.html= listing those, and their RSS feeds ---all from =blog-posts=.
 
 ** Generating the Index Page                                       :details:
 :PROPERTIES:
@@ -3247,136 +3399,182 @@ and their RSS feeds ---all from =blog-posts=.
 
 <<Index>>
 
-doc:blog-make-index-page renders ~index.html~: one card per article, with its title, date, image,
-abstract, and a read-more badge.
+doc:blog-make-index-page renders ~index.html~: who we are, where to start, then one compact card per article, with
+its title, date, description, and tags; and an image only when the article chose one, lest every card look alike.
+
+- /Topics/ are data: =blog-topics= names each one and the tags it gathers, and the menu links to its page.
+- /Series/ take one card.  By way of example, a dozen articles document org-special-block-extras, so =blog-series=
+  has the home and topic pages show the lead article alone, linking to the rest.
+- /Filtering/ happens in the browser: each card carries its searchable text.  A series' tucked-away articles are
+  on the page too, merely hidden, so a filter finds them.
 
 #+begin_src emacs-lisp -n
-(defun blog--greeting (&optional tag)
-  "Return the index/tag-page greeting string, optionally specialised to TAG.
+(defconst blog--introduction
+  "Salam! I'm <a href=\"https://alhassy.com/about\">Musa Al-hassy</a>, a computing scientist who enjoys Emacs, types, and proofs.
+Here I write up what I learn, from Lisp and category theory to Arabic, faith, and family."
+  "The two sentences opening the home page, as HTML.")
 
-The `thread-first` / `doc:cl-loop' name-drop makes sense on the landing page
-(Elisp is the site's /lingua franca/) but reads as a non-sequitur on a
-tag-scoped page like `life' ---so tag pages get a trimmed variant."
-  (if tag
-      (format "Here are some of my latest thoughts on %s... badge:Made_with|Lisp|success|https://alhassy.github.io/ElispCheatSheet/CheatSheet.pdf|Gnu-Emacs tweet:https://alhassy.com @@html:<br><br>@@"
-              (blog--tag-slug tag))
-    "Here are some of my latest thoughts... badge:Made_with|Lisp|success|https://alhassy.github.io/ElispCheatSheet/CheatSheet.pdf|Gnu-Emacs such as doc:thread-first and doc:cl-loop (•̀ᴗ•́)و tweet:https://alhassy.com @@html:<br><br>@@"))
+(defvar blog-series '(("org-special-block-extras" . "org-special-block-extras"))
+  "Alist of each series' tag and the slug of its lead article, whose card stands for the whole series.")
 
-(defun blog--card (post)
-  "Return the Org source for one article card.
+(defun blog--series-rest (post posts)
+  "Returns the POSTS that POST's card stands for: the rest of the series it leads, or nil when it leads none."
+  (when-let ((tag (car (rassoc (or (@slug post) (@file post)) blog-series))))
+    (seq-filter (lambda (p) (and (not (eq p post)) (member tag (mapcar #'blog--tag-slug (@tag-list p))))) posts)))
 
-No Org heading is emitted ---Org would render it as an <h2> *in addition*
-to our own <h2 class=\"title\"> inside the export block, giving every
-card a duplicated title.  Per-tag filtering is done in Elisp before
-cards are built (see `blog-make-index-page'), so the Org tag machinery
-earns us nothing here."
-  (concat
-   "#+begin_export html\n"
-   (format "<h2 class=\"title\"><a href=\"%s\">%s</a></h2>\n"
-           (@url post) (blog--title-html (@title post)))
-   (format "<center>%s</center>\n" (@tags post))
-   (@image post (blog--url "resources/"))
-   "\n#+end_export\n"
-   "\n"
-   (blog--card-abstract post)
-   "\n"
-   ;; badge:… is an org-special-block-extras link type, so it must sit in
-   ;; Org territory ---not inside #+begin_export html, which would ship it
-   ;; verbatim to the HTML output.  The @@html:…@@ wrappers give us the
-   ;; surrounding <p> while keeping the badge: link itself as Org syntax.
-   (format "@@html:<p style=\"text-align:right\">@@ badge:Read|more|green|%s|read-the-docs @@html:</p>@@\n"
-           (@url post))
-   "\n@@html:<hr>@@\n"))
+(defun blog--card (post &optional rest tucked)
+  "Returns the HTML card of POST, linking to the REST of its series; hidden, until a filter finds it, when TUCKED."
+  (let ((title (blog--title-html (@title post)))
+        (tags  (mapcar #'blog--tag-slug (@tag-list post)))
+        (blurb (blog--blurb post))
+        (image (blog--thumbnail post)))
+    (concat
+     (format "<article class=\"card\"%s data-search=\"%s\">\n" (if tucked " data-tucked hidden" "")
+             (xml-escape-string (downcase (s-join " " (cons (replace-regexp-in-string "<[^>]*>" " " title)
+                                                            (cons (or (@description post) "") tags))))))
+     "<div>\n"
+     (format "<h2><a href=\"%s\">%s</a></h2>\n" (@url post) title)
+     (if blurb (format "<p>%s</p>\n" blurb) "")
+     (format "<p class=\"card-meta\"><time>%s</time>%s</p>\n"
+             (string-trim (format-time-string "%e %b %Y" (date-to-time (@date post))))
+             (mapconcat (lambda (tag) (format " <a href=\"%s\">%s</a>" (blog--url "tag-" tag ".html") tag)) tags ""))
+     (if rest (format "<p class=\"card-series\"><a href=\"%s\">📚 %d more articles in this series</a></p>\n"
+                      (blog--url "tag-" (car (rassoc (or (@slug post) (@file post)) blog-series)) ".html") (length rest))
+       "")
+     "</div>\n"
+     (if image (format "<a href=\"%s\"><img src=\"%s\" alt=\"\" loading=\"lazy\"></a>\n" (@url post) image) "")
+     "</article>\n")))
 
-(defun blog--card-abstract (post)
-  "POST ↦ its abstract, its links into the article made absolute, since the card lives on another page.
+(defun blog--cards (posts &optional collapse)
+  "Returns the HTML of a filter box and a card per post in POSTS; when COLLAPSE, a series shows its lead alone."
+  (let* ((rests  (when collapse (mapcar (lambda (p) (cons p (blog--series-rest p posts))) posts)))
+         (tucked (mapcan (lambda (it) (copy-sequence (cdr it))) rests)))
+    (concat
+     (format "<p class=\"card-filter\"><input type=\"search\" id=\"card-filter\" aria-label=\"Filter articles\" placeholder=\"%s\"></p>\n"
+             (format "🔍 Filter %d articles by title or tag" (length posts)))
+     "<p id=\"card-filter-none\" hidden>No article matches.</p>\n"
+     (mapconcat (lambda (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts "")
+     blog--filter-js)))
 
-  [[#rss-feeds][RSS]] ↦ [[https://alhassy.com/AlBasmala#rss-feeds][RSS]], and [[blog-banner]] ↦ [[https://alhassy.com/AlBasmala#blog-banner]]
-Typed links, such as [[file:x.png]] or doc:thread-first, and paths such as [[./x.png]], are left alone."
-  (replace-regexp-in-string "\\[\\[#?\\([^]:[/.~][^]:[]*\\)\\]"
-                            (lambda (link) (format "[[%s#%s]" (@url post) (match-string 1 link)))
-                            (or (@abstract post) "") t t))
+(defconst blog--filter-js
+  "<script>
+(function () {
+  var box = document.getElementById('card-filter'), cards = Array.from(document.getElementsByClassName('card'));
+  function filter() {
+    var words = box.value.toLowerCase().split(/\\s+/).filter(Boolean), shown = 0;
+    cards.forEach(function (card) {
+      card.hidden = words.length ? !words.every(function (w) { return card.dataset.search.includes(w); })
+                                 : 'tucked' in card.dataset;
+      if (!card.hidden) shown++;
+    });
+    document.getElementById('card-filter-none').hidden = shown > 0;
+  }
+  box.addEventListener('input', filter);
+  window.addEventListener('pageshow', filter); // The back button restores the box's text.
+})();
+</script>\n"
+  "Script showing only the cards that contain every word in the filter box.")
 
-(defun blog--toc-block (posts)
-  "Return a #+begin_export html block listing every post as a linked TOC entry."
-  (concat
-   "#+begin_export html\n"
-   "<details id=\"articles-toc\" style=\"text-align:center;margin:1em 0\">\n"
-   "<summary style=\"cursor:pointer;font-size:1.1em;font-weight:bold\">Articles on this page</summary>\n"
-   "<ol style=\"display:inline-block;text-align:left;margin-top:0.5em\">\n"
-   (mapconcat (lambda (post)
-                (format "<li><a href=\"%s\">%s</a></li>\n"
-                        (@url post) (blog--title-html (@title post))))
-              posts "")
-   "</ol>\n</details>\n"
-   "#+end_export\n"))
+(defun blog--start-here ()
+  "Returns the HTML of the home page's opening: the introduction, then `blog-start-here'; errors if one of those is gone."
+  (let ((posts (blog--find-posts blog-start-here)))
+    (unless (= (length posts) (length blog-start-here))
+      (user-error "blog-start-here names an article that is a draft, renamed, or gone; found only: %s" (mapcar #'@title posts)))
+    (concat "<p class=\"introduction\">" blog--introduction "</p>\n"
+            "<nav class=\"start-here\"><strong>Start here</strong>\n" (blog--links-list posts) "</nav>\n"
+            "<h2 class=\"latest\">Latest articles</h2>\n")))
 
-(defun blog--make-page-buffer (posts greeting export-file-name &optional rss-file)
-  "Return a fresh Org buffer for POSTS with GREETING, targeting EXPORT-FILE-NAME.
-RSS-FILE is the filename of the associated feed (\"rss.xml\" for the index,
-\"<tag>-rss.xml\" for a tag page).  It is surfaced as a prominent link right
-under the greeting so readers see it without scrolling; nil omits it, as
-drafts have no feed.
-Caller is responsible for killing the buffer when done."
-  (let ((buf (generate-new-buffer " *blog-page*"))
-        (rss rss-file))
+(defun blog--tags-html ()
+  "Returns the HTML list of every tag, each linking to its page, with its number of articles."
+  (let ((by-tag (blog--posts-by-tag)))
+    (concat "<ul class=\"tags\">\n"
+            (mapconcat (lambda (tag)
+                         (format "<li><a href=\"%s\">%s</a> %d</li>\n" (blog--url "tag-" (blog--tag-slug tag) ".html")
+                                 (blog--tag-slug tag) (length (gethash tag by-tag))))
+                       blog-tags "")
+            "</ul>\n")))
+
+(cl-defun blog--make-page-buffer (dest title body &key rss draft)
+  "Returns a fresh Org buffer that exports to DEST a page named TITLE, with the site's menu, the HTML BODY, and a footer.
+
+RSS names the associated feed, linked atop the page; DRAFT hides the page from search engines.
+The caller kills the buffer when done."
+  (let ((buf (generate-new-buffer " *blog-page*")))
     (with-current-buffer buf
       (insert
-       (format "#+EXPORT_FILE_NAME: %s\n" export-file-name)
+       (format "#+EXPORT_FILE_NAME: %s\n" dest)
+       (format "#+title: %s\n" title)
        "#+options: toc:nil title:nil html-postamble:nil\n"
+       (if draft "#+html_head_extra: <meta name=\"robots\" content=\"noindex\">\n" "")
        "#+begin_export html\n"
        blog-page-preamble "\n"
-       blog-page-header "\n"
-       "#+end_export\n"
-       "#+html: <br>\n"
-       greeting "\n"
-       (if rss (format "#+html: <p style=\"text-align:center;\"><a href=\"%s\">📡 Subscribe via RSS</a></p>\n" rss) "")
-       "#+html: <br>\n"
-       (blog--toc-block posts)
-       "#+html: <br>\n"
-       (mapconcat #'blog--card posts "\n")
-       "\n#+begin_export html\n"
-       "<hr> <center> <em> Thanks for reading everything! 😁 Bye! 👋 </em>"
-       " </center> <br/>\n"
+       blog-page-header "\n<br>\n"
+       body
+       (if rss (format "<p style=\"text-align:center;\"><a href=\"%s\">📡 Subscribe via RSS</a></p>\n" rss) "")
+       "<hr> <center> <em> Thanks for reading everything! 😁 Bye! 👋 </em>\n"
        (blog--license)
-       "\n#+end_export\n")
+       (blog--site-status)
+       "</center>\n"
+       "#+end_export\n")
       (org-mode)
-      ;; ospe provides the `badge:`, `doc:`, `tweet:` etc. link handlers
-      ;; used throughout `blog--card', and appends tooltipster CSS/JS
-      ;; to `org-html-head-extra' on first activation (idempotent:
-      ;; ospe's setup-guard wraps the injection).
       (org-special-block-extras-mode 1))
     buf))
 
-(defun blog-make-index-page ()
-  "Assemble index.html, the unlisted drafts.html, and every tag page.
+(defun blog--export-page (file &rest args)
+  "Exports to FILE, in `blog-publish-directory', the page that `blog--make-page-buffer' makes of ARGS."
+  (let ((buf (apply #'blog--make-page-buffer (concat blog-publish-directory file) args)))
+    (unwind-protect
+        (with-current-buffer buf (org-export-to-file 'blog-page (org-export-output-file-name ".html")))
+      (with-current-buffer buf (set-buffer-modified-p nil))
+      (kill-buffer buf))))
 
-Builds one Org buffer per output file, each populated directly from
-the relevant subset of blog-posts ---no copy-then-delete."
-  (cl-flet ((export-page (posts greeting dest rss)
-               (let ((buf (blog--make-page-buffer posts greeting dest rss)))
-                 (unwind-protect
-                     (with-current-buffer buf (org-export-to-file 'blog-page (org-export-output-file-name ".html")))
-                   (with-current-buffer buf (set-buffer-modified-p nil))
-                   (kill-buffer buf)))))
-    (export-page (blog--listed-posts)
-                 (blog--greeting)
-                 (concat blog-publish-directory "index.html")
-                 "rss.xml")
+(defun blog-make-index-page ()
+  "Exports index.html, tags.html, a page per topic and per tag, and the unlisted drafts.html."
+  (cl-flet ((heading (text) (format "<h1 class=\"post-title page-title\">%s</h1>\n" (xml-escape-string text))))
+    (blog--export-page "index.html" blog-title
+                       (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
+                       :rss "rss.xml")
+    (blog--export-page "tags.html" "All tags" (concat (heading "All tags") (blog--tags-html)))
     ;; Unlisted like the drafts it lists: linked from nowhere, noindex, and no feed.
-    (export-page (seq-filter #'@draft? blog-posts)
-                 (concat "#+html_head_extra: <meta name=\"robots\" content=\"noindex\">\n"
-                         "Here are my drafts: published, yet unlisted ---still mulling them over. @@html:<br><br>@@")
-                 (concat blog-publish-directory "drafts.html")
-                 nil)
+    (blog--export-page "drafts.html" "Drafts"
+                       (concat (heading "Drafts: published, yet unlisted") (blog--cards (seq-filter #'@draft? blog-posts)))
+                       :draft t)
+    (pcase-dolist (`(,name ,slug . ,_) blog-topics)
+      (blog--export-page (concat slug ".html") name
+                         (concat (heading name) (blog--cards (blog--topic-posts (assoc name blog-topics)) 'collapse))))
     (let ((by-tag (blog--posts-by-tag)))
       (dolist (tag blog-tags)
         (message "=> Generating tag page: %s..." tag)
         (let ((slug (blog--tag-slug tag)))
-          (export-page (gethash tag by-tag)
-                       (blog--greeting tag)
-                       (concat blog-publish-directory (concat "tag-" slug ".html"))
-                       (concat slug "-rss.xml")))))))
+          (blog--export-page (concat "tag-" slug ".html") (concat "Articles tagged " slug)
+                             (concat (heading (concat "Articles tagged " slug)) (blog--cards (gethash tag by-tag)))
+                             :rss (concat slug "-rss.xml")))))))
+#+end_src
+
+#+begin_src css :tangle resources/blog-banner.css :noeval
+.card { display: flex; gap: 1em; align-items: center; justify-content: space-between;
+        padding: 0.8em 0; border-bottom: 1px solid #ddd; }
+.card[hidden] { display: none; }
+.card > div { min-width: 0; }
+/* Beat org-notes-style's “a { white-space: pre !important }”, else long titles run off a phone's screen. */
+.card h2 a, .card-series a, .start-here a, .read-next a { white-space: normal !important; overflow-wrap: anywhere; }
+.card h2, h2.latest { margin: 0; padding: 0; border: none; text-align: left; line-height: 1.3; }
+.card h2 { font-size: 1.2em; }
+h2.latest { font-size: 1.4em; margin-top: 1.5em; }
+.card p { margin: 0.3em 0; }
+.card img { width: 110px; height: 80px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+.card-meta { font-size: 0.8em; color: #666; }
+.card-meta a, ul.tags a { background: #eee; color: #444; padding: 1px 7px; border-radius: 8px;
+                          text-decoration: none; white-space: nowrap; }
+.card-series { font-size: 0.9em; }
+.card-filter input { width: 100%; box-sizing: border-box; padding: 0.6em 1em; font-size: 1em;
+                     border: 1px solid #bbb; border-radius: 10px; }
+.introduction { font-size: 1.15em; }
+.start-here, .read-next { background: #e3f3e6; border-radius: 12px; padding: 0.8em 1.2em; margin: 1em 0; }
+.start-here li, .read-next li { margin: 0.4em 0; }
+.page-title { text-align: center; }
+ul.tags { list-style: none; padding: 0; text-align: center; }
+ul.tags li { display: inline-block; margin: 0.4em 0.6em; }
 #+end_src
 
 ** RSS feeds: one per tag, plus a global one                       :details:
