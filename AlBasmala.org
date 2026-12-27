@@ -4,7 +4,6 @@
 #+modified: 2026-10-14
 #+filetags: emacs org html css javascript git lisp meta
 #+fileimage: org_logo.png 150 150 no-border
-#+site_nav: AlBasmala: How this blog works
 #+property: header-args :tangle "AlBasmala.el" :results silent :exports code :noeval
 # Use checkmarks instead of boring bullet points
 #+html_head: <style> ul {list-style-type: " ✓"} </style>
@@ -35,7 +34,7 @@ Here are some notable features of my blog.
 + Articles have images and abstracts, shown as cards on the index ---§[[Images]], §[[Index]]
 + Each article links its colourised Org source and its Github history, right under its image ---§[[footers]]
 + Article titles may contain arbitrary ~@@html: ...@@~ /yet/ still render nicely in both the frame tab and page title,
-  thanks to =blog--sanitise-title-js= ---§[[#org-linkblog-using-my-blog-styles-anywhere][the header]].
+  thanks to =resources/blog.js= ---§[[#org-linkblog-using-my-blog-styles-anywhere][the header]].
 + A reading-time clock that adjusts as you scroll ---§[[footers]]
 + Style inline code and tables ---§[[curvy-blocks]]
 + Unfurling links ---§[[unfurling]]
@@ -364,7 +363,7 @@ every pull request against the =.el= is silently clobbered by our next tangle.  
 fork one repo, and should find the literate source beside the code.
 
 - *=projects.org=* is a container with one heading per repo, each a =:REDIRECT:=.  Its
-  first heading carries =:SITE_NAV: Projects=, so one URL ---linked from every page--- lists
+  first heading is a page of the menu, so one URL ---linked from every page--- lists
   everything; it's the link we send friends.  Adding a repo is a five-line heading.
 - *=README.md=* in each repo is hand-written and tiny: a badge row, one GIF, a
   =use-package= snippet, a short table of the main commands, and "Full write-up →".  It
@@ -818,29 +817,6 @@ one and writing back to a throwaway checkout."
            (message "=> Assigned :CUSTOM_ID: %s to %s" slug title)))))))
 #+end_src
 
-** SITE_NAV: data-driven site navigation from container subtrees   :details:
-:PROPERTIES:
-:CUSTOM_ID: site-nav-section
-:END:
-
-A container heading with a =:SITE_NAV:= property is a /site page/, not a post: it joins
-=blog-pages= as well as =blog-posts=, and is linked
-from the header of every page.  For instance,
-
-#+begin_src org :tangle no
-,* AlBasmala :emacs:lisp:
-:PROPERTIES:
-:DATE:        <2020-01-01>
-:DESCRIPTION: How this blog works.
-:CUSTOM_ID:   albasmala
-:SITE_NAV:    AlBasmala
-:END:
-#+end_src
-
-=(blog--refresh-posts)= rebuilds the header via =blog--rebuild-preamble=, its links in
-the order the headings appear in their containers.
-
-
 * Writing articles: =my/blogging-mode=
 :PROPERTIES:
 :CUSTOM_ID: writing-articles
@@ -863,7 +839,7 @@ kbd:C-c_i_i / kbd:C-c_i_s insert images.
   ;; Container slugs first, so :TITLE: overrides win over raw heading text.
   (blog--assign-slugs)
   (blog--ensure-useful-section-anchors current-prefix-arg)
-  (blog--bump-modified-stamp)
+  (unless (blog--private-p buffer-file-name) (blog--bump-modified-stamp))
   ;; Blog-wide checks are for blog files; a slug clash in ~/blog mustn't block saving another repo's .org.
   (when (file-in-directory-p buffer-file-name blog-posts-directory)
     (blog--refresh-posts)
@@ -1119,6 +1095,7 @@ the site, yet turns the run red ---and so we hear of the regression.
 (ert-deftest blog-preview-is-fast ()
   "Checks that the fastest of three warm previews of AlBasmala.org takes at most `blog-slow-preview-seconds'."
   (with-current-buffer (find-file-noselect (expand-file-name "AlBasmala.org" blog-posts-directory))
+    (blog--refresh-posts)
     (let ((blog--previewing t) (inhibit-message t) (out (make-temp-file "preview" nil ".html")))
       (org-export-to-file 'blog out)
       (let* ((runs (cl-loop repeat 3
@@ -1142,30 +1119,63 @@ the site, yet turns the run red ---and so we hear of the regression.
 (ert-deftest blog-every-article-has-a-topic ()
   "Checks that every listed article is reachable from the menu, by a topic or by its own link."
   (blog--refresh-posts)
-  (should-not (seq-difference (seq-remove (lambda (p) (map-elt p "site_nav")) (blog--listed-posts))
+  (should-not (seq-difference (seq-remove #'blog--page-p (blog--listed-posts))
                               (mapcan (lambda (topic) (copy-sequence (blog--topic-posts topic))) blog-topics))))
 
 (ert-deftest blog-index-rejects-mistakes ()
-  "Checks that a mistake in index.org is an error that leaves the settings alone."
+  "Checks that a mistake in __index.org is an error that leaves the settings alone."
   (blog--refresh-posts)
-  (let ((source   (f-read-text (blog--index-file)))
-        (settings (lambda () (list blog-title blog-default-description blog-introduction blog-start-here blog-topics blog-series)))
-        (checks   (lambda (text)
-                    (let ((blog-posts-directory (make-temp-file "blog" t)))
-                      (unwind-protect (progn (f-write-text text 'utf-8 (blog--index-file)) (blog--read-index) (blog--validate-index))
-                        (delete-directory blog-posts-directory t))))))
+  (let* ((source   (f-read-text (blog--index-file)))
+         (settings (lambda () (list blog-title blog-author blog-license blog-default-image blog-introduction blog-start-here
+                                    blog-topics blog-pages blog-series blog-tag-images)))
+         (images   (expand-file-name "resources" blog-posts-directory))
+         (checks   (lambda (text)
+                     (let ((blog-posts-directory (make-temp-file "blog" t)))
+                       (make-symbolic-link images (expand-file-name "resources" blog-posts-directory))
+                       (unwind-protect
+                           (progn (f-write-text text 'utf-8 (blog--index-file)) (blog--read-index) (blog--validate-index))
+                         (delete-directory blog-posts-directory t))))))
     (funcall checks source)
     (pcase-dolist (`(,right . ,wrong) '(("#+title:" . "#+tittle:") ("* Series" . "* Serious") ("* Topics" . "* Topics\n* Extra")
                                         ("- [[file:test.org]]" . "- test") ("| topic-arabic " . "|              ")
-                                        ("| arabic " . "|        ") (" :: " . " ") ("|--" . "| -")))
+                                        (" :: " . " ") ("|--" . "| -")
+                                        ("][About]]" . "]]") ("#+license: [[" . "#+license: ") ("| karate " . "|        ")))
       (let ((before (funcall settings)))
         (should (s-contains? right source))
         (should-error (funcall checks (string-replace right wrong source)) :type 'user-error)
         (should (equal before (funcall settings)))))
     ;; Well-formed, yet naming nothing.
-    (pcase-dolist (`(,right . ,wrong) '(("file:test.org" . "file:tset.org") ("karate" . "karaet")))
+    (pcase-dolist (`(,right . ,wrong) '(("file:test.org" . "file:tset.org") ("karate" . "karaet") ("file:about.org" . "file:abuot.org")
+                                        ("org_logo.png" . "org_lgoo.png")))
       (should-error (funcall checks (string-replace right wrong source)) :type 'user-error))
     (blog--refresh-posts)))
+
+(ert-deftest blog-private-files-stay-private ()
+  "Checks that a file whose name starts with “__” is neither stamped, listed, nor published, unlike one without."
+  (let* ((source                 (expand-file-name blog-posts-directory))
+         (blog-posts-directory   (file-name-as-directory (make-temp-file "blog" t)))
+         (blog-publish-directory (expand-file-name "public/" blog-posts-directory))
+         (text                   "#+title: Hello\n\nWorld\n")
+         (files                  '("__secret.org" "life/__secret-too.org" "article.org")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'blog--validate-index) #'ignore) ;; Its articles aren't here.
+                  ((symbol-function 'blog--sync-assets) #'ignore))
+          (copy-file (expand-file-name "__index.org" source) blog-posts-directory)
+          (make-directory (expand-file-name "life" blog-posts-directory))
+          (dolist (f files) (f-write-text text 'utf-8 (expand-file-name f blog-posts-directory)))
+          (blog-publish-all)
+          (should (equal '("article") (mapcar (lambda (p) (map-elt p "file")) blog-posts)))
+          (dolist (f files)
+            (let ((private (blog--private-p f)))
+              (should (eq private (equal text (f-read-text (expand-file-name f blog-posts-directory)))))
+              (should (eq private (not (file-exists-p (expand-file-name (concat (f-base f) ".html") blog-publish-directory)))))))
+          ;; Neither does C-x C-s stamp it.
+          (with-current-buffer (find-file-noselect (expand-file-name "__secret.org" blog-posts-directory))
+            (cl-letf (((symbol-function 'blog--preview-standalone) #'ignore)) (blog--save-article))
+            (should-not (s-contains? "#+modified:" (buffer-string)))
+            (kill-buffer)))
+      (delete-directory blog-posts-directory t)))
+  (blog--refresh-posts))
 
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
@@ -1211,11 +1221,11 @@ Under `my/blogging-mode', every save, C-x C-s, live-previews the article."
             "\n#+email: "  user-mail-address
             "\n#+modified: " (format-time-string "%Y-%m-%d")
             "\n#+filetags: " (s-join " " (completing-read-multiple "Tags: " blog-tags))
-            "\n#+fileimage: emacs-birthday-present.png"
+            "\n#+fileimage: " blog-default-image
             ;; "\n#+fileimage: " (completing-read
             ;;                    "Image: "
             ;;                    (mapcar #'f-filename (f-entries "~/blog/resources/")))
-            ;; "\n#+include: ../MathJaxPreamble.org" ;; TODO. Is this someting I actually want here? If so, then consider tangling it from AlBasmala! (and add the whitespace-MathJax setup from above!)
+            ;; "\n#+include: ../__MathJaxPreamble.org" ;; TODO. Is this someting I actually want here? If so, then consider tangling it from AlBasmala! (and add the whitespace-MathJax setup from above!)
             "\n#+description: "
                (setq desc (read-string "Article Purpose: "))
             "\n\n* Abstract :ignore: \n" desc
@@ -1236,7 +1246,7 @@ optional tags; then we write.
   "Insert a new article skeleton at point in a multiple-style container file.
 
 Prompts for title, description, and (optionally) tags.  The image is
-selected automatically from blog-tag-image-alist based on the tags entered
+selected automatically from `blog-tag-images' based on the tags entered
 -- no image prompt required.  It can be overridden afterwards by editing the
 :IMAGE: property in the drawer.
 
@@ -1341,14 +1351,12 @@ The =.org= sources are first-class citizens; the generated =.html= is not.  CI e
 see §[[#deployment-via-ci][Deployment via CI]].
 
 Subdirectories are ours alone: we may file articles under =emacs/= or =life/= to stay sane, but the
-blog never sees them.  =blog--org-files= finds every =.org= file recursively, every page is served
+blog never sees them.  A file whose name starts with =__= is private, never stamped, listed, or published; e.g.,
+=__index.org=.  =blog--org-files= finds every other =.org= file recursively, every page is served
 flat from the root ---so basenames must be unique, as =blog--validate-slugs= checks--- and
 =blog--link= re-roots relative links; e.g., =../resources/foo.png= in =emacs/foo.org= ↦ =resources/foo.png=.
 
 #+begin_src emacs-lisp :exports code
-(defvar blog-url "https://alhassy.com"
-  "URL of the blog.")
-
 (defun blog--url (&rest path)
   "PATH… ↦ its absolute URL on the blog; e.g., (blog--url \"tag-\" \"emacs\" \".html\")."
   (apply #'concat blog-url "/" path))
@@ -1370,77 +1378,108 @@ That gives flat URLs (alhassy.com/foo) while the master working tree stays clean
   "Directory containing source Org files.
 
 All article .org files ---including AlBasmala.org itself--- live here, in any
-subdirectories we like; see `blog--org-files'.  blog--compute-posts-and-pages collects every .org file with #+date:
-as a post and every file with #+site_nav: as a nav page; files with neither
-(e.g. MathJaxPreamble.org) are silently skipped.
+subdirectories we like; see `blog--org-files'.  `blog--compute-posts' collects them,
+skipping the private ones, whose names start with “__”, such as __MathJaxPreamble.org.
 See blog-make-index-page and blog-publish-directory.")
+
+(defvar blog-url (concat "https://" (s-trim (f-read-text (expand-file-name "CNAME" blog-posts-directory))))
+  "URL of the blog, whose domain GitHub Pages reads from the very same file, CNAME; e.g., https://alhassy.com.")
+
+(defun blog--private-p (file)
+  "Returns whether FILE's name starts with “__”, whence it's never stamped, listed, or published; e.g., __index.org."
+  (string-prefix-p "__" (f-filename file)))
 
 (defun blog--org-files ()
   "Every .org file under `blog-posts-directory', recursively; subdirectories are for us, not the blog.
 
-Skips hidden directories, `blog-publish-directory', and resources/ (vendored :REDIRECT: sources)."
+Skips private files, hidden directories, `blog-publish-directory', and resources/ (vendored :REDIRECT: sources)."
   (let ((root (expand-file-name blog-posts-directory))
         (skip (list (directory-file-name (expand-file-name blog-publish-directory))
                     (expand-file-name "resources" blog-posts-directory))))
-    (directory-files-recursively
-     root "\\`[^.#].*\\.org\\'" nil
-     (lambda (dir) (not (or (member dir skip) (string-prefix-p "." (f-filename dir))))))))
+    (seq-remove #'blog--private-p
+                (directory-files-recursively
+                 root "\\`[^.#].*\\.org\\'" nil
+                 (lambda (dir) (not (or (member dir skip) (string-prefix-p "." (f-filename dir)))))))))
 #+end_src
-** =index.org=: the settings we actually change
+** =__index.org=: the settings we actually change
 :PROPERTIES:
 :CUSTOM_ID: indexorg-the-settings-we-actually-change
 :END:
 
-What the home page says ---who we are, where to start, the menu's topics, and the series--- is prose and data, not code.
-So it lives in [[https://github.com/alhassy/alhassy.github.io/blob/master/index.org][index.org]], and is written in Org.  By way of example, its =Series= heading reads:
+Who we are, where to start, the menu's topics and pages, the series, and the licence are prose and data, not code.
+So it lives in [[https://github.com/alhassy/alhassy.github.io/blob/master/__index.org][=__index.org=]], and is written in Org.  By way of example, its =Series= heading reads:
 
 #+begin_src org :tangle no
 - org-special-block-extras :: [[file:projects.org::#org-special-block-extras]]
 #+end_src
 
 =blog--refresh-posts= reads it, so an edit takes effect on the next save or publish.  Typos don't ship: a missing,
-unknown, or malformed heading is an error, and so ---when publishing, or saving =index.org=--- is naming an
-article or tag that doesn't exist.  Saving =index.org= previews the home page.
+unknown, or malformed heading is an error, and so ---when publishing, or saving =__index.org=--- is naming an
+article or tag that doesn't exist.  Saving =__index.org= previews the home page.
 
 #+begin_src emacs-lisp
 (defvar blog-title nil
-  "Title of the blog; the #+title: of index.org.")
+  "Title of the blog; the #+title: of __index.org.")
 
 (defvar blog-default-description nil
   "The description of an article that declares none; feeds show it, whereas cards omit it.
-The #+default_description: of index.org.")
+The #+default_description: of __index.org.")
+
+(defvar blog-author nil
+  "Who writes the blog; the #+author: of __index.org.")
+
+(defvar blog-support nil
+  "URL where readers may support the blog; the #+support: of __index.org.")
+
+(defvar blog-license nil
+  "The blog's licence, as (URL . NAME); the #+license: of __index.org.")
+
+(defvar blog-license-badge nil
+  "File name, in resources/, of the licence's badge; the #+license_badge: of __index.org.")
+
+(defvar blog-default-image nil
+  "File name, in resources/, of the image of an article that has none; the #+default_image: of __index.org.")
+
+(defvar blog-tag-images nil
+  "Alist of a tag and the file name, in resources/, of the default image of articles with that tag; first match wins.
+From __index.org's “Images”.")
 
 (defvar blog-introduction nil
-  "Org text opening the home page; index.org's “Introduction”.")
+  "Org text opening the home page; __index.org's “Introduction”.")
 
 (defvar blog-start-here nil
   "Slugs of the articles we'd hand a newcomer: atop the home page, and as fallbacks for “Read next”.
-Index.org's “Start here”.")
+From __index.org's “Start here”.")
 
 (defvar blog-topics nil
   "The site's menu of topics, each a list (NAME SLUG TAG…); a topic's page lists the articles with any of its tags.
-Index.org's “Topics”.")
+From __index.org's “Topics”.")
+
+(defvar blog-pages nil
+  "Alist of the slugs of the pages in the menu's second row, and their names there.
+From __index.org's “Pages”.")
 
 (defvar blog-series nil
   "Alist of each series' tag and the slug of its lead article, whose card stands for the whole series.
-Index.org's “Series”.")
+From __index.org's “Series”.")
 
 (defun blog--index-file ()
-  "Returns the path of index.org, the site's settings."
-  (expand-file-name "index.org" blog-posts-directory))
+  "Returns the path of __index.org, the site's settings."
+  (expand-file-name "__index.org" blog-posts-directory))
 
 (defun blog--index-error (message &rest args)
-  "Signals that index.org is wrong, as MESSAGE formatted with ARGS says."
-  (user-error "index.org: %s" (apply #'format message args)))
+  "Signals that __index.org is wrong, as MESSAGE formatted with ARGS says."
+  (user-error "__index.org: %s" (apply #'format message args)))
 
-(defun blog--index-item-slug (item)
-  "Returns the slug of the article that list ITEM links to; e.g., “foo” for file:foo.org and for file:bar.org::#foo."
+(defun blog--index-item-link (item)
+  "Returns (SLUG . DESCRIPTION) of the file: link in list ITEM; e.g., slug “foo” for file:foo.org and file:bar.org::#foo."
   (let* ((link (org-element-map item 'link #'identity nil t))
          (id   (and link (org-element-property :search-option link))))
     (unless (and link (equal "file" (org-element-property :type link)))
       (blog--index-error "each item needs a file: link to an article, unlike “%s”"
                          (string-trim (org-element-interpret-data item))))
-    (if id (string-remove-prefix "#" id) (f-base (org-element-property :path link)))))
+    (cons (if id (string-remove-prefix "#" id) (f-base (org-element-property :path link)))
+          (org-element-interpret-data (org-element-contents link)))))
 
 (defun blog--index-topics (rows)
   "Returns the topics, as in `blog-topics', of table ROWS (NAME PAGE TAGS); a row with only tags extends the one above."
@@ -1457,54 +1496,81 @@ Index.org's “Series”.")
     (nreverse topics)))
 
 (defun blog--read-index ()
-  "Sets the site's settings from index.org; errors, changing none, when a heading is missing, unknown, or malformed."
+  "Sets the site's settings from __index.org; errors, changing none, when a heading is missing, unknown, or malformed."
   (with-temp-buffer
     (insert-file-contents (blog--index-file))
     (delay-mode-hooks (org-mode))
-    (let* ((expected '("Introduction" "Start here" "Topics" "Series"))
+    (let* ((expected '("Introduction" "Start here" "Topics" "Pages" "Series" "Images"))
            (sections (org-element-map (org-element-parse-buffer) 'headline
-                       (lambda (h) (cons (org-element-property :raw-value h) h))))
-           (items    (lambda (name) (org-element-map (map-elt sections name) 'item #'identity)))
-           (keyword  (lambda (key)
-                       (let ((value (blog--file-keyword nil key "")))
-                         (if (string-empty-p value) (blog--index-error "#+%s: is missing" key) value))))
-           (title       (funcall keyword "title"))
-           (description (funcall keyword "default_description")))
+                       (lambda (h) (cons (org-element-property :raw-value h) h)))))
       (unless (equal expected (mapcar #'car sections))
-        (blog--index-error "the headings must be %s; found %s" (s-join ", " expected) (s-join ", " (mapcar #'car sections))))
-      (let ((introduction (org-element-map (map-elt sections "Introduction") 'paragraph #'org-element-interpret-data))
-            (start-here   (mapcar #'blog--index-item-slug (funcall items "Start here")))
-            (topics       (when-let ((table (org-element-map (map-elt sections "Topics") 'table #'identity nil t)))
-                            (goto-char (org-element-property :contents-begin table))
-                            (blog--index-topics (remq 'hline (cdr (memq 'hline (org-table-to-lisp)))))))
-            (series       (mapcar (lambda (item)
-                                    (cons (if-let ((tag (org-element-property :tag item)))
-                                              (string-trim (org-element-interpret-data tag))
-                                            (blog--index-error "a series reads “- tag :: link”"))
-                                          (blog--index-item-slug item)))
-                                  (funcall items "Series"))))
-        (cl-loop for (name value) on `("Introduction" ,introduction "Start here" ,start-here "Topics" ,topics) by #'cddr
-                 unless value do (blog--index-error "“%s” is empty" name))
-        ;; Cached infos hold the old default.
-        (unless (equal description blog-default-description) (clrhash blog--file-infos-cache))
-        (setq blog-title title
-              blog-default-description description
-              blog-introduction (s-join "\n" introduction)
-              blog-start-here start-here
-              blog-topics topics
-              blog-series series)))))
+        (blog--index-error "the headings must be %s; found %s"
+                           (s-join ", " expected) (s-join ", " (mapcar #'car sections))))
+      (cl-flet* ((filled  (name value) (or value (blog--index-error "“%s” is empty" name)))
+                 (keyword (key) (or (s-presence (blog--file-keyword nil key)) (blog--index-error "#+%s: is missing" key)))
+                 (items   (name) (org-element-map (map-elt sections name) 'item #'identity))
+                 (rows    (name) (when-let ((table (org-element-map (map-elt sections name) 'table #'identity nil t)))
+                                   (goto-char (org-element-property :contents-begin table))
+                                   (remq 'hline (cdr (memq 'hline (org-table-to-lisp)))))))
+        (let ((settings
+               `((blog-title               . ,(keyword "title"))
+                 (blog-author              . ,(keyword "author"))
+                 (blog-support             . ,(keyword "support"))
+                 (blog-license             . ,(pcase (s-match "\\`\\[\\[\\(.+\\)\\]\\[\\(.+\\)\\]\\]\\'" (keyword "license"))
+                                                (`(,_ ,url ,name) (cons url name))
+                                                (_ (blog--index-error "#+license: must be a link, [[URL][NAME]]"))))
+                 (blog-license-badge       . ,(keyword "license_badge"))
+                 (blog-default-description . ,(keyword "default_description"))
+                 (blog-default-image       . ,(keyword "default_image"))
+                 (blog-introduction        . ,(s-join "\n" (filled "Introduction"
+                                                                   (org-element-map (map-elt sections "Introduction") 'paragraph
+                                                                     #'org-element-interpret-data))))
+                 (blog-start-here          . ,(filled "Start here" (mapcar (-compose #'car #'blog--index-item-link) (items "Start here"))))
+                 (blog-topics              . ,(filled "Topics" (blog--index-topics (rows "Topics"))))
+                 (blog-pages               . ,(filled "Pages"
+                                                      (mapcar (lambda (item)
+                                                                (let ((link (blog--index-item-link item)))
+                                                                  (if (string-empty-p (cdr link))
+                                                                      (blog--index-error "the page “%s” needs a name" (car link))
+                                                                    link)))
+                                                              (items "Pages"))))
+                 (blog-series              . ,(mapcar (lambda (item)
+                                                        (cons (if-let ((tag (org-element-property :tag item)))
+                                                                  (string-trim (org-element-interpret-data tag))
+                                                                (blog--index-error "a series reads “- tag :: link”"))
+                                                              (car (blog--index-item-link item))))
+                                                      (items "Series")))
+                 (blog-tag-images          . ,(mapcar (lambda (row)
+                                                        (pcase row
+                                                          ((and `(,tag ,image) (guard (not (member "" row)))) (cons tag image))
+                                                          (_ (blog--index-error "an image needs a tag and a file, unlike “%s”"
+                                                                                (s-join " | " row)))))
+                                                      (filled "Images" (rows "Images")))))))
+          ;; Cached infos hold the old defaults.
+          (unless (seq-every-p (lambda (var) (equal (symbol-value var) (map-elt settings var)))
+                               '(blog-default-description blog-default-image blog-tag-images))
+            (clrhash blog--file-infos-cache))
+          (pcase-dolist (`(,var . ,value) settings) (set var value)))))))
 
 (defun blog--validate-index ()
-  "Checks that every article and tag that index.org names belongs to a listed article."
-  (dolist (slug (append blog-start-here (mapcar #'cdr blog-series)))
+  "Checks that every article and tag that __index.org names belongs to a listed article, and that its images exist."
+  (dolist (slug (append blog-start-here (mapcar #'car blog-pages) (mapcar #'cdr blog-series)))
     (unless (blog--find-posts (list slug))
       (blog--index-error "“%s” is no listed article; is it a draft, renamed, or gone?" slug)))
   (let ((tags (mapcar #'blog--tag-slug blog-tags)))
-    (dolist (tag (append (mapcan (lambda (topic) (copy-sequence (cddr topic))) blog-topics) (mapcar #'car blog-series)))
-      (unless (member tag tags) (blog--index-error "no listed article has the tag “%s”" tag)))))
+    (dolist (tag (append (mapcan (lambda (topic) (copy-sequence (cddr topic))) blog-topics)
+                         (mapcar #'car blog-series) (mapcar #'car blog-tag-images)))
+      (unless (member tag tags) (blog--index-error "no listed article has the tag “%s”" tag))))
+  (dolist (image (cl-list* blog-default-image blog-license-badge (mapcar #'cdr blog-tag-images)))
+    (unless (file-exists-p (expand-file-name (concat "resources/" image) blog-posts-directory))
+      (blog--index-error "there is no resources/%s" image))))
+
+(defun blog--page-p (post)
+  "Returns whether POST is one of `blog-pages', which the menu links to by name."
+  (assoc (or (@slug post) (@file post)) blog-pages))
 
 (defun blog--save-index ()
-  "Saves index.org, the current buffer, then checks it and previews the home page."
+  "Saves __index.org, the current buffer, then checks it and previews the home page."
   (save-buffer)
   (blog--refresh-posts)
   (blog--validate-index)
@@ -1538,12 +1604,11 @@ These are ignored for ordinary standalone files (regex yields nil, fallback appl
               (cl-loop for (prop.name prop.regex prop.default) on
                     `("title"                "^\\#\\+title:[ ]*\\(.+\\)$"                ,post-filename
                       "date"                 "^\\#\\+modified:[ ]*\\(.+\\)$"             ,(format-time-string "%Y-%m-%d")
-                      "image"                "^\\#\\+fileimage: \\(.*\\)"                "emacs-birthday-present.png 350 350"
+                      "image"                "^\\#\\+fileimage: \\(.*\\)"                ,(concat blog-default-image " 350 350")
                       "description"          "^\\#\\+description:[ ]*\\(.+\\)$"          ,blog-default-description
                       "tags"                 "^\\#\\+filetags:[ ]*\\(.+\\)$"             "" ;; String; Space-separated
                       "history_url"          "^\\#\\+history_url:[ ]*\\(.+\\)$"          nil
                       "htmlized_source_url"  "^\\#\\+htmlized_source_url:[ ]*\\(.+\\)$"  nil
-                      "site_nav"             "^\\#\\+site_nav:[ ]*\\(.+\\)$"             nil
                       "modified"             "^\\#\\+modified:[ ]*\\(.+\\)$"             nil
                       )
                   by 'cdddr
@@ -1638,7 +1703,7 @@ then escape to '&lt;br&gt;' and be shown as text."
   (concat
    "<a class=\"tooltip\" title=\"See the various edits to this article over time\" href=\""
    (map-elt json "history")
-   "\"><img src=\"https://alhassy.com/resources/badge-history.svg\"></a>"))
+   "\"><img src=\"" (blog--url "resources/badge-history.svg") "\"></a>"))
 
 #+end_src
 
@@ -1740,7 +1805,7 @@ Credits live in one place: =resources/credits.org= holds a table, one row per fi
   (let* ((spec    (map-elt post "image"))
          (image   (car (s-split " " spec)))
          (default (blog--image-for-tags (@tag-list post))))
-    (unless (or (equal "emacs-birthday-present.png" (f-filename image)) (equal image (car (s-split " " default))))
+    (unless (or (equal blog-default-image (f-filename image)) (equal image (car (s-split " " default))))
       (cond ((blog--youtube-thumbnail image))
             ((blog--url-p image) image)
             ;; The site is flat, and local images live in resources/.
@@ -1867,33 +1932,14 @@ dashes), then collapses runs of spaces/dashes into a single dash."
 :END:
 
 A heading without an =:IMAGE:= gets one from its tags: =blog--image-for-tags= takes the
-first match in =blog-tag-image-alist=, else =emacs-birthday-present.png=.  =blog-new-post=
-pre-fills its =:IMAGE:= line the same way.  Entries are =(tag . "image-spec")=, the spec
-being anything =#+fileimage:= accepts; e.g., =filename=, a URL, or =filename w h=.
+first match in the =Images= table of §[[#indexorg-the-settings-we-actually-change][=__index.org=]], else its =#+default_image:=.  =blog-new-post=
+pre-fills its =:IMAGE:= line the same way.
 
 #+begin_src emacs-lisp
-(defvar blog-tag-image-alist
-  '(("emacs"    . "./resources/emacs-birthday-present.png 350 350")
-    ("lisp"     . "./resources/emacs-birthday-present.png 350 350")
-    ("org"      . "./resources/org_logo.png 350 350")
-    ("haskell"  . "./resources/haskell-logo.png 350 350")
-    ("java"     . "./resources/modern-java.png 350 350")
-    ("arabic"   . "./resources/arabic-irab.png 350 350")
-    ("life"     . "./resources/musa_pink.jpg 350 350")
-    ("family"   . "./resources/family-tree.png 350 350")
-    ("karate"   . "./resources/fukyu-kata.png 350 350"))
-  "Alist mapping Org heading tags to default image specs for blog posts.
-First match wins.  The image spec is anything #+fileimage: accepts.
-Used by blog--image-for-tags to avoid requiring an explicit :IMAGE: property
-on every container sub-article.")
-
 (defun blog--image-for-tags (tags)
-  "Return a default image spec for the given list of TAGS (strings, lowercased).
-Checks blog-tag-image-alist in order; returns the first match.
-Falls back to the global default image when no tag matches."
-  (or (cdr (seq-find (lambda (pair) (member (car pair) tags))
-                     blog-tag-image-alist))
-      "./resources/emacs-birthday-present.png 350 350"))
+  "Returns the image spec of the first of `blog-tag-images' whose tag is among TAGS, else of `blog-default-image'."
+  (format "./resources/%s 350 350" (or (cdr (seq-find (lambda (pair) (member (car pair) tags)) blog-tag-images))
+                                       blog-default-image)))
 #+end_src
 
 
@@ -1995,8 +2041,7 @@ Returns an alist with the same keys as blog--info plus \"slug\" and \"container\
               (cons "draft"       (if draft? "t" nil))
               (cons "redirect"    redirect)
               (cons "load"        (org-element-property :LOAD headline-node))
-              (cons "modified"    (org-element-property :MODIFIED headline-node))
-              (cons "site_nav"    (org-element-property :SITE_NAV headline-node)))))))
+              (cons "modified"    (org-element-property :MODIFIED headline-node)))))))
 
 (defun blog--info-multiple (container-file)
   "Return a list of post-alists for all publishable top-level headings in CONTAINER-FILE.
@@ -2097,26 +2142,11 @@ C-x C-s refreshes the registry on every save; with the cache that costs one
         (puthash file (cons mtime infos) blog--file-infos-cache)
         infos))))
 
-(defun blog--compute-posts-and-pages ()
-  "Scan every .org file under `blog-posts-directory' and return (posts . pages).
-
-Every .org file is processed uniformly ---there is no special-cased directory.
-Container files (#+article_style: multiple) yield many post entries; standalone
-files yield one.  A file with #+site_nav: contributes a nav-page entry instead
-of (or in addition to) a post entry.
-
-posts ---all entries, sorted newest-first.
-pages ---site_nav entries, unsorted (used for the nav bar)."
-  (let ((posts '())
-        (pages '()))
-    (dolist (file (blog--org-files))
-      (dolist (info (blog--file-infos file))
-        (when (map-elt info "site_nav") (push info pages))
-        (push info posts)))
-    (cons (sort posts (lambda (a b)
-                        (time-less-p (date-to-time (@date b))
-                                     (date-to-time (@date a)))))
-          pages)))
+(defun blog--compute-posts ()
+  "Returns every post under `blog-posts-directory', newest first: one per standalone file, many per container.
+Of a day's posts, a container's last headings come first."
+  (sort (reverse (seq-mapcat #'blog--file-infos (blog--org-files)))
+        (lambda (a b) (time-less-p (date-to-time (@date b)) (date-to-time (@date a))))))
 
 (defun blog--topic-posts (topic)
   "Returns the listed posts carrying any of TOPIC's tags, newest first."
@@ -2124,31 +2154,25 @@ pages ---site_nav entries, unsorted (used for the nav bar)."
               (blog--listed-posts)))
 
 (defun blog--rebuild-preamble ()
-  "Regenerate blog-page-preamble from blog-topics and blog-pages.
-Called automatically by blog--refresh-posts; also useful to call
-interactively after editing :SITE_NAV: headings."
+  "Regenerates `blog-page-preamble', the menu, from `blog-topics' and `blog-pages'."
   (setq blog-page-preamble
         (concat
          "<div class=\"header\">\n"
-         "  <a href=\"https://alhassy.github.io/\" class=\"logo\">" (xml-escape-string blog-title) "</a>\n"
+         "  <a href=\"" (blog--url) "\" class=\"logo\">" (xml-escape-string blog-title) "</a>\n"
          "  <br/>\n"
          (mapconcat (-lambda ((name slug)) (format "  <a href=\"%s\">%s</a>\n" (blog--url slug) (xml-escape-string name)))
                     blog-topics "")
          "  <br/>\n"
-         (mapconcat (lambda (p)
-                      (format "  <a href=\"%s\">%s</a>\n" (@url p) (map-elt p "site_nav")))
+         (mapconcat (-lambda ((slug . name)) (format "  <a href=\"%s\">%s</a>\n" (blog--url slug) (xml-escape-string name)))
                     blog-pages "")
          "</div>")))
 
 (defun blog--refresh-posts ()
-  "Recompute the settings of index.org, then blog-posts, blog-pages, and blog-tags, from source org files."
+  "Recompute the settings of __index.org, then blog-posts and blog-tags, from source org files."
   (blog--read-index)
-  (let ((result (blog--compute-posts-and-pages)))
-    (setq blog-posts (car result))
-    (setq blog-pages (cdr result))
-    (setq blog-tags
-          (sort (seq-uniq (mapcan #'@tag-list (blog--listed-posts))) #'string<))
-    (blog--rebuild-preamble)))
+  (setq blog-posts (blog--compute-posts))
+  (setq blog-tags (sort (seq-uniq (mapcan #'@tag-list (blog--listed-posts))) #'string<))
+  (blog--rebuild-preamble))
 
 (defun blog--listed-posts ()
   "`blog-posts' sans drafts: what the index, tag pages, and RSS feeds list."
@@ -2156,19 +2180,10 @@ interactively after editing :SITE_NAV: headings."
 
 (defvar blog-page-preamble ""
   "HTML injected at the top of every exported page: the site nav bar.
-Set by blog--rebuild-preamble whenever blog-pages changes.")
-
-(defvar blog-page-header ""
-  "HTML injected into the <head> of every exported page: CSS, JS, MathJax, etc.
-Set once at load time by the setq block near the blog-banner section.")
+Set by `blog--rebuild-preamble', on every `blog--refresh-posts'.")
 
 (defvar blog-posts nil
   "All post metadata, sorted newest-first. Initialized by `my/blogging-mode' and `blog-publish-all'; refresh with (blog--refresh-posts).")
-
-(defvar blog-pages nil
-  "Site navigation page metadata (subtrees with :SITE_NAV: t).
-These appear as header links on every page but not as blog post cards.
-Initialized by `my/blogging-mode' and `blog-publish-all'; refresh with (blog--refresh-posts).")
 
 (defvar blog-tags nil
   "Tags for my blog articles. Initialized by `my/blogging-mode' and `blog-publish-all'; refresh with (blog--refresh-posts).")
@@ -2231,18 +2246,11 @@ them.  To style /any/ Org file this way, blog or not, just kbd:M-x_my/blogging-m
 per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alhassy.com/resources/=
 ---so we need internet--- and the History badge dangles.
 #+begin_src emacs-lisp :exports code
-(defconst blog--sanitise-title-js
-  "<script> window.parent.document.title =  window.parent.document.title.replace(/@@.*@@/, \"\") </script>"
-  "Strip any `@@backend:...@@' from the browser frame's title.")
-
 (defun blog--header-html (post)
   "POST ↦ the site nav, CSS/JS stack, and fancy title that open every article."
   (concat
    blog-page-preamble
-   blog-page-header
-   "<link href=\"https://alhassy.github.io/org-notes-style.css\" rel=\"stylesheet\" type=\"text/css\" />"
-   "<link href=\"https://alhassy.github.io/floating-toc.css\" rel=\"stylesheet\" type=\"text/css\" />"
-   "<link href=\"https://alhassy.github.io/blog-banner.css\" rel=\"stylesheet\" type=\"text/css\" />"
+   (blog--page-header 'article)
    (format "<br><center><h1 class=\"post-title\">%s</h1></center>" (blog--title-html (@title post)))))
 #+end_src
 
@@ -2336,7 +2344,6 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
        (concat "<center><p style=\"background:#fff3cd;border:1px dashed #b58900;padding:0.5em;"
                "max-width:40em;\">🚧 <b>Draft</b> &mdash;unlisted while I think it over; "
                "please don't share it just yet.</p></center>"))
-     blog--sanitise-title-js
      "<center>" (@tags post) "</center>"
      (@image post (blog--url "resources/"))
      (blog--badges-bar post file)
@@ -2445,9 +2452,7 @@ see the source/history/support links up top ---nobody scrolls to the bottom."
      "&ensp;"
      (@history post)
      "&ensp;"
-     "<a href=\"https://www.buymeacoffee.com/alhassy\"><img src="
-     "\"https://alhassy.com/resources/badge-buy-me-a-coffee.svg\">"
-     "</a>"
+     (format "<a href=\"%s\"><img src=\"%s\"></a>" blog-support (blog--url "resources/badge-buy-me-a-coffee.svg"))
      "</center>")))
 
 (defun blog--find-posts (slugs)
@@ -2462,7 +2467,7 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
   (let* ((by-tag (blog--posts-by-tag))
          ;; A container's article is exported from a temp file, so its source badge is what knows its URL.
          (self   (if-let ((source (@htmlized_source_url post))) (string-remove-suffix ".org.html" source) (@url post)))
-         (others (seq-remove (lambda (p) (or (map-elt p "site_nav") (equal self (@url p)))) (blog--listed-posts)))
+         (others (seq-remove (lambda (p) (or (blog--page-p p) (equal self (@url p)))) (blog--listed-posts)))
          (score  (lambda (p) (apply #'+ 0 (mapcar (lambda (tag) (/ 1.0 (length (gethash tag by-tag '(nil)))))
                                                   (seq-intersection (@tag-list post) (@tag-list p))))))
          (scored (seq-filter (lambda (it) (> (car it) 0)) (mapcar (lambda (p) (cons (funcall score p) p)) others)))
@@ -2494,7 +2499,7 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
 (defun blog--footer (post-file-name)
   "Return the closing HTML appended to every post.
 
-Just the emacs/org credit, license, Arabic-font CSS shim, and RR.js hook:
+Just the emacs/org credit, license, site status, and RR.js hook:
 the Source/History/BuyMeACoffee badges have been hoisted up to sit
 directly under the article image (see `blog--badges-bar').  For container
 sub-articles, #+htmlized_source_url: and #+history_url: are carried on
@@ -2502,7 +2507,6 @@ the temp buffer by `blog--info'."
   (concat
    "<hr>"
    "<center>"
-   (blog--css-arabic-font-setup)
    "<strong> Generated by Emacs and Org-mode (•̀ᴗ•́)و </strong>"
    (blog--license)
    (blog--site-status)
@@ -2569,7 +2573,7 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
 (defun blog--source-badge (url)
   "URL ↦ the “Source” badge linking to an article's colourised Org source."
   (concat "<a class=\"tooltip\" title=\"See the colourised Org source of this article; i.e., what I typed to get this nice webpage\" href=\""
-          url "\"><img src=\"https://alhassy.com/resources/badge-source.svg\"></a>"))
+          url "\"><img src=\"" (blog--url "resources/badge-source.svg") "\"></a>"))
 
 (defvar blog--previewing nil
   "Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time.")
@@ -2647,40 +2651,26 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
   (blog--source-badge (concat (f-base file-name) ".org.html")))
 #+end_src
 
-** blog--license: HTML for Creative Commons Attribution-ShareAlike 3.0 Unported License :details:
+** blog--license: who wrote the blog, and how it's licensed :details:
 :PROPERTIES:
-:CUSTOM_ID: blog-license-html-for-creative-commons-attribution-sharealike-30-unported-license
+:CUSTOM_ID: blog-license-who-wrote-the-blog-and-how-its-licensed
 :END:
 #+begin_src emacs-lisp
 (defun blog--license ()
-  "Get HTML for Creative Commons Attribution-ShareAlike 3.0 Unported License."
-(s-collapse-whitespace (s-replace "\n" ""
-"
-<center style=\"font-size: 12px\">
-  <a rel=\"license\" href=\"https://creativecommons.org/licenses/by-sa/3.0/\">
-     <img alt=\"Creative Commons License\" style=\"border-width:0\"
-          src=\"https://alhassy.com/resources/cc-by-sa-3.0-88x31.png\"/>
-  </a>
-
+  "Returns the HTML saying who wrote the blog and how it's licensed, per __index.org."
+  (-let [(url . name) blog-license]
+    (s-collapse-whitespace
+     (format "<center style=\"font-size: 12px\">
+  <a rel=\"license\" href=\"%1$s\"><img alt=\"%2$s\" style=\"border-width:0\" src=\"%3$s\"/></a>
   <br/>
-  <span xmlns:dct=\"https://purl.org/dc/terms/\"
-        href=\"https://purl.org/dc/dcmitype/Text\"
-        property=\"dct:title\" rel=\"dct:type\">
-     <em>Life & Computing Science</em>
-  </span>
-
+  <span xmlns:dct=\"https://purl.org/dc/terms/\" href=\"https://purl.org/dc/dcmitype/Text\"
+        property=\"dct:title\" rel=\"dct:type\"><em>%4$s</em></span>
   by
-  <a xmlns:cc=\"https://creativecommons.org/ns#\"
-  href=\"https://alhassy.github.io/\"
-  property=\"cc:attributionName\" rel=\"cc:attributionURL\">
-    Musa Al-hassy
-  </a>
-
-  is licensed under a
-  <a rel=\"license\" href=\"https://creativecommons.org/licenses/by-sa/3.0/\">
-    Creative Commons Attribution-ShareAlike 3.0 Unported License
-  </a>
-</center>")))
+  <a xmlns:cc=\"https://creativecommons.org/ns#\" href=\"%5$s\" property=\"cc:attributionName\" rel=\"cc:attributionURL\">%6$s</a>
+  is licensed under a <a rel=\"license\" href=\"%1$s\">%2$s</a>
+</center>"
+             url (xml-escape-string name) (blog--url "resources/" blog-license-badge)
+             (xml-escape-string blog-title) (blog--url) (xml-escape-string blog-author)))))
 #+end_src
 
 ** blog--site-status: a green ✓, or a red ✗ when the site is out of date :details:
@@ -2691,48 +2681,13 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
 When CI fails, the live site lags =master=.  Rather than greet readers with a jargon-laden “blog CI” badge, each
 page ends in a small mark: a green ✓ when CI's last run passed, a red ✗ when it failed, with a tooltip saying so
 in plain English.  A stale page can't know it's stale, so the reader's browser asks GitHub, remembering the answer
-for 10 minutes since GitHub allows 60 questions an hour.  With no answer, there's no mark.
+for 10 minutes since GitHub allows 60 questions an hour.  With no answer, there's no mark.  The asking is done by
+=resources/blog.js=.
 
 #+begin_src emacs-lisp
 (defun blog--site-status ()
   "Returns the HTML of a mark saying whether the site is up to date, hidden until GitHub answers."
-  "<div><a id=\"site-status\" hidden></a></div>
-<script>
-(function () {
-  var mark = document.getElementById('site-status'), repo = 'alhassy/alhassy.github.io', key = 'site-status';
-  function show(ok) {
-    mark.className   = ok ? 'fresh' : 'stale';
-    mark.textContent = ok ? '✓' : '✗';
-    mark.title       = ok ? 'This page is up to date.'
-                          : 'Oh no, this page is out of date, please contact me to fix it!';
-    mark.href        = 'https://github.com/' + repo + (ok ? '/actions/workflows/ci.yml' : '/issues/new');
-    mark.setAttribute('aria-label', mark.title);
-    mark.hidden      = false;
-  }
-  try {
-    var last = JSON.parse(localStorage.getItem(key));
-    if (last && Date.now() - last.at < 600000) { show(last.ok); return; }
-  } catch (e) {}
-  fetch('https://api.github.com/repos/' + repo + '/actions/workflows/ci.yml/runs?branch=master&status=completed&per_page=10')
-    .then(function (reply) { return reply.ok ? reply.json() : Promise.reject(reply.status); })
-    .then(function (json) {
-      // Cancelled runs say nothing about the site.
-      var run = json.workflow_runs.find(function (r) { return /^(success|failure|timed_out|startup_failure)$/.test(r.conclusion); });
-      if (!run) return;
-      var ok = run.conclusion === 'success';
-      show(ok);
-      try { localStorage.setItem(key, JSON.stringify({ok: ok, at: Date.now()})); } catch (e) {}
-    })
-    .catch(function () {});
-})();
-</script>
-")
-#+end_src
-
-#+begin_src css :tangle resources/blog-banner.css :noeval
-#site-status { font-size: 22px; font-weight: bold; text-decoration: none; border: none; }
-#site-status.fresh { color: #2e8b57; }
-#site-status.stale { color: #c0392b; }
+  "<div><a id=\"site-status\" hidden></a></div>\n")
 #+end_src
 
 ** blog--read-remaining-js: HTML to use ReadRemaining.js :details:
@@ -2754,12 +2709,10 @@ for 10 minutes since GitHub allows 60 questions an hour.  With no answer, there'
   ;; "<script
   ;; src=\
   ;; "https://ajax.googleapis.com/ajax/libs/jquery/3.4.1/jquery.min.js\"></script>"
- "<link rel=\"stylesheet\" href=\"readremaining.js-readremainingjs/css/rr_light.css\"
+ "<link rel=\"stylesheet\" href=\"resources/readremaining/css/rr_light.css\"
      type='text/css'/>
   <script
-     src=\"readremaining.js-readremainingjs/src/readremaining.jquery.js\"></script>
-  <script src='readremaining.js/src/readremaining.jquery.js'
-     type='text/javascript'></script>
+     src=\"resources/readremaining/src/readremaining.jquery.js\"></script>
   <script type=\"text/javascript\"> $('body').readRemaining({showGaugeDelay : 10,
      showGaugeOnStart : true}); </script>"))
 #+end_src
@@ -2774,28 +2727,8 @@ jQuery that org-special-block-extras already loads; see [[https://alhassy.github
 :CUSTOM_ID: link-types-and-glossaries-shared-by-every-article
 :END:
 
-A link type, or glossary, that one article defines for itself is invisible to CI, which never runs an
-article's own code; its links would then be broken.  So the ones our articles share live here.
-
-=arabic:⟨phrase⟩= shows one of six classroom phrases as a small inline sign, linking to its source and
-translated in a tooltip; e.g., =[[arabic:Let's take a break]]=.  An unknown phrase is an error, not a
-broken image.  [[file:arabic-roots.org][Arabic Roots]] explains its design.
-
-#+name: arabic-link
-#+begin_src emacs-lisp
-(org-deflink arabic (label)
- "Show one of 6 hardcoded phrases as a small inline image."
- (-let [url
-        (pcase label
-          ("Let's take a break" "https://alhassy.com/resources/iraqi-sign-take-a-break.png")
-          ("Yes" "https://alhassy.com/resources/iraqi-sign-yes.png")
-          ("No" "https://alhassy.com/resources/iraqi-sign-no.png")
-          ("Agree" "https://alhassy.com/resources/iraqi-sign-agree.png")
-          ("Disagree" "https://alhassy.com/resources/iraqi-sign-disagree.png")
-          ("I have a question" "https://alhassy.com/resources/iraqi-sign-question.png")
-          (_ (error "arabic:%s is not one of: Let's take a break, Yes, No, Agree, Disagree, I have a question" label)))]
-   (format "<a href=\"%s\" class=\"tooltip\" title=\"%s\"><img src=\"%s\" height=50></a>" url label url)))
-#+end_src
+The link types and glossaries that several articles share live here.  One that serves a single article stays in that
+article, in a source block that runs on export: =:exports both :results none :eval yes=; e.g., [[file:arabic-roots.org][Arabic Roots]] makes its own =arabic:= links.
 
 =[[tip:⟨explanation⟩][⟨text⟩]]= shows the text with a dotted underline, and its plain-text explanation on hover; e.g.,
 the greeting opening the home page.
@@ -2889,7 +2822,7 @@ or =Esc=, shows the article.  An article opts in by wrapping its graph in a =gra
 :END:
 
 What every page's =<head>= loads:
-+ =blog-page-header=: our self-hosted CSS, under =resources/=, and =<script>= fragments; §[[the-html-header]].
++ =blog--page-header=: our self-hosted CSS and JavaScript, under =resources/=; §[[the-html-header]].
 + A floating table of contents, §[[floating-toc]], and clickable headings with stable anchors.
 + MathJax, §[[MathJax-Support]], and Arabic fonts.
 
@@ -2900,24 +2833,22 @@ What every page's =<head>= loads:
 
 <<the-html-header>>
 
-Every page loads the styles and ~<script>~ fragments below; we tangle each where it belongs.
+Every page loads the styles and script below.
 
-*** Style Header Elements
-:PROPERTIES:
-:CUSTOM_ID: style-header-elements
-:END:
-
-Firstly, we want some styling rules to be loaded.
-#+begin_src emacs-lisp -r -n :noweb-ref my-html-header :tangle no
-(concat
-"<meta name=\"author\" content=\"Musa Al-hassy\">
- <meta name=\"referrer\" content=\"no-referrer\">"
-"<link href=\"https://alhassy.com/resources/usual-org-front-matter.css\" rel=\"stylesheet\" type=\"text/css\" />" (ref:usualCSS)
-"<link href=\"https://alhassy.com/resources/org-notes-style.css\" rel=\"stylesheet\" type=\"text/css\" />" (ref:orgNotesCSS)
-"<link href=\"https://alhassy.com/resources/floating-toc.css\" rel=\"stylesheet\" type=\"text/css\" />" (ref:tocCSS)
-"<link href=\"https://alhassy.com/resources/blog-banner.css\" rel=\"stylesheet\" type=\"text/css\" />" (ref:bannerCSS)
-"<link href=\"https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap\" rel=\"stylesheet\" />"
-"<link rel=\"icon\" href=\"https://alhassy.com/resources/favicon.png\">")
+#+begin_src emacs-lisp -r -n
+(defun blog--page-header (&optional article)
+  "Returns the HTML that every page's <head> needs: its author, styles, scripts, and icon; an ARTICLE's fonts suit Arabic."
+  (cl-flet ((css (url) (format "<link href=\"%s\" rel=\"stylesheet\" type=\"text/css\" />" url)))
+    (concat
+     (format "<meta name=\"author\" content=\"%s\"> <meta name=\"referrer\" content=\"no-referrer\">" (xml-escape-string blog-author))
+     (css (blog--url "resources/usual-org-front-matter.css")) (ref:usualCSS)
+     (css (blog--url "resources/org-notes-style.css")) (ref:orgNotesCSS)
+     (css (blog--url "resources/floating-toc.css")) (ref:tocCSS)
+     (css (blog--url "resources/blog-banner.css")) (ref:bannerCSS)
+     (css "https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap")
+     (when article (concat (css "https://fonts.googleapis.com/css?family=Amiri") (css (blog--url "resources/arabic.css")))) (ref:arabicCSS)
+     (format "<script defer src=\"%s\"></script>" (blog--url "resources/blog.js")) (ref:blogJS)
+     (format "<link rel=\"icon\" href=\"%s\">" (blog--url "resources/favicon.png")))))
 #+end_src
 
 + [[(usualCSS)][usual-org-front-matter.css]] badge:||success|resources/usual-org-front-matter.css|css3 ::
@@ -2930,360 +2861,28 @@ Firstly, we want some styling rules to be loaded.
 
 + [[(tocCSS)][floating-toc.css]] badge:||success|resources/floating-toc.css|css3 ::
 
-  I want to have an unobtrusive floating table of contents, see
-  §[[floating-toc]].
+  An unobtrusive floating table of contents, see §[[floating-toc]].
 
 + [[(bannerCSS)][blog-banner.css]] badge:||success|resources/blog-banner.css|css3 ::
 
-  Finally, we want a beautiful welcome mat, see §[[blog-banner]].
+  A beautiful welcome mat, see §[[blog-banner]], and most of our other styles.
 
-*** Script Header Elements
++ [[(arabicCSS)][arabic.css]] badge:||success|resources/arabic.css|css3 ::
+
+  Fonts that make Arabic legible, see §[[#arabic-font-setup][Arabic fonts]].
+
++ [[(blogJS)][blog.js]] badge:||success|resources/blog.js|javascript ::
+
+  The cards' filter, the site's status, and the highlighting of referenced lines of code.
+
+The last three of our own stylesheets are tangled from [[https://github.com/alhassy/alhassy.github.io/blob/master/__style.org][=__style.org=]], which follows.
+
+#+include: "__style.org" :minlevel 2
+
+** The table of contents' subtle title
 :PROPERTIES:
-:CUSTOM_ID: script-header-elements
+:CUSTOM_ID: the-table-of-contents-subtle-title
 :END:
-In addition, we have two more pieces we would like to add to the header: Support
-for /dynamic/ code-line highlighting, §[[blog-banner]], and support for using
-LaTeX-style notation to write mathematics, §[[MathJax-Support]].  We will use a
-[[https://github.com/alhassy/emacs.d#what-does-literate-programming-look-like][noweb-ref]] named =my-html-header= to refer to them, which are then catenated below.
-#+begin_details "Full, tangled, value of blog-page-header"
-#+begin_src emacs-lisp -r :noweb yes :results raw -n
- (setq blog-page-header
-  (concat
-   ;; NOPE: org-html-head-extra  ;; Altered by 'org-special-block-extras'
-   <<my-html-header>>
-   ))
-#+end_src
-# Using "html-header" as the noweb-ref caused the entirrity of the source
-# block, along with the #+begin…#+end to be included.
-
-:MetaRemark_about_above_lisp:
-The noweb-ref invocation =l <<𝓍𝓈>> r= expands into
-#+begin_src emacs-lisp :tangle no :noeval
-l 𝓍₀ r
-l 𝓍₁ r
-  ⋮
-l 𝓍ₙ r
-#+end_src
-Where the =𝓍ᵢ= are the lines referenced by =𝓍𝓈=.
-
-*As such, we had our reference call, above, in its own line!*
-:End:
-#+end_details
-*** Blog Banner and Dynamic Code Highlighting
-  :PROPERTIES:
-  :CUSTOM_ID: blog-banner
-  :END:
-
-<<blog-banner>>
-
-I want to have a nice banner at the top of every page, which should link
-to useful parts of my blog.
-
-Its links are data: first the topics of =index.org=, then each container subtree marked =:SITE_NAV: t=;
-see §[[#site-nav-section][SITE_NAV]].
-
-I want to style it as follows:
-
-+ Line [[(headerHeader)]]: The banner is in a box at the top with some shadowing and
-  centred text in the =Papyrus= font
-+ Line [[(headerLogo)]]: The blog's title is large and bold
-+ Line [[(headerAnchor)]]: All links in the banner are black
-+ Line [[(headerHover)]]: When you hover over a link, it becomes blue
-
-#+begin_details CSS Details
-#+begin_src css -r -n :tangle resources/blog-banner.css :noeval -n
-.header { (ref:headerHeader)
-  /* Papyrus by name, never the generic `fantasy': Safari may draw that as Zapfino.  Philosopher is for non-Macs. */
-  font-family: Papyrus, 'Philosopher', 'Book Antiqua', Palatino, serif;
-  text-align: center;
-  overflow: hidden;
-  /* background-color: #f1f1f1 !important; */
-  /* background: #4183c4 !important; */
-  padding-top: 10px;
-  padding-bottom: 10px;
-  box-shadow: 0 2px 10px 2px rgba(0, 0, 0, 0.2);
-}
-
-.header a.logo { (ref:headerLogo)
-  font-size: min(50px, 7vw); /* Fits a phone. */
-  font-weight: bold;
-}
-
-.header a { (ref:headerAnchor)
-  color: black;
-  padding: 12px;
-  text-decoration: none;
-  font-size: 18px;
-}
-
-.header a:hover { (ref:headerHover)
-  background-color: #ddd;
-  background-color: #fff;
-  color: #4183c4;
-}
-#+end_src
-#+end_details
-
-Notice that as you hover over the references, such as [[(headerLogo)][this]], *the corresponding
-line of code is highlighted!* Within a =src= block, one uses the switches =-n -r=
-to enable references via line numbers, then declares ~(ref:name)~ on line
-and refers to it by =[[(name)][description]]=. Org-mode by default styles
-such highlighting.
-#+begin_details Dynamic Code Highlighting
-#+begin_src emacs-lisp -n :noweb-ref my-html-header :tangle no
-"<script type=\"text/javascript\">
-/*
-@licstart  The following is the entire license notice for the
-JavaScript code in this tag.
-
-Copyright (C) 2012-2020 Free Software Foundation, Inc.
-
-The JavaScript code in this tag is free software: you can
-redistribute it and/or modify it under the terms of the GNU
-General Public License (GNU GPL) as published by the Free Software
-Foundation, either version 3 of the License, or (at your option)
-any later version.  The code is distributed WITHOUT ANY WARRANTY;
-without even the implied warranty of MERCHANTABILITY or FITNESS
-FOR A PARTICULAR PURPOSE.  See the GNU GPL for more details.
-
-As additional permission under GNU GPL version 3 section 7, you
-may distribute non-source (e.g., minimized or compacted) forms of
-that code without the copy of the GNU GPL normally required by
-section 4, provided you include this license notice and a URL
-through which recipients can access the Corresponding Source.
-
-
-@licend  The above is the entire license notice
-for the JavaScript code in this tag.
-,*/
-<!--/*--><![CDATA[/*><!--*/
- function CodeHighlightOn(elem, id)
- {
-   var target = document.getElementById(id);
-   if(null != target) {
-     elem.cacheClassElem = elem.className;
-     elem.cacheClassTarget = target.className;
-     target.className = \"code-highlighted\";
-     elem.className   = \"code-highlighted\";
-   }
- }
- function CodeHighlightOff(elem, id)
- {
-   var target = document.getElementById(id);
-   if(elem.cacheClassElem)
-     elem.className = elem.cacheClassElem;
-   if(elem.cacheClassTarget)
-     target.className = elem.cacheClassTarget;
- }
-/*]]>*///-->
-</script>"
-#+end_src
-#+end_details
-
-*** Miscellaneous Styles
-:PROPERTIES:
-:CUSTOM_ID: miscellaneous-styles
-:END:
-
-Smaller touches follow: curvy source blocks, pink inline code and tables, and greenish folded regions.
-
-*** Curvy Source Blocks & Pink Inline                               :details:
-:PROPERTIES:
-:CUSTOM_ID: curvy-source-blocks-pink-inline
-:END:
-
-<<curvy-blocks>>
-
-The =border-radius= property defines the radius of an
-element's corners, we use it to make curvy looking source blocks.
-Its behaviour [[https://www.w3schools.com/cssref/css3_pr_border-radius.asp][changes]] depending on how many arguments it is given.
-- We also style the code block's label to be curvy.
-- Both =.src= and =pre.src:before= are used by Org.
-
-#+begin_src css -r -n :tangle resources/blog-banner.css :noeval -n
-.src {
-  border: 0px !important;
-  /* 50px for top-left and bottom-right corners;
-     20px for top-right and bottom-left cornerns. */
-  border-radius: 50px 20px !important;
-}
-
-pre.src:before {
-    /* border: 0px !important; */
-    /* background-color: inherit !important; */
-    padding: 3px !important;
-    border-radius: 20px 50px !important;
-    font-weight:700
-}
-
- /* wrap lengthy lines for code blocks */
- pre{white-space:pre-wrap}
-
- /* Iosevka Slab (SIL OFL), self-hosted and subset to Latin, Greek, arrows & maths; à la ogbe.net */
- @font-face { font-family: "Iosevka Slab Web"; font-display: swap; font-weight: normal; font-style: normal;
-              src: url('fonts/iosevka-slab-regular.woff2') format('woff2') }
- @font-face { font-family: "Iosevka Slab Web"; font-display: swap; font-weight: bold;   font-style: normal;
-              src: url('fonts/iosevka-slab-bold.woff2') format('woff2') }
- @font-face { font-family: "Iosevka Slab Web"; font-display: swap; font-weight: normal; font-style: italic;
-              src: url('fonts/iosevka-slab-italic.woff2') format('woff2') }
-
- pre, code { font-family: "Iosevka Slab Web", monospace !important; }
-
- /* Inline code with ~ ⋯ ~ and = ⋯ = sits in its paragraph: the slab face on a faint blush ---the old pink, whispering */
- code {
-     background: rgba(255, 192, 203, 0.3) !important;
-     border-radius: 3px;
-     padding: 0 0.2em;
-     font-size: 0.95em;
- }
-#+end_src
-
-Code such as ~(= 2 (+ 1 1))~ now reads as part of its sentence: a slab-serif monospace face on a faint
-blush, enough to mark it as code without shouting over the prose.
-
-*** Pink Tables                                                     :details:
-:PROPERTIES:
-:CUSTOM_ID: pink-tables
-:END:
-#+begin_src css :tangle resources/blog-banner.css :noeval -n
-table {
-     background: pink;
-     border-radius: 10px;
-     /* width:90% */
-
-     border-bottom: hidden;
-     border-top: hidden;
-
-     display: table !important;
-
-     /* Put table in the center of the page, horizontally. */
-     margin-left:auto !important;margin-right:auto !important;
-
-     font-family:"Courier New";
-     font-size:90%;
- }
-
- /* Styling for 't'able 'd'ata and 'h'eader elements */
- th, td {
-     border: 0px solid red;
- }
-#+end_src
-#+caption: Example table
-| Prime | 2^{Prime} |
-|-------+-----------|
-|  <c>  |    <c>    |
-|   1   |     2     |
-|   2   |     4     |
-|   3   |     8     |
-|   5   |    32     |
-|   7   |    128    |
-|  11   |   2048    |
-#+TBLFM: $2='(expt 2 $1);N
-
-# For the line wrapping, it may be useful to have
-# =#+PROPERTY: header-args -n= at the top of the file
-# to have all blocks displayed with line numbers.
-
-Table captions should be below the tables; the =blog= backend's =:html-table-caption-above= default
-(§[[#blog-style-setup-a-function-to-insert-org-linkblog-into-a-buffer][The blog export backend]]) sees to that.
-
-*** Let's show folded, details, regions with a nice greenish colour :details:
-:PROPERTIES:
-:CUSTOM_ID: lets-show-folded-details-regions-with-a-nice-greenish-colour
-:END:
-This is part of =org-special-block-extras=, and it's something like this:
-#+begin_src css :tangle resources/blog-banner.css :noeval -n
-details {
-  padding: 1em;
-  background-color: #e5f5e5;
-  /* background-color: pink; */
-  border-radius: 15px;
-  color: hsl(157 75% 20%);
-  font-size: 0.9em;
-  box-shadow: 0.05em 0.1em 5px 0.01em  #00000057;
-}
-#+end_src
-** Ξ: Floating /Table of Contents/
-  :PROPERTIES:
-  :CUSTOM_ID: floating-toc
-  :END:
-
-<<floating-toc>>
-
-I would like to have a table of contents that floats so that it is accessible to
-the reader in case they want to jump elsewhere in the document quickly
----possibly going to the top of the document.
-
-#+html: <br><center> ★     ★     ★ </center><br>
-
-When we write =#+toc: headlines 2= in our Org, HTML export produces the following.
-#+begin_src html -n  :exports code :tangle no :noeval
-<div id="table-of-contents">
-  <h2>Table of Contents</h2>
-  <div id="text-table-of-contents">
-    <ul>
-      <li> section 1 </li>
-             ⋮
-      <li> section 𝓃 </li>
-    </ul>
-  </div>
-</div>
-#+end_src
-Hence, we can style the table of contents by writing rules that target those
-=id='s. We use the following rules, adapted from [[https://orgmode.org/worg/][the Worg community]].
-#+begin_details "CSS for a floating TOC"
-#+begin_src css -n  :tangle resources/floating-toc.css :noeval
-/*TOC inspired by https://orgmode.org/worg/ */
-#table-of-contents {
-    /* Place the toc in the top right corner */
-    position: fixed; right: 0em; top: 0em;
-    margin-top: 120px; /* offset from the top of the screen */
-
-    /* It shrinks and grows as necessary */
-    padding: 0em !important;
-    width: auto !important;
-    min-width: auto !important;
-
-    font-size: 10pt;
-    background: white;
-    line-height: 12pt;
-    text-align: right;
-
-    box-shadow: 0 0 1em #777777;
-    -webkit-box-shadow: 0 0 1em #777777;
-    -moz-box-shadow: 0 0 1em #777777;
-    -webkit-border-bottom-left-radius: 5px;
-    -moz-border-radius-bottomleft: 5px;
-
-    /* Ensure doesn't flow off the screen when expanded */
-    max-height: 80%;
-    overflow: auto;}
-
-/* How big is the text "Table of Contents" and space around it */
-#table-of-contents h2 {
-    font-size: 13pt;
-    max-width: 9em;
-    border: 0;
-    font-weight: normal;
-    padding-left: 0.5em;
-    padding-right: 0.5em;
-    padding-top: 0.05em;
-    padding-bottom: 0.05em; }
-
-/* Intially have the TOC folded up; show it if the mouse hovers it */
-#table-of-contents #text-table-of-contents {
-    display: none;
-    text-align: left; }
-
-#table-of-contents:hover #text-table-of-contents {
-    display: block;
-    padding: 0.5em;
-    margin-top: -1.5em; }
-#+end_src
-#+end_details
-
-# /* TOC entries, unnumbered lists, should not be indented too much */
-# #text-table-of-contents ul { padding-left: 20px }
 
 Since the table of contents floats, the phrase /Table of Contents/ is rather
 'in your face', so let's use the more subtle Greek [[https://en.wikipedia.org/wiki/Xi_(letter)][letter]] =Ξ=.
@@ -3460,16 +3059,6 @@ takes you to its formula.
 \[ p ⊑ q \quad ≡ \quad p ⊔ q = q \tag{⊑-Definition}\label{Order-Definition} \]
 #+end_org-demo
 
-*** Rule Resurrection
-:PROPERTIES:
-:CUSTOM_ID: rule-resurrection
-:END:
-The following rule for anchors =a {⋯}= resurrects =\ref{}= calls via MathJax
----which =org-notes-style= kills.
-#+begin_src css :tangle resources/blog-banner.css :noeval
-a { white-space: pre !important; }
-#+end_src
-
 *** COMMENT Example calculation from that MathJax Setup?
    :PROPERTIES:
    :CUSTOM_ID: comment-example-calculation-from-that-mathjax-setup
@@ -3493,42 +3082,6 @@ Such as org-html-head-extra
 Then,
 \[\eqn{Constructive De Morgan}{¬(x \;⊔\; y) \quad=\quad ¬ x \;⊓\; ¬ y}\]
 
-** Arabic Font Setup
-:PROPERTIES:
-:CUSTOM_ID: arabic-font-setup
-:END:
-I'd like /inline/ Arabic to be displayed using [[https://www.amirifont.org/][الخط الأمیری]] since that's [[http://alhassy.com/arabic-roots#arabic-input-setup][how it looks /within/ Emacs for me.]]  But, Arabic
-within tables should be displayed in a more formal font, Scheherazade, that makes it really clear where letters start
-and end, and where the vowels above/below letters are positioned.
-
-#+begin_details
-#+begin_src emacs-lisp
-(defun blog--css-arabic-font-setup ()
-  "Return CSS/HTML for Arabic font rendering.
-For a one-off use in an article, prepend #+html: to the result."
-  "
-  <link rel='stylesheet' href='https://fonts.googleapis.com/css?family=Amiri'>
-  <style>
-     body {font-family: 'Amiri', sans-serif;}
-     table {font-family:  'Scheherazade'; font-size: 105%; }
-   </style>")
-#+end_src
-
-To understand /why/ these styling rules work, see this website:
-[[https://rtlstyling.com/posts/rtl-styling#handling-fonts][Right-to-left Styling]].
-#+end_details
-
-#+html: <br>
-#+begin_org-demo :source-color white :result-color white
-For example,
-+ Inline: اهلاً وسهلاً
-+ Within a table:
-    |  اهلاً وسهلاً |
-#+end_org-demo
-# Yuck! + Inline code: =اهلاً وسهلاً=
-
-As the above left source demonstrates, unless some explicit action is taken, Arabic fonts are by default rendered
-hideously small.
 * Index, tag pages, and RSS feeds
 :PROPERTIES:
 :CUSTOM_ID: index-tags-and-rss
@@ -3547,11 +3100,11 @@ menu, one =tag-⟨tag⟩.html= per tag, =tags.html= listing those, and their RSS
 doc:blog-make-index-page renders ~index.html~: who we are, where to start, then one compact card per article, with
 its title, date, description, and tags; and an image only when the article chose one, lest every card look alike.
 
-- /The opening/, topics, and series are data, from §[[#indexorg-the-settings-we-actually-change][index.org]].
+- /The opening/, topics, and series are data, from §[[#indexorg-the-settings-we-actually-change][=__index.org=]].
 - /Topics/ each name the tags they gather, and the menu links to their pages.
 - /Series/ take one card.  By way of example, a dozen articles document org-special-block-extras, so
   =blog-series= has the home and topic pages show the lead article alone, linking to the rest.
-- /Filtering/ happens in the browser: each card carries its searchable text.  A series' tucked-away articles are
+- /Filtering/ happens in the browser, by =resources/blog.js=: each card carries its searchable text.  A series' tucked-away articles are
   on the page too, merely hidden, so a filter finds them.
 
 #+begin_src emacs-lisp -n
@@ -3591,27 +3144,7 @@ its title, date, description, and tags; and an image only when the article chose
      (format "<p class=\"card-filter\"><input type=\"search\" id=\"card-filter\" aria-label=\"Filter articles\" placeholder=\"%s\"></p>\n"
              (format "🔍 Filter %d articles by title or tag" (length posts)))
      "<p id=\"card-filter-none\" hidden>No article matches.</p>\n"
-     (mapconcat (lambda (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts "")
-     blog--filter-js)))
-
-(defconst blog--filter-js
-  "<script>
-(function () {
-  var box = document.getElementById('card-filter'), cards = Array.from(document.getElementsByClassName('card'));
-  function filter() {
-    var words = box.value.toLowerCase().split(/\\s+/).filter(Boolean), shown = 0;
-    cards.forEach(function (card) {
-      card.hidden = words.length ? !words.every(function (w) { return card.dataset.search.includes(w); })
-                                 : 'tucked' in card.dataset;
-      if (!card.hidden) shown++;
-    });
-    document.getElementById('card-filter-none').hidden = shown > 0;
-  }
-  box.addEventListener('input', filter);
-  window.addEventListener('pageshow', filter); // The back button restores the box's text.
-})();
-</script>\n"
-  "Script showing only the cards that contain every word in the filter box.")
+     (mapconcat (lambda (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts ""))))
 
 (defun blog--start-here ()
   "Returns the HTML of the home page's opening: `blog-introduction', then `blog-start-here'."
@@ -3643,7 +3176,7 @@ The caller kills the buffer when done."
        (if draft "#+html_head_extra: <meta name=\"robots\" content=\"noindex\">\n" "")
        "#+begin_export html\n"
        blog-page-preamble "\n"
-       blog-page-header "\n<br>\n"
+       (blog--page-header) "\n<br>\n"
        body
        (if rss (format "<p style=\"text-align:center;\"><a href=\"%s\">📡 Subscribe via RSS</a></p>\n" rss) "")
        "<hr> <center> <em> Thanks for reading everything! 😁 Bye! 👋 </em>\n"
@@ -3688,33 +3221,6 @@ The caller kills the buffer when done."
           (blog--export-page (concat "tag-" slug ".html") (concat "Articles tagged " slug)
                              (concat (heading (concat "Articles tagged " slug)) (blog--cards (gethash tag by-tag)))
                              :rss (concat slug "-rss.xml")))))))
-#+end_src
-
-#+begin_src css :tangle resources/blog-banner.css :noeval
-.card { display: flex; gap: 1em; align-items: center; justify-content: space-between;
-        padding: 0.8em 0; border-bottom: 1px solid #ddd; }
-.card[hidden] { display: none; }
-.card > div { min-width: 0; }
-/* Beat org-notes-style's “a { white-space: pre !important }”, else long titles run off a phone's screen. */
-.card h2 a, .card-series a, .start-here a, .read-next a { white-space: normal !important; overflow-wrap: anywhere; }
-.card h2, h2.latest { margin: 0; padding: 0; border: none; text-align: left; line-height: 1.3; }
-.card h2 { font-size: 1.2em; }
-h2.latest { font-size: 1.4em; margin-top: 1.5em; }
-.card p { margin: 0.3em 0; }
-.card img { width: 110px; height: 80px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
-.card-meta { font-size: 0.8em; color: #666; }
-.card-meta a, ul.tags a { background: #eee; color: #444; padding: 1px 7px; border-radius: 8px;
-                          text-decoration: none; white-space: nowrap; }
-.card-series { font-size: 0.9em; }
-.card-filter input { width: 100%; box-sizing: border-box; padding: 0.6em 1em; font-size: 1em;
-                     border: 1px solid #bbb; border-radius: 10px; }
-.introduction { font-size: 1.15em; }
-abbr[title] { text-decoration: underline dotted; cursor: help; }
-.start-here, .read-next { background: #e3f3e6; border-radius: 12px; padding: 0.8em 1.2em; margin: 1em 0; }
-.start-here li, .read-next li { margin: 0.4em 0; }
-.page-title { text-align: center; }
-ul.tags { list-style: none; padding: 0; text-align: center; }
-ul.tags li { display: inline-block; margin: 0.4em 0.6em; }
 #+end_src
 
 ** RSS feeds: one per tag, plus a global one                       :details:
@@ -3885,25 +3391,19 @@ pushing.
 A file is publishable when it has any of:
   - #+modified:                 ---standalone post
   - #+article_style: multiple   ---container of subtree articles
-  - #+site_nav:                 ---top-level nav page (e.g. about.org)
 
-Fragments that are #+include'd into articles but never published on
-their own (e.g. MathJaxPreamble.org) must opt out explicitly with
+Private files ---fragments that articles #+include, say--- never get
+here: `blog--org-files' skips them.
 
-  #+exclude_from_publish: t
-
-Any other .org file missing /both/ a publish marker and the opt-out
-is stamped with #+modified: <today>, below its leading #-lines, and
+Any other .org file, missing a publish marker, is stamped with #+modified: <today>, below its leading #-lines, and
 published ---a stray scratch file becomes a fresh article, not a
 failed build."
   (with-temp-buffer
     (insert-file-contents file)
     (cl-flet ((kw (k) (blog--file-keyword nil k)))
       (cond
-       ((kw "exclude_from_publish") nil)
        ((kw "modified") t)
        ((equal (kw "article_style") "multiple") t)
-       ((kw "site_nav") t)
        (t (let ((today (format-time-string "%Y-%m-%d")))
             ;; Below the keyword block, so a leading “-*- … -*-” line stays first.
             (goto-char (point-min))
@@ -4185,29 +3685,16 @@ edit fails the build rather than silently overwriting one page with another.
 
 HTML refers to assets by relative paths, such as =resources/foo.css=, which
 resolve both locally and at =alhassy.com/resources/=. So =blog--sync-assets=
-copies =resources/=, along with two root-level stragglers, into =public/=.
+tangles [[https://github.com/alhassy/alhassy.github.io/blob/master/__style.org][=__style.org=]] into it, then copies it whole into =public/=.
 
 #+begin_src emacs-lisp
 (defun blog--sync-assets ()
-  "Copy static assets into blog-publish-directory so relative HTML paths resolve.
-
-Called at the end of `blog-publish-all' so that public/ is self-contained and
-can be deployed as-is to gh-pages without the master-branch source tree."
+  "Tangles __style.org's CSS, then copies resources/ and CNAME into `blog-publish-directory', so it's deployable as is."
+  (org-babel-tangle-file (expand-file-name "__style.org" blog-posts-directory))
   (let ((dist (file-name-as-directory (expand-file-name blog-publish-directory))))
-    (make-directory dist t)
-    ;; Required: resources/ must exist ---missing it means a broken site.
-    (dolist (asset '("resources"))
-      (let ((src (expand-file-name asset blog-posts-directory)))
-        (unless (file-exists-p src)
-          (user-error "blog--sync-assets: required asset %s missing at %s" asset src))
-        (copy-directory src (expand-file-name asset dist) t t t)))
-    ;; Optional: nice-to-haves ---silent skip if absent.
-    (dolist (asset '("readremaining.js-readremainingjs" "floating-toc.css"))
-      (let ((src (expand-file-name asset blog-posts-directory)))
-        (when (file-exists-p src)
-          (if (file-directory-p src)
-              (copy-directory src (expand-file-name asset dist) t t t)
-            (copy-file src (expand-file-name asset dist) t)))))))
+    (copy-directory (expand-file-name "resources" blog-posts-directory) (concat dist "resources") t t t)
+    ;; GitHub Pages reads our domain from the deployed copy.
+    (copy-file (expand-file-name "CNAME" blog-posts-directory) (concat dist "CNAME") t)))
 #+end_src
 
 
@@ -4365,8 +3852,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./public
-          publish_branch: gh-pages
-          cname: alhassy.com
+          publish_branch: gh-pages  # Its CNAME, copied by blog--sync-assets, names our domain.
 
       # A warm preview of AlBasmala.org must take at most a second; see blog-preview-is-fast.  We check after the
       # deploy, so a slow preview still publishes the site, yet turns this run red: the regression is announced.
@@ -4740,20 +4226,6 @@ tree.
 (load-file "~/blog/AlBasmala.el")
 
 
-#+begin_src emacs-lisp :exports code
-
-(org-deflink card (label)
-  "Show one of 6 hardcoded phrases as a small inline image."
-  (-let [url
-         (pcase label
-           ("Let's take a break" "https://alhassy.com/resources/iraqi-sign-take-a-break.png")
-           ("Yes" "https://alhassy.com/resources/iraqi-sign-yes.png")
-           ("No" "https://alhassy.com/resources/iraqi-sign-no.png")
-           ("Agree" "https://alhassy.com/resources/iraqi-sign-agree.png")
-           ("Disagree" "https://alhassy.com/resources/iraqi-sign-disagree.png")
-           ("I have a question" "https://alhassy.com/resources/iraqi-sign-question.png"))]
-    (format "<a href=\"%s\" class=\"tooltip\" title=\"%s\"><img src=\"%s\" height=50></a>" url label url)))
-#+end_src
 
 *** COMMENT  Ideas
   :PROPERTIES:
@@ -4832,783 +4304,6 @@ src: https://ogbe.net/blog/blogging_with_org.html
           (end (progn (re-search-forward "^#\\+END_PREVIEW$")
                       (match-beginning 0))))
       (buffer-substring beg end))))
-**** COMMENT Old Jekyll Setup                            :posterity:terrible:
-  :PROPERTIES:
-  :CUSTOM_ID: comment-old-jekyll-setup
-  :header-args:    :noeval
-  :END:
-Write in Org-mode and generate coloured markdown for Jekyll usage
-
-# Usage ∷ Begin blog server then load AlBasmala, then edit & preview.
-#
-# (shell-command "cd ~/alhassy.github.io/ ; bundle exec jekyll serve &")
-
-***** Server Setup
-   :PROPERTIES:
-   :CUSTOM_ID: server-setup
-   :END:
-
- When drafting, it's ideal to be able to inspect the resulting web article.
- To do so, we may initialise the Jekyll server as follows.
- #+begin_src emacs-lisp :tangle no
-(shell-command "cd ~/alhassy.github.io/ ; bundle exec jekyll serve &")
- #+end_src
-
- #+RESULTS:
- : #<window 328 on *Org-Babel Error Output*>
-
- In order to be an Org only interface, let's remove this shell invocation from
- the user's view --as an Org user, they need not be forced to learn such Jekyll intricacies.
-
- #+begin_src emacs-lisp
-(defvar jekyll-served nil "Documents whether the blog server has begun.")
-
-(defun ensure-blog-is-serving ()
-  "Ensure that the server has begun."
-   (unless jekyll-served
-      (shell-command "cd ~/alhassy.github.io/ ; bundle exec jekyll serve &")
-      (setq jekyll-served t)))
- #+end_src
-
- #+RESULTS:
- : ensure-blog-is-serving
-
- Super simple, but hides an annoying step & layer from the user.
-
-***** ~file~ Symbols
-   :PROPERTIES:
-   :CUSTOM_ID: file-symbols
-   :END:
-
- We will look at various generated files revolving around the given file,
- so let us generate the necessary variables that refer to such names.
-
- First off, some useful libraries.
- #+BEGIN_SRC emacs-lisp
-(require 'dash) ;; A modern list library for Emacs
-(require 's)    ;; String processing library.
- #+END_SRC
-
- #+RESULTS:
- : s
-
- Now, let's make a function that produces our variables.
- This way we avoid tedious repetition of a particular pattern.
- #+BEGIN_SRC emacs-lisp
-(cl-defun make-file-extension-variables (&key prefix name extensions)
-  " Produce symbols 'prefix.ext' whose value is the string 'name.ext', where
-    'ext' range over the list 'extensions'.
-
-    Both 'prefix' and 'name' should be strings.
-
-    I insist that the arguments be keywords, ":prefix, :name, :extensions",
-    since I currently feel that this is more informative.
-    All three pieces need to be there, otherwise no variables are formed.
-    Success is signalled by the message string "new filename variables created".
-
-    Moreover, these symbols are local to the current buffer;
-    in-particular, their values cannot be altered from other buffers.
-  "
-  (and prefix name
-    (dolist (ext extensions (message "new filename variables created"))
-      (let* ((name.ext (concat name "." ext))
-         (symbol   (intern (concat prefix "." ext))))
-       (set symbol name.ext)
-       ;; (make-local-variable symbol)
-       ;; Undesirable since I want to use these names in other buffers.
-      ))))
- #+END_SRC
-
- #+RESULTS:
- : make-file-extension-variables
-
- :Example_of_locals_in_elisp:
- #+BEGIN_SRC emacs-lisp :tangle no
-(setq bar "noah")          ;; All buffers can access this variable, with only this value as default value.
-(make-local-variable 'bar) ;; All future setq's only affect this buffer.
-(setq bar "rab")
-
-;; As such, the following approach makes a variable local to begin with.
-
-(make-local-variable 'foo) ;;
-(setq foo "woah")
- #+END_SRC
-
- #+RESULTS:
- : woah
-
- :End:
-
- With that in hand, let's actually make the ~file.*~ variables.
- #+BEGIN_SRC emacs-lisp
-(setq AbsNAME (file-name-sans-extension buffer-file-name))
-(setq NAME (file-name-sans-extension (buffer-name)))
-
-(make-file-extension-variables
-   :prefix     "file"
-   :name       NAME
-   :extensions '("org" "el" "src" "tex" "pdf" "html"))
- #+END_SRC
-
- #+RESULTS:
- : new filename variables created
-
- Finally, it would be nice to know where the blog repository lives.
- #+BEGIN_SRC emacs-lisp
-(defvar blogrepo "~/alhassy.github.io/"
-    "The path to the blog repository on a local machine.")
-
-(defvar blogrepo-posts "~/alhassy.github.io/_posts/"
-    "The path to the blog repository's posts directory.")
-
-(defvar blogrepo-file.pdf (concat "../assets/pdfs/" file.pdf) ;; (concat "~/alhassy.github.io/assets/pdfs/" file.pdf)
-  "The path to the blog repository where the generated PDF should live.")
-
-;; Make these variables local to the current buffer.
-;; Undesirable since I'd like to utlise these in other buffers.
-;; (make-local-variable 'blogrepo)
-;; (make-local-variable 'blogrepo-posts)
-;; (make-local-variable 'blogrepo-file.pdf)
- #+END_SRC
-
- #+RESULTS:
- : blogrepo-file\.pdf
-
- Before we close we need Jekyll relevant names.
- #+begin_src emacs-lisp
-(defvar jekyll.name nil
-  "The formal name of the resulting Jekyll blog article.")
-
-(defvar jekyll.name.md nil
-  "The formal markdown of the resulting Jekyll blog article.")
- #+end_src
-
- #+RESULTS:
- : jekyll\.name\.md
-
-***** Get Org Keywords
-   :PROPERTIES:
-   :CUSTOM_ID: get-org-keywords
-   :END:
-
- We want to be able to access ~#+key: value~ pairs from the article org source
- as a variable ~org.key~. We also allow as input default values, since the user
- may not have provided values for them.
-
- #+begin_src emacs-lisp
-(defvar albasmala/keywords
- `(("title"       . nil)
-   ("date"        . ,(format-time-string "%Y-%m-%d"))
-   ("author"      . nil)
-   ("image"       . nil)
-   ("imageheight" . 142)
-   ("imagewidth"  . 142)
-   ("categories"  . nil)
-   ("sourcefile"  .
-    ,(concat "https://raw.githubusercontent.com/alhassy/alhassy.github.io/master/content/"
-        (buffer-name)))
-   ("nopdf"              . nil)
-   ("nomodificationdate" . nil)
-   ("draft"              . nil))
- "This list contains tuples denoting a 'property' and it's 'default' value.
-  These are the keywords that the user of this AlBasmala setup should utilise.
-
-  For example, if the user does not provide a 'date', then one is provided,
-  for them; the default date.
-
-  Note that 'sourcefile' refers to the URL to the raw master location of the blog
-  repository by default, but it's useful for the user to set it when the file is
-  associated with a different repoistory. The URL should begin 'https://⋯'.
-
-  By default we produce a PDF and link to it from the article.
-  If 'nopdf' is set to a non-nil value, then no PDF is generated
-  --which may be usefull since making a pdf takes time, which may not be desirable
-  while drafting. Likewise, we always produce the most recent modification date,
-  unless instructed otherwise. --c.f., 'draft'.
-
-  The 'draft' variable is useful since it puts the word DRAFT alongside
-  a generated number when drafting so as to ensure you're actually
-  re-generating the article --rather than loading a previously generated one.
-  When drafting, no PDF is generated.
-
-  Warning: The values cannot have links; e.g., embedding a link in the
-  value of 'author' renders this script useless.
- ")
- #+end_src
-
- #+RESULTS:
- : albasmala/keywords
-
- For each keyword, let's uniformly produce these symbols, attempt to obtain their values,
- and use the defaults otherwise.
-
- #+begin_src emacs-lisp
-(defun make-org-variables (keywords)
-  "For each "(key . default)" in the 'keywords' list, we produce a symbol named
-  'org.key' whose value is set to be the value from "#+key: value"
-  from the current buffer.
-
-  The keys may be in lower case; we upcase them before obtaining
-  their values. If there is no value, we use the defaults in 'keywords'.
-  "
-
-  (dolist (keydef keywords (message "new org keyword variables created"))
-    (let* ((key (car keydef))
-       (value (org-keyword (upcase key)))
-       (org.key (concat "org." key))
-       (symbol  (intern org.key)))
-
-       (set symbol value)
-       (unless value (set symbol (cdr keydef)))
-       (put symbol 'variable-documentation
-        "Variable generated by 'make-org-variables'")
-
-       ;; (make-local-variable symbol)
-       ;; Undesirable since I use the 'org.key' symbols
-       ;; in the assocaited html buffers.
-      )))
- #+end_src
-
- #+RESULTS:
- : make-org-variables
-
- :Setting_docstrings_after_the_fact:
-
- (put FUNCTIONSYMBOL 'function-documentation VALUE)
-
- (get 'org.sourcefile 'variable-documentation)
- (put 'org.sourcefile 'variable-documentation "nice")
-
- (get symbol 'variable-documentation)
- (put 'symbol 'variable-documentation 'doc-string)
- :End:
-
- We know turn to actually obtaining the values of keywords as a function call.
- Why not just set them once? These values can be altered any time by the user, e.g., me,
- and as such they need to be reloaded before the post is created as a precautionary measure.
- E.g., the title in the org file and the title in the article may be distinct, so we allow
-       the user this added flexibility.
-
- We invoke ~make-org-variables~ to produce variables of the form ~org.var~.
-
- #+BEGIN_SRC emacs-lisp
-(defun GetOrgKeyWords () "Get the #+KEYWORD values from the org-file."
-
-   (make-org-variables albasmala/keywords)
-
-   ;; We have these here in-case the "org.date" is altered.
-   (setq jekyll.name   (concat org.date "-" NAME))
-   (setq jekyll.name.md (concat org.date "-" NAME ".markdown"))
-)
-
-;; Globally set the variables
-;; (GetOrgKeyWords)
- #+END_SRC
-
- #+RESULTS:
- : GetOrgKeyWords
-
- Note that these values can be manually overridden by including in your locals, for example:
- #+BEGIN_SRC emacs-lisp :tangle no
-# eval: (setq org.title "Experimenting..." )
- #+END_SRC
-
-***** MakeHeader
-   :PROPERTIES:
-   :CUSTOM_ID: makeheader
-   :END:
-
- The Jekyll backend has a particular header for articles, which we produce:
-
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(defun MakeHeader () "Header for Jekyll backend."
-  (setq HEADER (concat
-   "---\nlayout: post\nname: " jekyll.name
-   "\ntitle: "			org.title
-   "\ndate: "			org.date
-   "\nauthor: "			org.author
-   "\nimage:\n   href: "	org.image
-   "\ncategories: "		org.categories
-   "\n---\n"
-   )))
- #+END_SRC
-
-***** Article Image
-   :PROPERTIES:
-   :CUSTOM_ID: article-image
-   :END:
-
- An image is included via the ~#+IMAGE:location~ --see the usages sections below.
- Alternative methods include.
-
- + An image can be embedded as a url, in Org-mode:
-    #+BEGIN_SRC org :tangle no
-,#+begin_export html
-<center> <img src="http://book.realworldhaskell.org/support/rwh-200.jpg"
-  alt="RWH Cover" width="142" height="142" align="top"> </center>
-,#+end_export
- #+END_SRC
-
-   :One_long_line:
-    #+BEGIN_SRC org :tangle no
-,#+HTML: <center> <img src="http://book.realworldhaskell.org/support/rwh-200.jpg" alt="RWH Cover" width="142" height="142" align="top"> </center>
- #+END_SRC
- :End:
- + Or as an Org link:
-    #+BEGIN_SRC org :tangle no
-[[file:../assets/img/rwh-200.jpg]]
- #+END_SRC
-
- + Or as local image via explicit html link:
-    #+BEGIN_SRC org :tangle no
-,#+begin_export html
-<center> <img src="../assets/img/rwh-200.jpg" alt="RWH Cover"
-width="142" height="142" align="top"> </center>
-,#+end_export
- #+END_SRC
-
-   :One_long_line:
-    #+BEGIN_SRC org :tangle no
-,#+HTML: <center> <img src="../assets/img/rwh-200.jpg" alt="RWH Cover" width="142" height="142" align="top"> </center>
- #+END_SRC
- :End:
-
- For now, I use the approach of inserting an HTML URL:
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(defun insert-image-and-other-formats ()
-   "Insert image location obtained from #+IMAGE org keyword, as well as top-matter."
-
-   (let ((html.image.info
-       (concat "<center> <img src=\"" org.image
-         "\" alt=\"Musa's article image\""
-         " width=\"" (format "%s" org.imagewidth) "\" "
-         "height=\"" (format "%s" org.imageheight) "\" "
-         "align=\"top\"> </center>")))
-
-   (re-replace-in-file ;; see below
-      (concat AbsNAME ".html")
-      "<h1.*h1>"
-      (lambda (x) (concat x "\n" html.image.info "\n" (make-top-matter))))))
- #+END_SRC
-
- One possible extension would be to make parameters for image width and height.
- Perhaps I will get to doing so in time.
-
- Disclaimer: I wrote the following /before/ I learned any lisp; everything below is
- probably terrible.
- #+BEGIN_SRC emacs-lisp
-(defun re-replace-in-file (file regex whatDo)
-   "Find and replace a regular expression in-place in a file.
-
-   Terrible function … before I took the time to learn any Elisp!
-   "
-    (find-file file)
-    (goto-char 0)
-    (let ((altered (replace-regexp-in-string regex whatDo (buffer-string))))
-      (erase-buffer)
-      (insert altered)
-      (save-buffer)
-      (kill-buffer)))
- #+END_SRC
-
- Example usage:
- #+BEGIN_EXAMPLE emacs-lisp
-;; Within mysite.html we rewrite: <h1.*h1>   ↦   <h1.*h1>\n NICE
-;; I.e., we add a line break after the first heading and a new word, "NICE".
-(re-replace-in-file "mysite.html"
-                    "<h1.*h1>"
-                    (lambda (x) (concat x "\n NICE")))
- #+END_EXAMPLE
-***** PDF Generation
-   :PROPERTIES:
-   :CUSTOM_ID: pdf-generation
-   :END:
-
- :Old_tangle_latex_approach:
- The org block header for the following has
- #+begin_src org :tangle no
-:var webArticle = (file-name-sans-extension (buffer-name))
- #+end_src
- This allows us to use the buffer's name within the tangled LaTeX! Neato.
- #+NAME: headers
- BEGIN_SRC org :tangle headers.ltx :exports code :var webArticle = (file-name-sans-extension (buffer-name))
-
- END_SRC
- That is, the string ~webArticle~ is a parameter of this source block.
-
- Later,
-   ;; Replace webArticle with the name of the article in our headers.ltx file.
-   (re-replace-in-file "~/alhassy.github.io/content/headers.ltx" "webArticle" (lambda (x) NAME))
- :End:
-
- Finally, we weave everything together:
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-;; Include LaTeX Org-calls, produce the PDF, then revert the file.
-;;
-(defun prepend-for-simple-latex (&rest extras)
-  "Prepend an Org file with a simple LaTeX preamble; perform extras before returing to source file.
-  "
-  (save-buffer)
-  (copy-file file.org file.src 'overwrite)  ;; Produce a checkpoint.
-  (beginning-of-buffer)
-
-  (insert (s-join "\n" `(
-    "#+OPTIONS: toc:nil"
-    "#+LATEX_HEADER: \\usepackage[margin=0.5in]{geometry}"
-    "#+LATEX_HEADER: \\usepackage{fancyhdr}"
-    "#+LATEX_HEADER: \\setlength{\\headheight}{30pt}"
-    "#+LATEX_HEADER: \\lhead{} \\rhead{} \\cfoot{\\vspace{-3em} \\thepage} \\lfoot{} \\rfoot{}"
-    "#+LATEX_HEADER: \\chead{\\emph{This PDF was generated \\emph{ungracefully} from a web article on"
-    ,(concat "#+LATEX_HEADER: \\url{https://alhassy.github.io/" NAME "/}}}")
-    "#+LATEX_HEADER: \\let\\doit=\\maketitle"
-    "#+LATEX_HEADER: \\def\\maketitle{\\doit\\thispagestyle{fancy}}"
-    "#+LATEX: \\pagestyle{fancy} \\tableofcontents \\newpage"
-    "#+LATEX_HEADER: \\usepackage{color}"
-    "#+LATEX_HEADER: \\definecolor{darkgreen}{rgb}{0.0, 0.3, 0.1}"
-    "#+LATEX_HEADER: \\definecolor{darkblue}{rgb}{0.0, 0.1, 0.3}"
-    "#+LATEX_HEADER: \\hypersetup{colorlinks,linkcolor=darkblue,citecolor=darkblue,urlcolor=darkgreen}"
-    "\n"
-      )))
-
-  ;; Using (lambda () (extras...)) makes the extras happen before the reversion below.
-  (eval extras)
-
-  ;; revert to working file
-  (copy-file file.src file.org 'overwrite)
-  (delete-file file.src)
-  (toggle enable-local-variables :all
-    (revert-buffer 'ignore-auto 'no-confirmation))
-
-  ;; A copy, rather a move, since article repo may differ from blog repo.
-  (copy-file file.pdf
-
-         ;; 'blogrepo-file.pdf' is the path relative to the blog repository;
-         ;; this format allows us to view the PDF when the local blog server is running.
-         ;; However, we may currently be residing in a different repository.
-         ;; As such, we shift the cp command to move to the absolute path to the blog repo.
-         (concat "~/alhassy.github.io" (s-chop-prefix ".." blogrepo-file.pdf))
-         ;; (file-truename blogrepo-file.pdf) ;; fix me
-
-         'overwrite
-    )
-)
-
-(defun my-org-latex-export-to-pdf ()
-  "Produce a simple PDF that has wide margins and has a warning"
-  (prepend-for-simple-latex (lambda () (org-latex-export-to-pdf)))
-)
-
- #+END_SRC
-
-***** Other Formats
-   :PROPERTIES:
-   :CUSTOM_ID: other-formats
-   :END:
-
- Readers of the article may want to see the source
- --which may contain code or parts not rendered in the article, such as exercise solutions.
- # --
- # or they may prefer a PDF version for printing or simply for an alternate aesthetic.
-
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(defun get-raw-and-commits (url)
-  "
-  Given a github 'url', return the associated commits history and raw textual urls,
-  as a dotted pair.
-
-  For example,
-  url     → https://github.com/⟪user⟫/⟪project⟫/blob/master/content/⟪filepath⟫
-  raw     → https://raw.githubusercontent.com/⟪user⟫/⟪project⟫/master/content/⟪filepath⟫
-  commits → https://github.com/⟪user⟫/⟪project⟫/commits/master/content/⟪filepath⟫
-  "
-
-  (let* ((github  "https://github.com/")
-     (comm  (s-split "/" (s-chop-prefix github url)))
-       )
-
-      (setf (nth 2 comm) "commits")
-
-      ;; raw, then commits
-      `(
-       , (s-prepend "https://raw.githubusercontent.com/"
-         (s-replace "/blob/" "/" (s-chop-prefix github url)))
-       .
-       ,(s-prepend github (s-join "/" comm))
-       )
-  )
-)
- #+END_SRC
-
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(defun make-html-link (url identifier)
-  "Yield HTML string code for a link to 'url' presented as 'identifier';
-   if 'url' is non-nil; otherwise, yield only the text 'identifier'.
-  "
-  ;; (message-box url)
-  (if url
-      (concat "<a href=\"" url "\" target=\"_self\">" identifier "</a>")
-      identifier
-  )
-)
- #+END_SRC
-
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(defun make-top-matter ()
-  "This is the top-most text that appears right after the article's
-   title. It includes viewing the source, a PDF rendition, and
-   the most recent date of modification --unless the variables are nil.
-  "
-  (let* ((date (format-time-string "%Y-%m-%d"))
-     (content "")
-     (rawsrc  (car (get-raw-and-commits org.sourcefile)))
-     (commits (cdr (get-raw-and-commits org.sourcefile)))
-    )
-
-     ;; Perform the loop over tuples (constraint url description).
-     (dolist (var `( (,org.nopdf ,blogrepo-file.pdf  "Read as PDF"   )
-             (,org.nopdf nil                 " or "          )
-             (nil ,rawsrc                    "See the source")
-             (,org.nomodificationdate nil
-                ,(concat " ; " (unless org.nopdf "<br>")))
-             (,org.nomodificationdate ,commits "Last modified")
-             (,org.nomodificationdate nil ,(concat " on " date))
-           )
-          content)
-      ;; Unless there are constraints, concatenate the resulting html.
-      (unless (car var) (setq content (concat content (make-html-link (cadr var) (caddr var)))))
-     )
-
-     ;; for debugging / drafting,
-     (concat
-       (when org.draft (format "<center> Draft: %s </center>" (gensym)))
-       "<small> <center> ⟨ " content " ⟩ </center> </small>")
-  )
-)
-;; Rather than <small>, maybe utilise <font size="3">.
- #+END_SRC
-
-****** COMMENT org-html-postamble-format at the end of the webpage :old_approach:
-    :PROPERTIES:
-    :CUSTOM_ID: comment-org-html-postamble-format-at-the-end-of-the-webpage
-    :END:
-
- # Look at the super short doc to know how to manipulate this variable: (describe-symbol 'org-html-postamble-format)
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(setq org-html-postamble-format
-  (let* ((nomorg (buffer-name))
-     (nom    (file-name-sans-extension nomorg))
-     (src    (make-html-link (concat "../content/" nomorg) "Org Source"))
-     (nompdf (concat blogrepo "/assets/pdfs/" nom ".pdf"))
-     (pdf    (make-html-link nompdf "View me as a PDF"))
-    )
-`(("en" ,(concat "<hr> <center> Last modified on %C ; " pdf " or see the " src " ; Contact me at %e </center>"))))
-)
- #+END_SRC
-
- To avoid having a postamble altogether we could include
- #+BEGIN_SRC org
-,#+OPTIONS: html-postamble:nil
- #+END_SRC
-
-***** ~preview-article~ -- the heart of ~AlBasmala.el~
-   :PROPERTIES:
-   :CUSTOM_ID: preview-article-the-heart-of-albasmala-el
-   :END:
-
- We make the article in stages:
-  0. Go to the Org source and use the native Org utitlies to produce a coloured html file.
-  1. Insert the article image into that html file.
-     - We do so *before* producing the Jekyll markdown variant so that we can preview it correctly.
-  2. Remove some clutter from the html, yielding a markdown file.
-  3. Prepend the Jekyll header created using the keywords.
-  4. Move the markdown file to the ~_posts~ directory and show the html file in a browser.
-
- :Nope:
- We use ~toggle~, a personal function from my ~init~,
- that toggles a variables value till the end of its form.
- We use it below to disable all [[https://www.gnu.org/software/emacs/manual/html_node/elisp/File-Local-Variables.html][Emacs buffer local variables]], do some work,
- then re-enable them afterwards. Such variables generally require a query
- since they could be dangerous, like erasing the disk, so we disable them temporarily.
- :End:
-
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(local-set-key (kbd "<f7>") 'preview-article)
-
-  (cl-defun preview-article (&key (browser nil) (draft nil))
-    "Create and preview a the html form of the content.
-
-    A non-nil value for "org.nopdf" short-circuits the generation of a PDF,
-    thereby yielding a possibly faster execution.
-
-    A non-nil value for ":browser" opens the article using the default browser.
-    This may be undesirable, since it may open many tabs in your brower.
-
-    The 'draft' keyword option is here in case we want to override
-    whatever the local '#+DRAFT' value may be.
-    "
-
-    (interactive)
-    (save-buffer)
-
-    (ensure-blog-is-serving)
-
-    ;; Remove any existing html, in case we fail to generate it
-    ;; we do not want to render an out of date version.
-    (shell-command (concat "rm ~/alhassy.github.io/_posts/" jekyll.name.md))
-
-    (setq enable-local-variables nil)
-    (setq enable-local-eval nil)
-
-    ;; compile coloured html
-    (find-file file.org)
-    (GetOrgKeyWords)
-    (when draft (setq org.draft draft))
-    (org-html-export-to-html)
-
-    ;; Insert image, duh.
-    (insert-image-and-other-formats)
-
-    ;; Discard first 3 lines, (note the 1-indexing), since they don't look very nice
-    ;; in the resulting markdown file when rendered on the Jekyll site.
-    (shell-command (concat "tail -n +4 <" file.html " >" jekyll.name.md))
-
-    ;; Preprend file with a header.
-    (find-file jekyll.name.md)
-    (beginning-of-buffer)
-    (MakeHeader)
-    (insert HEADER)
-    (save-buffer)
-    (kill-buffer jekyll.name.md)
-
-    ;; Move it to posts directory.
-    (shell-command (concat "mv " jekyll.name.md " " blogrepo-posts))
-
-    ;; ;; Uncomment for debugging.
-    ;; ;; (find-file (concat "~/alhassy.github.io/_posts/" jekyll.name.md))
-
-    ;; no pdf generation in draft mode
-    (unless (or org.draft org.nopdf) (my-org-latex-export-to-pdf))
-
-    ;; Preview locally in browser.
-    (when browser
-      (let* ((buf (concat "*AlBasmala*" NAME "*")))
-
-        (toggle kill-buffer-query-functions nil (ignore-errors (kill-buffer buf)))
-        (async-shell-command (concat "open http://localhost:4000/" NAME "/") buf)
-      )
-    )
-
-    (message "Article has been opened in your browser.")
-
-    (setq enable-local-variables t)
-    (setq enable-local-eval t)
-  )
- #+END_SRC
-
-***** COMMENT Version control                  :Deprecated:Before_magit_time:
-   :PROPERTIES:
-   :CUSTOM_ID: comment-version-control
-   :END:
-
-   A simple version control mechanism; will likely switch to ~magit~ in the future.
-
-  #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(global-set-key (kbd "<f8>") 'commit)
-
-(defun commit () "Commit changes to git in the form: "ChangedFile: CommitMessage"."
-  (interactive)
-
-  ;; In-case the article was updated but we forgot to produce new generated files.
-  (preview-article)
-
-  (shell-command "rm *.html")   ;; remove noise
-
-  (let ((msg (read-string (format "Commit message for %s: " NAME))))
-   ; (shell-command (format "git add    ../_posts/%s ../content/%s %s %s" jekyll.name.md file.org blogrepo-file.pdf file.el))
-   ; (shell-command (format "git commit ../_posts/%s ../content/%s %s %s -m \"%s: %s\"" jekyll.name.md file.org blogrepo-file.pdf file.el NAME msg))
-
-   ;; "git add commitables"
-   (shell-command  (s-join " " (cons "git add" commitables)))
-
-   ;; "git commit commitables -m NAME: message"
-   ;; Note that the commit message needs to be in quotes.
-   (shell-command  (s-join " " (append (cons "git commit" commitables) (list (format "-m \"%s: %s\"" NAME msg)))))
-  )
-)
-  #+END_SRC
-
-***** Publish
-   :PROPERTIES:
-   :CUSTOM_ID: publish
-   :END:
-
- #+BEGIN_SRC emacs-lisp :tangle AlBasmala.el
-(defun publish () "Send material to github pages."
-  (interactive)
-
-  (message (format "Publishing article: %s " NAME))
-
-  (shell-command "rm *.html")   ;; remove noise
-
-  (eshell)
-  (with-current-buffer "*eshell*"
-    (eshell-return-to-prompt)
-    (insert (concat "cd ~/alhassy.github.io/_posts/"
-            " ; "
-            (format "git add %s %s" jekyll.name.md blogrepo-file.pdf))
-            " ; "
-            (format "git commit %s %s -m \"%s: %s\"" jekyll.name.md blogrepo-file.pdf NAME "Article updated.")
-            " ; "
-            "git push")
-    (switch-to-buffer "*eshell*")
-    (eshell-send-input)
-  )
-)
- #+END_SRC
-
- # Remember it takes 10 seconds for the live github page to actually change!
-
-***** Usage
-   :PROPERTIES:
-   :CUSTOM_ID: usage
-   :END:
-
- # Within src blocks containing org, you need to escape org heading, the `*`, delimiters with a comma.
- # E.g.: ,* My heading
-
-
- #+BEGIN_EXPORT html
- <table style="width:100%">
-   <tr>
- #+END_EXPORT
-
- #+HTML: <td>
- The [[file:template.org][example]] source,
- #+HTML: <small>
- # TODO. ? +INCLUDE: "template.org" src org
- #+HTML: </small> </td>
-
- #+HTML:  <td> Results in, <br> <br> <br>
- #+BEGIN_EXPORT html
- <iframe src="../assets/demoing_template.html" style="width:100%" height="487">
-     alternative content for browsers which do not support iframe.
- </iframe>
- #+END_EXPORT
- #+HTML:  </td>
- #+BEGIN_EXPORT html
-   </tr>
- </table>
- #+END_EXPORT
-
- #+latex: In the LaTeX format, this content is not supported.
-
-
-***** footer
-   :PROPERTIES:
-   :CUSTOM_ID: footer
-   :END:
-
- NOTE: It takes about 20secs ~ 1min for the changes to be live on github pages.
 *** COMMENT Using [[https://github.com/bastibe/org-static-blog][org-static-blog]]
   :PROPERTIES:
   :CUSTOM_ID: https-github-com-bastibe-org-static-blog-org-static-block
