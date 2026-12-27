@@ -412,6 +412,9 @@ includes that.
   is an error.  An HTTP error counts as unreachable ---=url-copy-file= would happily vendor
   GitHub's =404: Not Found= page as our article!  So we fetch with =curl --fail=, which
   also sidesteps url.el's cache and its bodiless =304 Not Modified= replies.
+- <span style="font-weight: bold;">*A hiccup is not an outage.*</span> GitHub drops or throttles the odd request, so batch builds
+  ---CI's, that is--- retry up to 5 times, waiting 1, 2, 4, &#8230; seconds in between, ere calling a
+  source unreachable.  A live Emacs tries but once, lest an offline preview freeze.
 
 Hence how far an article can lag its source:
 
@@ -629,9 +632,13 @@ vendored for CI.  Relative path; must end with a trailing slash."</span>)
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--fetch-url</span> (url file)
   <span style="color: #50a14f; font-style: italic;">"Write URL's body to FILE; an HTTP error is an error, lest we vendor a &#8220;404: Not Found&#8221; page."</span>
   <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not url.el: its cache sends If-Modified-Since, and a bodiless 304 isn't an article.
-</span>  (<span style="color: #a626a4;">unless</span> (zerop (call-process <span style="color: #50a14f;">"curl"</span> nil nil nil <span style="color: #50a14f;">"--fail"</span> <span style="color: #50a14f;">"--silent"</span> <span style="color: #50a14f;">"--show-error"</span> <span style="color: #50a14f;">"--location"</span>
-                               <span style="color: #50a14f;">"--max-time"</span> <span style="color: #50a14f;">"30"</span> <span style="color: #50a14f;">"--output"</span> file url))
-    (<span style="font-weight: bold;">error</span> <span style="color: #50a14f;">"curl couldn't fetch %s"</span> url)))
+</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Batch runs, as on CI, retry with backoff: one dropped request mustn't sink the build.  A live Emacs doesn't,
+</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">lest an offline preview freeze for half a minute per URL.
+</span>  (<span style="color: #a626a4;">with-temp-buffer</span>
+    (<span style="color: #a626a4;">unless</span> (zerop (call-process <span style="color: #50a14f;">"curl"</span> nil t nil <span style="color: #50a14f;">"--fail"</span> <span style="color: #50a14f;">"--silent"</span> <span style="color: #50a14f;">"--show-error"</span> <span style="color: #50a14f;">"--location"</span>
+                                 <span style="color: #50a14f;">"--retry"</span> (<span style="color: #a626a4;">if</span> noninteractive <span style="color: #50a14f;">"5"</span> <span style="color: #50a14f;">"0"</span>) <span style="color: #50a14f;">"--retry-all-errors"</span>
+                                 <span style="color: #50a14f;">"--max-time"</span> <span style="color: #50a14f;">"30"</span> <span style="color: #50a14f;">"--output"</span> file url))
+      (<span style="font-weight: bold;">error</span> <span style="color: #50a14f;">"curl couldn't fetch %s: %s"</span> url (string-trim (buffer-string))))))
 
 (<span style="color: #a626a4;">defconst</span> <span style="color: #8b4513;">blog--redirect-axed-keywords</span> '(<span style="color: #50a14f;">"TITLE"</span> <span style="color: #50a14f;">"SUBTITLE"</span> <span style="color: #50a14f;">"AUTHOR"</span> <span style="color: #50a14f;">"DATE"</span> <span style="color: #50a14f;">"OPTIONS"</span> <span style="color: #50a14f;">"EXPORT_FILE_NAME"</span> <span style="color: #50a14f;">"TOC"</span>)
   <span style="color: #50a14f; font-style: italic;">"A :REDIRECT: source's file-level keywords that would clash with its article's synthetic ones."</span>)
@@ -1059,7 +1066,9 @@ Mirrors blog--preview-subtree but for files without #+article_style: multiple."<
                    (expand-file-name (concat (f-base buffer-file-name) <span style="color: #50a14f;">".html"</span>) root)
                  (concat (file-name-sans-extension buffer-file-name) <span style="color: #50a14f;">".html"</span>))))
     (message <span style="color: #50a14f;">"=&gt; Previewing standalone %s..."</span> (buffer-name))
-    (<span style="color: #a626a4;">let</span> ((blog--previewing t)) (org-export-to-file 'blog html))
+    (<span style="color: #a626a4;">let</span> ((blog--previewing t)
+          (org-export-use-babel t)) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">As in CI, so an article's own `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">org-defblock</span><span style="color: #a0a1a7;">'s take effect.
+</span>      (org-export-to-file 'blog html))
     (<span style="color: #a626a4;">when</span> (file-exists-p html)
       (blog--show-preview (concat <span style="color: #50a14f;">"<a href="file://">file://</a>"</span> html)))))
 
@@ -1090,7 +1099,9 @@ maintaining a stable [Org source | xwidget] side-by-side layout."</span>
              (info      (blog--find-info-by-slug slug all-infos))
              (html-out  (expand-file-name (concat slug <span style="color: #50a14f;">".html"</span>) blog-publish-directory)))
         (message <span style="color: #50a14f;">"=&gt; Previewing %s..."</span> title)
-        (<span style="color: #a626a4;">let</span> ((blog--previewing t)) (blog--publish-single-subtree (point) (buffer-file-name) info))
+        (<span style="color: #a626a4;">let</span> ((blog--previewing t)
+              (org-export-use-babel t)) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">As in CI, so an article's own `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">org-defblock</span><span style="color: #a0a1a7;">'s take effect.
+</span>          (blog--publish-single-subtree (point) (buffer-file-name) info))
         (<span style="color: #a626a4;">when</span> (file-exists-p html-out)
           <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">blog--show-preview reuses the existing xwidget window when present,
 </span>          <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">so the [Org | xwidget] split is stable across repeated saves.

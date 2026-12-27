@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2026-12-26 Sat 13:24 -->
+<!-- 2026-12-27 Sun 00:34 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AlBasmala: @@html: &lt;br&gt;@@ Blogging with Emacs &amp; Org-mode (•̀ᴗ•́)و</title>
@@ -622,9 +622,9 @@ disabled.
 
 Key             Binding
 -------------------------------------------------------------------------------
-C-RET		#&lt;interpreted-function D4C&gt;
+C-RET		#&lt;interpreted-function 77A&gt;
 
-C-x C-s		#&lt;interpreted-function D70&gt;
+C-x C-s		#&lt;interpreted-function CF2&gt;
 
 C-c i i		blog-insert-image
 C-c i s		blog-insert-screenshot</pre></template></abbr> to get live WYSIWYG in an adjacent buffer after every
@@ -1470,6 +1470,9 @@ last time's copy, with a message; only a source that is unreachable <i>and</i> n
 is an error.  An HTTP error counts as unreachable ---<code>url-copy-file</code> would happily vendor
 GitHub's <code>404: Not Found</code> page as our article!  So we fetch with <code>curl --fail</code>, which
 also sidesteps url.el's cache and its bodiless <code>304 Not Modified</code> replies.</li>
+<li><b>A hiccup is not an outage.</b> GitHub drops or throttles the odd request, so batch builds
+&#x2014;CI's, that is&#x2014; retry up to 5 times, waiting 1, 2, 4, … seconds in between, ere calling a
+source unreachable.  A live Emacs tries but once, lest an offline preview freeze.</li>
 </ul>
 
 <p>
@@ -1759,9 +1762,13 @@ vendored for CI.  Relative path; must end with a trailing slash."</span>)
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--fetch-url</span> (url file)
   <span style="color: #50a14f; font-style: italic;">"Write URL's body to FILE; an HTTP error is an error, lest we vendor a &#8220;404: Not Found&#8221; page."</span>
   <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not url.el: its cache sends If-Modified-Since, and a bodiless 304 isn't an article.
-</span>  (<span style="color: #a626a4;">unless</span> (zerop (call-process <span style="color: #50a14f;">"curl"</span> nil nil nil <span style="color: #50a14f;">"--fail"</span> <span style="color: #50a14f;">"--silent"</span> <span style="color: #50a14f;">"--show-error"</span> <span style="color: #50a14f;">"--location"</span>
-                               <span style="color: #50a14f;">"--max-time"</span> <span style="color: #50a14f;">"30"</span> <span style="color: #50a14f;">"--output"</span> file url))
-    (<span style="font-weight: bold;">error</span> <span style="color: #50a14f;">"curl couldn't fetch %s"</span> url)))
+</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Batch runs, as on CI, retry with backoff: one dropped request mustn't sink the build.  A live Emacs doesn't,
+</span>  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">lest an offline preview freeze for half a minute per URL.
+</span>  (<span style="color: #a626a4;">with-temp-buffer</span>
+    (<span style="color: #a626a4;">unless</span> (zerop (call-process <span style="color: #50a14f;">"curl"</span> nil t nil <span style="color: #50a14f;">"--fail"</span> <span style="color: #50a14f;">"--silent"</span> <span style="color: #50a14f;">"--show-error"</span> <span style="color: #50a14f;">"--location"</span>
+                                 <span style="color: #50a14f;">"--retry"</span> (<span style="color: #a626a4;">if</span> noninteractive <span style="color: #50a14f;">"5"</span> <span style="color: #50a14f;">"0"</span>) <span style="color: #50a14f;">"--retry-all-errors"</span>
+                                 <span style="color: #50a14f;">"--max-time"</span> <span style="color: #50a14f;">"30"</span> <span style="color: #50a14f;">"--output"</span> file url))
+      (<span style="font-weight: bold;">error</span> <span style="color: #50a14f;">"curl couldn't fetch %s: %s"</span> url (string-trim (buffer-string))))))
 
 (<span style="color: #a626a4;">defconst</span> <span style="color: #8b4513;">blog--redirect-axed-keywords</span> '(<span style="color: #50a14f;">"TITLE"</span> <span style="color: #50a14f;">"SUBTITLE"</span> <span style="color: #50a14f;">"AUTHOR"</span> <span style="color: #50a14f;">"DATE"</span> <span style="color: #50a14f;">"OPTIONS"</span> <span style="color: #50a14f;">"EXPORT_FILE_NAME"</span> <span style="color: #50a14f;">"TOC"</span>)
   <span style="color: #50a14f; font-style: italic;">"A :REDIRECT: source's file-level keywords that would clash with its article's synthetic ones."</span>)
@@ -2371,7 +2378,9 @@ Mirrors blog--preview-subtree but for files without #+article_style: multiple."<
                    (expand-file-name (concat (f-base buffer-file-name) <span style="color: #50a14f;">".html"</span>) root)
                  (concat (file-name-sans-extension buffer-file-name) <span style="color: #50a14f;">".html"</span>))))
     (message <span style="color: #50a14f;">"=&gt; Previewing standalone %s..."</span> (buffer-name))
-    (<span style="color: #a626a4;">let</span> ((blog--previewing t)) (org-export-to-file 'blog html))
+    (<span style="color: #a626a4;">let</span> ((blog--previewing t)
+          (org-export-use-babel t)) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">As in CI, so an article's own `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">org-defblock</span><span style="color: #a0a1a7;">'s take effect.
+</span>      (org-export-to-file 'blog html))
     (<span style="color: #a626a4;">when</span> (file-exists-p html)
       (blog--show-preview (concat <span style="color: #50a14f;">"file://"</span> html)))))
 
@@ -2402,7 +2411,9 @@ maintaining a stable [Org source | xwidget] side-by-side layout."</span>
              (info      (blog--find-info-by-slug slug all-infos))
              (html-out  (expand-file-name (concat slug <span style="color: #50a14f;">".html"</span>) blog-publish-directory)))
         (message <span style="color: #50a14f;">"=&gt; Previewing %s..."</span> title)
-        (<span style="color: #a626a4;">let</span> ((blog--previewing t)) (blog--publish-single-subtree (point) (buffer-file-name) info))
+        (<span style="color: #a626a4;">let</span> ((blog--previewing t)
+              (org-export-use-babel t)) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">As in CI, so an article's own `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">org-defblock</span><span style="color: #a0a1a7;">'s take effect.
+</span>          (blog--publish-single-subtree (point) (buffer-file-name) info))
         (<span style="color: #a626a4;">when</span> (file-exists-p html-out)
           <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">blog--show-preview reuses the existing xwidget window when present,
 </span>          <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">so the [Org | xwidget] split is stable across repeated saves.
@@ -6514,9 +6525,9 @@ disabled.
 
 Key             Binding
 -------------------------------------------------------------------------------
-C-RET		#&lt;interpreted-function D4C&gt;
+C-RET		#&lt;interpreted-function 77A&gt;
 
-C-x C-s		#&lt;interpreted-function D70&gt;
+C-x C-s		#&lt;interpreted-function CF2&gt;
 
 C-c i i		blog-insert-image
 C-c i s		blog-insert-screenshot</pre></template></abbr>.  As such, I cannot have my lines being too wide. I'll settle
