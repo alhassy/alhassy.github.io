@@ -858,28 +858,31 @@ Every save assigns missing slugs and section anchors, bumps the modified-stamp, 
 registry, validates slugs, and only then saves and previews.  kbd:C-RET starts a new article, and
 kbd:C-c_i_i / kbd:C-c_i_s insert images.
 #+begin_src emacs-lisp
+(defun blog--save-article ()
+  "Stamps, checks, saves, and previews the current article."
+  ;; Container slugs first, so :TITLE: overrides win over raw heading text.
+  (blog--assign-slugs)
+  (blog--ensure-useful-section-anchors current-prefix-arg)
+  (blog--bump-modified-stamp)
+  ;; Blog-wide checks are for blog files; a slug clash in ~/blog mustn't block saving another repo's .org.
+  (when (file-in-directory-p buffer-file-name blog-posts-directory)
+    (blog--refresh-posts)
+    (blog--validate-slugs))
+  (save-buffer)
+  (let* ((secs (car (benchmark-run 1
+                      (if (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone)))))
+         ;; Last, so the preview's own messages don't bury the reminder.
+         (warning (blog--warn-placeholder-ids)))
+    (when (and (> secs blog-slow-preview-seconds) (not (buffer-narrowed-p)))
+      (message "%s%s" (if warning (concat warning "; also, ") "")
+               (format "this preview took %.1fs; C-x n s narrows to the section at point, for a faster preview" secs)))))
+
 (defconst my/blogging-mode-map ;; Not defvar: reloading must refresh stale bindings.
   (let ((m (make-sparse-keymap)))
     (define-key m (kbd "C-x C-s")
                 (lambda ()
                   (interactive)
-                  ;; Container slugs first, so :TITLE: overrides win over raw heading text.
-                  (blog--assign-slugs)
-                  (blog--ensure-useful-section-anchors current-prefix-arg)
-                  (blog--bump-modified-stamp)
-                  ;; Blog-wide checks are for blog files; a slug clash in ~/blog mustn't block saving another repo's .org.
-                  (when (file-in-directory-p buffer-file-name blog-posts-directory)
-                    (blog--refresh-posts)
-                    (blog--validate-slugs))
-                  (save-buffer)
-                  (let* ((secs (car (benchmark-run 1
-                                      (if (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone)))))
-                         ;; Last, so the preview's own messages don't bury the reminder.
-                         (warning (blog--warn-placeholder-ids)))
-                    (when (and (> secs blog-slow-preview-seconds) (not (buffer-narrowed-p)))
-                      (message "%s%s" (if warning (concat warning "; also, ") "")
-                               (format "this preview took %.1fs; C-x n s narrows to the section at point, for a faster preview"
-                                       secs))))))
+                  (if (file-equal-p buffer-file-name (blog--index-file)) (blog--save-index) (blog--save-article))))
     (define-key m (kbd "C-RET")
                 (lambda ()
                   (interactive)
@@ -1142,6 +1145,28 @@ the site, yet turns the run red ---and so we hear of the regression.
   (should-not (seq-difference (seq-remove (lambda (p) (map-elt p "site_nav")) (blog--listed-posts))
                               (mapcan (lambda (topic) (copy-sequence (blog--topic-posts topic))) blog-topics))))
 
+(ert-deftest blog-index-rejects-mistakes ()
+  "Checks that a mistake in index.org is an error that leaves the settings alone."
+  (blog--refresh-posts)
+  (let ((source   (f-read-text (blog--index-file)))
+        (settings (lambda () (list blog-title blog-default-description blog-introduction blog-start-here blog-topics blog-series)))
+        (checks   (lambda (text)
+                    (let ((blog-posts-directory (make-temp-file "blog" t)))
+                      (unwind-protect (progn (f-write-text text 'utf-8 (blog--index-file)) (blog--read-index) (blog--validate-index))
+                        (delete-directory blog-posts-directory t))))))
+    (funcall checks source)
+    (pcase-dolist (`(,right . ,wrong) '(("#+title:" . "#+tittle:") ("* Series" . "* Serious") ("* Topics" . "* Topics\n* Extra")
+                                        ("- [[file:test.org]]" . "- test") ("| topic-arabic " . "|              ")
+                                        ("| arabic " . "|        ") (" :: " . " ") ("|--" . "| -")))
+      (let ((before (funcall settings)))
+        (should (s-contains? right source))
+        (should-error (funcall checks (string-replace right wrong source)) :type 'user-error)
+        (should (equal before (funcall settings)))))
+    ;; Well-formed, yet naming nothing.
+    (pcase-dolist (`(,right . ,wrong) '(("file:test.org" . "file:tset.org") ("karate" . "karaet")))
+      (should-error (funcall checks (string-replace right wrong source)) :type 'user-error))
+    (blog--refresh-posts)))
+
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
   (blog--refresh-posts)
@@ -1321,14 +1346,8 @@ flat from the root ---so basenames must be unique, as =blog--validate-slugs= che
 =blog--link= re-roots relative links; e.g., =../resources/foo.png= in =emacs/foo.org= ↦ =resources/foo.png=.
 
 #+begin_src emacs-lisp :exports code
-(defvar blog-title "Life & Computing Science"
-  "Title of the blog.")
-
 (defvar blog-url "https://alhassy.com"
   "URL of the blog.")
-
-(defconst blog-default-description "I learned something neat, and wanted to share!"
-  "The description of an article that declares none; feeds show it, whereas cards omit it.")
 
 (defun blog--url (&rest path)
   "PATH… ↦ its absolute URL on the blog; e.g., (blog--url \"tag-\" \"emacs\" \".html\")."
@@ -1367,6 +1386,133 @@ Skips hidden directories, `blog-publish-directory', and resources/ (vendored :RE
      root "\\`[^.#].*\\.org\\'" nil
      (lambda (dir) (not (or (member dir skip) (string-prefix-p "." (f-filename dir))))))))
 #+end_src
+** =index.org=: the settings we actually change
+:PROPERTIES:
+:CUSTOM_ID: indexorg-the-settings-we-actually-change
+:END:
+
+What the home page says ---who we are, where to start, the menu's topics, and the series--- is prose and data, not code.
+So it lives in [[https://github.com/alhassy/alhassy.github.io/blob/master/index.org][index.org]], and is written in Org.  By way of example, its =Series= heading reads:
+
+#+begin_src org :tangle no
+- org-special-block-extras :: [[file:projects.org::#org-special-block-extras]]
+#+end_src
+
+=blog--refresh-posts= reads it, so an edit takes effect on the next save or publish.  Typos don't ship: a missing,
+unknown, or malformed heading is an error, and so ---when publishing, or saving =index.org=--- is naming an
+article or tag that doesn't exist.  Saving =index.org= previews the home page.
+
+#+begin_src emacs-lisp
+(defvar blog-title nil
+  "Title of the blog; the #+title: of index.org.")
+
+(defvar blog-default-description nil
+  "The description of an article that declares none; feeds show it, whereas cards omit it.
+The #+default_description: of index.org.")
+
+(defvar blog-introduction nil
+  "Org text opening the home page; index.org's “Introduction”.")
+
+(defvar blog-start-here nil
+  "Slugs of the articles we'd hand a newcomer: atop the home page, and as fallbacks for “Read next”.
+Index.org's “Start here”.")
+
+(defvar blog-topics nil
+  "The site's menu of topics, each a list (NAME SLUG TAG…); a topic's page lists the articles with any of its tags.
+Index.org's “Topics”.")
+
+(defvar blog-series nil
+  "Alist of each series' tag and the slug of its lead article, whose card stands for the whole series.
+Index.org's “Series”.")
+
+(defun blog--index-file ()
+  "Returns the path of index.org, the site's settings."
+  (expand-file-name "index.org" blog-posts-directory))
+
+(defun blog--index-error (message &rest args)
+  "Signals that index.org is wrong, as MESSAGE formatted with ARGS says."
+  (user-error "index.org: %s" (apply #'format message args)))
+
+(defun blog--index-item-slug (item)
+  "Returns the slug of the article that list ITEM links to; e.g., “foo” for file:foo.org and for file:bar.org::#foo."
+  (let* ((link (org-element-map item 'link #'identity nil t))
+         (id   (and link (org-element-property :search-option link))))
+    (unless (and link (equal "file" (org-element-property :type link)))
+      (blog--index-error "each item needs a file: link to an article, unlike “%s”"
+                         (string-trim (org-element-interpret-data item))))
+    (if id (string-remove-prefix "#" id) (f-base (org-element-property :path link)))))
+
+(defun blog--index-topics (rows)
+  "Returns the topics, as in `blog-topics', of table ROWS (NAME PAGE TAGS); a row with only tags extends the one above."
+  (let (topics)
+    (pcase-dolist ((and row `(,name ,page ,tags)) rows)
+      (cond
+       ((seq-some #'string-empty-p (list name page))
+        (unless (and topics (string-empty-p (concat name page)))
+          (blog--index-error "a topic needs a name and a page, unlike “%s”" (s-join " | " row)))
+        (setcar topics (append (car topics) (split-string tags))))
+       (t (push `(,name ,page ,@(split-string tags)) topics))))
+    (dolist (topic topics)
+      (unless (cddr topic) (blog--index-error "the topic “%s” has no tags" (car topic))))
+    (nreverse topics)))
+
+(defun blog--read-index ()
+  "Sets the site's settings from index.org; errors, changing none, when a heading is missing, unknown, or malformed."
+  (with-temp-buffer
+    (insert-file-contents (blog--index-file))
+    (delay-mode-hooks (org-mode))
+    (let* ((expected '("Introduction" "Start here" "Topics" "Series"))
+           (sections (org-element-map (org-element-parse-buffer) 'headline
+                       (lambda (h) (cons (org-element-property :raw-value h) h))))
+           (items    (lambda (name) (org-element-map (map-elt sections name) 'item #'identity)))
+           (keyword  (lambda (key)
+                       (let ((value (blog--file-keyword nil key "")))
+                         (if (string-empty-p value) (blog--index-error "#+%s: is missing" key) value))))
+           (title       (funcall keyword "title"))
+           (description (funcall keyword "default_description")))
+      (unless (equal expected (mapcar #'car sections))
+        (blog--index-error "the headings must be %s; found %s" (s-join ", " expected) (s-join ", " (mapcar #'car sections))))
+      (let ((introduction (org-element-map (map-elt sections "Introduction") 'paragraph #'org-element-interpret-data))
+            (start-here   (mapcar #'blog--index-item-slug (funcall items "Start here")))
+            (topics       (when-let ((table (org-element-map (map-elt sections "Topics") 'table #'identity nil t)))
+                            (goto-char (org-element-property :contents-begin table))
+                            (blog--index-topics (remq 'hline (cdr (memq 'hline (org-table-to-lisp)))))))
+            (series       (mapcar (lambda (item)
+                                    (cons (if-let ((tag (org-element-property :tag item)))
+                                              (string-trim (org-element-interpret-data tag))
+                                            (blog--index-error "a series reads “- tag :: link”"))
+                                          (blog--index-item-slug item)))
+                                  (funcall items "Series"))))
+        (cl-loop for (name value) on `("Introduction" ,introduction "Start here" ,start-here "Topics" ,topics) by #'cddr
+                 unless value do (blog--index-error "“%s” is empty" name))
+        ;; Cached infos hold the old default.
+        (unless (equal description blog-default-description) (clrhash blog--file-infos-cache))
+        (setq blog-title title
+              blog-default-description description
+              blog-introduction (s-join "\n" introduction)
+              blog-start-here start-here
+              blog-topics topics
+              blog-series series)))))
+
+(defun blog--validate-index ()
+  "Checks that every article and tag that index.org names belongs to a listed article."
+  (dolist (slug (append blog-start-here (mapcar #'cdr blog-series)))
+    (unless (blog--find-posts (list slug))
+      (blog--index-error "“%s” is no listed article; is it a draft, renamed, or gone?" slug)))
+  (let ((tags (mapcar #'blog--tag-slug blog-tags)))
+    (dolist (tag (append (mapcan (lambda (topic) (copy-sequence (cddr topic))) blog-topics) (mapcar #'car blog-series)))
+      (unless (member tag tags) (blog--index-error "no listed article has the tag “%s”" tag)))))
+
+(defun blog--save-index ()
+  "Saves index.org, the current buffer, then checks it and previews the home page."
+  (save-buffer)
+  (blog--refresh-posts)
+  (blog--validate-index)
+  (make-directory blog-publish-directory t)
+  (let ((blog--previewing t)) (blog--export-home-page))
+  (blog--show-preview (concat "file://" (expand-file-name "index.html" blog-publish-directory))))
+#+end_src
+
 ** blog--info: Core helper to get the plist/JSON metadata about each post :details:
 :PROPERTIES:
 :CUSTOM_ID: blog-info-core-helper-to-get-the-plistjson-metadata-about-each-post
@@ -1972,14 +2118,6 @@ pages ---site_nav entries, unsorted (used for the nav bar)."
                                      (date-to-time (@date a)))))
           pages)))
 
-(defvar blog-topics
-  '(("Emacs & Lisp" "topic-emacs"       "emacs" "lisp" "org" "clojure")
-    ("Programming"  "topic-programming" "types" "testing" "program-proving" "dependent-types" "category-theory" "order-theory"
-     "repl-driven-development" "haskell" "agda" "java" "javascript" "typescript" "python" "vscode" "c" "frama-c")
-    ("Arabic"       "topic-arabic"      "arabic")
-    ("Life & Faith" "topic-life"        "life" "islam" "family" "karate"))
-  "The site's menu of topics, each a list (NAME SLUG TAG…); a topic's page lists the articles with any of its tags.")
-
 (defun blog--topic-posts (topic)
   "Returns the listed posts carrying any of TOPIC's tags, newest first."
   (seq-filter (lambda (post) (seq-intersection (mapcar #'blog--tag-slug (@tag-list post)) (cddr topic)))
@@ -1992,7 +2130,7 @@ interactively after editing :SITE_NAV: headings."
   (setq blog-page-preamble
         (concat
          "<div class=\"header\">\n"
-         "  <a href=\"https://alhassy.github.io/\" class=\"logo\">Life & Computing Science</a>\n"
+         "  <a href=\"https://alhassy.github.io/\" class=\"logo\">" (xml-escape-string blog-title) "</a>\n"
          "  <br/>\n"
          (mapconcat (-lambda ((name slug)) (format "  <a href=\"%s\">%s</a>\n" (blog--url slug) (xml-escape-string name)))
                     blog-topics "")
@@ -2003,7 +2141,8 @@ interactively after editing :SITE_NAV: headings."
          "</div>")))
 
 (defun blog--refresh-posts ()
-  "Recompute blog-posts, blog-pages, and blog-tags from source org files."
+  "Recompute the settings of index.org, then blog-posts, blog-pages, and blog-tags, from source org files."
+  (blog--read-index)
   (let ((result (blog--compute-posts-and-pages)))
     (setq blog-posts (car result))
     (setq blog-pages (cdr result))
@@ -2310,9 +2449,6 @@ see the source/history/support links up top ---nobody scrolls to the bottom."
      "\"https://alhassy.com/resources/badge-buy-me-a-coffee.svg\">"
      "</a>"
      "</center>")))
-
-(defvar blog-start-here '("test" "repl-driven-development" "org-special-block-extras" "arabic-roots" "PathCat")
-  "Slugs of the articles we'd hand a newcomer: atop the home page, and as fallbacks for “Read next”.")
 
 (defun blog--find-posts (slugs)
   "Returns the listed posts with the given SLUGS, in that order, omitting any that don't exist."
@@ -2661,6 +2797,15 @@ broken image.  [[file:arabic-roots.org][Arabic Roots]] explains its design.
    (format "<a href=\"%s\" class=\"tooltip\" title=\"%s\"><img src=\"%s\" height=50></a>" url label url)))
 #+end_src
 
+=[[tip:⟨explanation⟩][⟨text⟩]]= shows the text with a dotted underline, and its plain-text explanation on hover; e.g.,
+the greeting opening the home page.
+
+#+begin_src emacs-lisp
+(org-deflink tip (label &optional description)
+ "Show the description, with the label as its tooltip."
+ (format "<abbr title=\"%s\">%s</abbr>" (string-replace "---" "&mdash;" (xml-escape-string label)) (or description label)))
+#+end_src
+
 The Arabic articles cite =doc:arabic-root= and friends, from [[file:arabic-glossary.org][the glossary of Arabic linguistic terms]];
 registering it here lets every article, on every machine, resolve them.
 
@@ -2834,7 +2979,7 @@ Where the =𝓍ᵢ= are the lines referenced by =𝓍𝓈=.
 I want to have a nice banner at the top of every page, which should link
 to useful parts of my blog.
 
-Its links are data: first the topics of =blog-topics=, then each container subtree marked =:SITE_NAV: t=;
+Its links are data: first the topics of =index.org=, then each container subtree marked =:SITE_NAV: t=;
 see §[[#site-nav-section][SITE_NAV]].
 
 I want to style it as follows:
@@ -3402,22 +3547,14 @@ menu, one =tag-⟨tag⟩.html= per tag, =tags.html= listing those, and their RSS
 doc:blog-make-index-page renders ~index.html~: who we are, where to start, then one compact card per article, with
 its title, date, description, and tags; and an image only when the article chose one, lest every card look alike.
 
-- /Topics/ are data: =blog-topics= names each one and the tags it gathers, and the menu links to its page.
-- /Series/ take one card.  By way of example, a dozen articles document org-special-block-extras, so =blog-series=
-  has the home and topic pages show the lead article alone, linking to the rest.
+- /The opening/, topics, and series are data, from §[[#indexorg-the-settings-we-actually-change][index.org]].
+- /Topics/ each name the tags they gather, and the menu links to their pages.
+- /Series/ take one card.  By way of example, a dozen articles document org-special-block-extras, so
+  =blog-series= has the home and topic pages show the lead article alone, linking to the rest.
 - /Filtering/ happens in the browser: each card carries its searchable text.  A series' tucked-away articles are
   on the page too, merely hidden, so a filter finds them.
 
 #+begin_src emacs-lisp -n
-(defconst blog--introduction
-  "<abbr title=\"“Peace be upon you!” (سلامٌ عليكم) &mdash;the greeting Muslims share, much like “hello”.\">Salamun Alaykum!</abbr>
-I'm <a href=\"https://alhassy.com/about\">Musa Al-hassy</a>, a computing scientist who enjoys Emacs, types, and proofs.
-Here I write up what I learn, from Lisp and category theory to Arabic, faith, and family."
-  "The two sentences opening the home page, as HTML.")
-
-(defvar blog-series '(("org-special-block-extras" . "org-special-block-extras"))
-  "Alist of each series' tag and the slug of its lead article, whose card stands for the whole series.")
-
 (defun blog--series-rest (post posts)
   "Returns the POSTS that POST's card stands for: the rest of the series it leads, or nil when it leads none."
   (when-let ((tag (car (rassoc (or (@slug post) (@file post)) blog-series))))
@@ -3477,13 +3614,10 @@ Here I write up what I learn, from Lisp and category theory to Arabic, faith, an
   "Script showing only the cards that contain every word in the filter box.")
 
 (defun blog--start-here ()
-  "Returns the HTML of the home page's opening: the introduction, then `blog-start-here'; errors if one of those is gone."
-  (let ((posts (blog--find-posts blog-start-here)))
-    (unless (= (length posts) (length blog-start-here))
-      (user-error "blog-start-here names an article that is a draft, renamed, or gone; found only: %s" (mapcar #'@title posts)))
-    (concat "<p class=\"introduction\">" blog--introduction "</p>\n"
-            "<nav class=\"start-here\"><strong>Start here</strong>\n" (blog--links-list posts) "</nav>\n"
-            "<h2 class=\"latest\">Latest articles</h2>\n")))
+  "Returns the HTML of the home page's opening: `blog-introduction', then `blog-start-here'."
+  (concat "<div class=\"introduction\">" (org-export-string-as blog-introduction 'blog-page t '(:with-toc nil)) "</div>\n"
+          "<nav class=\"start-here\"><strong>Start here</strong>\n" (blog--links-list (blog--find-posts blog-start-here)) "</nav>\n"
+          "<h2 class=\"latest\">Latest articles</h2>\n"))
 
 (defun blog--tags-html ()
   "Returns the HTML list of every tag, each linking to its page, with its number of articles."
@@ -3529,12 +3663,16 @@ The caller kills the buffer when done."
       (with-current-buffer buf (set-buffer-modified-p nil))
       (kill-buffer buf))))
 
+(defun blog--export-home-page ()
+  "Exports index.html."
+  (blog--export-page "index.html" blog-title
+                     (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
+                     :rss "rss.xml"))
+
 (defun blog-make-index-page ()
   "Exports index.html, tags.html, a page per topic and per tag, and the unlisted drafts.html."
   (cl-flet ((heading (text) (format "<h1 class=\"post-title page-title\">%s</h1>\n" (xml-escape-string text))))
-    (blog--export-page "index.html" blog-title
-                       (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
-                       :rss "rss.xml")
+    (blog--export-home-page)
     (blog--export-page "tags.html" "All tags" (concat (heading "All tags") (blog--tags-html)))
     ;; Unlisted like the drafts it lists: linked from nowhere, noindex, and no feed.
     (blog--export-page "drafts.html" "Drafts"
@@ -3571,7 +3709,7 @@ h2.latest { font-size: 1.4em; margin-top: 1.5em; }
 .card-filter input { width: 100%; box-sizing: border-box; padding: 0.6em 1em; font-size: 1em;
                      border: 1px solid #bbb; border-radius: 10px; }
 .introduction { font-size: 1.15em; }
-.introduction abbr { text-decoration: underline dotted; cursor: help; }
+abbr[title] { text-decoration: underline dotted; cursor: help; }
 .start-here, .read-next { background: #e3f3e6; border-radius: 12px; padding: 0.8em 1.2em; margin: 1em 0; }
 .start-here li, .read-next li { margin: 0.4em 0; }
 .page-title { text-align: center; }
@@ -3801,6 +3939,7 @@ Dispatches on #+article_style: per file:
             (blog--vendor-one-redirect (or (map-elt info "redirect-slug") (map-elt info "slug")) redirect)))))
     (blog--refresh-posts)
     (blog--validate-slugs)
+    (blog--validate-index)
     (dolist (f (seq-filter #'blog--publishable-p (blog--org-files)))
       (with-current-buffer (find-file-noselect f)
         ;; badge:/doc:/tweet: links in articles are registered as Org link types
