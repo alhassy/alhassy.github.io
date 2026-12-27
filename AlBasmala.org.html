@@ -866,28 +866,31 @@ Every save assigns missing slugs and section anchors, bumps the modified-stamp, 
 registry, validates slugs, and only then saves and previews.  &#12308;<a href="kbd:C-RET">C-RE</a>T&#12309; starts a new article, and
 &#12308;<a href="kbd:C-c_i_i">C-c</a> <a href="kbd:C-c_i_i">i</a> i&#12309; / &#12308;<a href="kbd:C-c_i_s">C-c</a> <a href="kbd:C-c_i_s">i</a> s&#12309; insert images.
 <span style="color: #a0a1a7;">#+begin_src emacs-lisp
-</span>(<span style="color: #a626a4;">defconst</span> <span style="color: #8b4513;">my/blogging-mode-map</span> <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not defvar: reloading must refresh stale bindings.
+</span>(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--save-article</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Stamps, checks, saves, and previews the current article."</span>
+  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Container slugs first, so :TITLE: overrides win over raw heading text.
+</span>  (blog--assign-slugs)
+  (blog--ensure-useful-section-anchors current-prefix-arg)
+  (blog--bump-modified-stamp)
+  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Blog-wide checks are for blog files; a slug clash in ~/blog mustn't block saving another repo's .org.
+</span>  (<span style="color: #a626a4;">when</span> (file-in-directory-p buffer-file-name blog-posts-directory)
+    (blog--refresh-posts)
+    (blog--validate-slugs))
+  (save-buffer)
+  (<span style="color: #a626a4;">let*</span> ((secs (car (<span style="color: #a626a4;">benchmark-run</span> 1
+                      (<span style="color: #a626a4;">if</span> (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone)))))
+         <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Last, so the preview's own messages don't bury the reminder.
+</span>         (warning (blog--warn-placeholder-ids)))
+    (<span style="color: #a626a4;">when</span> (<span style="color: #a626a4;">and</span> (&gt; secs blog-slow-preview-seconds) (not (buffer-narrowed-p)))
+      (message <span style="color: #50a14f;">"%s%s"</span> (<span style="color: #a626a4;">if</span> warning (concat warning <span style="color: #50a14f;">"; also, "</span>) <span style="color: #50a14f;">""</span>)
+               (format <span style="color: #50a14f;">"this preview took %.1fs; C-x n s narrows to the section at point, for a faster preview"</span> secs)))))
+
+(<span style="color: #a626a4;">defconst</span> <span style="color: #8b4513;">my/blogging-mode-map</span> <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not defvar: reloading must refresh stale bindings.
 </span>  (<span style="color: #a626a4;">let</span> ((m (make-sparse-keymap)))
     (define-key m (kbd <span style="color: #50a14f;">"C-x C-s"</span>)
                 (<span style="color: #a626a4;">lambda</span> ()
                   (<span style="color: #a626a4;">interactive</span>)
-                  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Container slugs first, so :TITLE: overrides win over raw heading text.
-</span>                  (blog--assign-slugs)
-                  (blog--ensure-useful-section-anchors current-prefix-arg)
-                  (blog--bump-modified-stamp)
-                  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Blog-wide checks are for blog files; a slug clash in ~/blog mustn't block saving another repo's .org.
-</span>                  (<span style="color: #a626a4;">when</span> (file-in-directory-p buffer-file-name blog-posts-directory)
-                    (blog--refresh-posts)
-                    (blog--validate-slugs))
-                  (save-buffer)
-                  (<span style="color: #a626a4;">let*</span> ((secs (car (<span style="color: #a626a4;">benchmark-run</span> 1
-                                      (<span style="color: #a626a4;">if</span> (blog--multiple-style-p) (blog--preview-subtree) (blog--preview-standalone)))))
-                         <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Last, so the preview's own messages don't bury the reminder.
-</span>                         (warning (blog--warn-placeholder-ids)))
-                    (<span style="color: #a626a4;">when</span> (<span style="color: #a626a4;">and</span> (&gt; secs blog-slow-preview-seconds) (not (buffer-narrowed-p)))
-                      (message <span style="color: #50a14f;">"%s%s"</span> (<span style="color: #a626a4;">if</span> warning (concat warning <span style="color: #50a14f;">"; also, "</span>) <span style="color: #50a14f;">""</span>)
-                               (format <span style="color: #50a14f;">"this preview took %.1fs; C-x n s narrows to the section at point, for a faster preview"</span>
-                                       secs))))))
+                  (<span style="color: #a626a4;">if</span> (file-equal-p buffer-file-name (blog--index-file)) (blog--save-index) (blog--save-article))))
     (define-key m (kbd <span style="color: #50a14f;">"C-RET"</span>)
                 (<span style="color: #a626a4;">lambda</span> ()
                   (<span style="color: #a626a4;">interactive</span>)
@@ -1150,6 +1153,28 @@ the site, yet turns the run red ---and so we hear of the regression.
   (should-not (seq-difference (seq-remove (<span style="color: #a626a4;">lambda</span> (p) (map-elt p <span style="color: #50a14f;">"site_nav"</span>)) (blog--listed-posts))
                               (mapcan (<span style="color: #a626a4;">lambda</span> (topic) (copy-sequence (blog--topic-posts topic))) blog-topics))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-index-rejects-mistakes</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a mistake in index.org is an error that leaves the settings alone."</span>
+  (blog--refresh-posts)
+  (<span style="color: #a626a4;">let</span> ((source   (f-read-text (blog--index-file)))
+        (settings (<span style="color: #a626a4;">lambda</span> () (list blog-title blog-default-description blog-introduction blog-start-here blog-topics blog-series)))
+        (checks   (<span style="color: #a626a4;">lambda</span> (text)
+                    (<span style="color: #a626a4;">let</span> ((blog-posts-directory (make-temp-file <span style="color: #50a14f;">"blog"</span> t)))
+                      (<span style="color: #a626a4;">unwind-protect</span> (<span style="color: #a626a4;">progn</span> (f-write-text text 'utf-8 (blog--index-file)) (blog--read-index) (blog--validate-index))
+                        (delete-directory blog-posts-directory t))))))
+    (funcall checks source)
+    (<span style="color: #a626a4;">pcase-dolist</span> (`(,right . ,wrong) '((<span style="color: #50a14f;">"#+title:"</span> . <span style="color: #50a14f;">"#+tittle:"</span>) (<span style="color: #50a14f;">"* Series"</span> . <span style="color: #50a14f;">"* Serious"</span>) (<span style="color: #50a14f;">"* Topics"</span> . <span style="color: #50a14f;">"* Topics\n* Extra"</span>)
+                                        (<span style="color: #50a14f;">"- <a href="file:test.org">[[file:test.org]]</a>"</span> . <span style="color: #50a14f;">"- test"</span>) (<span style="color: #50a14f;">"| topic-arabic "</span> . <span style="color: #50a14f;">"|              "</span>)
+                                        (<span style="color: #50a14f;">"| arabic "</span> . <span style="color: #50a14f;">"|        "</span>) (<span style="color: #50a14f;">" :: "</span> . <span style="color: #50a14f;">" "</span>) (<span style="color: #50a14f;">"|--"</span> . <span style="color: #50a14f;">"| -"</span>)))
+      (<span style="color: #a626a4;">let</span> ((before (funcall settings)))
+        (should (s-contains? right source))
+        (should-error (funcall checks (string-replace right wrong source)) <span style="color: #e44649;">:type</span> 'user-error)
+        (should (equal before (funcall settings)))))
+    <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Well-formed, yet naming nothing.
+</span>    (<span style="color: #a626a4;">pcase-dolist</span> (`(,right . ,wrong) '((<span style="color: #50a14f;">"<a href="file:test.org">file:test.org</a>"</span> . <span style="color: #50a14f;">"<a href="file:tset.org">file:tset.org</a>"</span>) (<span style="color: #50a14f;">"karate"</span> . <span style="color: #50a14f;">"karaet"</span>)))
+      (should-error (funcall checks (string-replace right wrong source)) <span style="color: #e44649;">:type</span> 'user-error))
+    (blog--refresh-posts)))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-read-next-suggests-three-others</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that each article suggests three distinct articles, none being itself."</span>
   (blog--refresh-posts)
@@ -1329,14 +1354,8 @@ flat from the root ---so basenames must be unique, as =blog--validate-slugs= che
 =blog--link= re-roots relative links; e.g., =../resources/foo.png= in =emacs/foo.org= &#8614; =resources/foo.png=.
 
 <span style="color: #a0a1a7;">#+begin_src emacs-lisp :exports code
-</span>(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-title</span> <span style="color: #50a14f;">"Life &amp; Computing Science"</span>
-  <span style="color: #50a14f; font-style: italic;">"Title of the blog."</span>)
-
-(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-url</span> <span style="color: #50a14f;">"<a href="https://alhassy.com">https://alhassy.com</a>"</span>
+</span>(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-url</span> <span style="color: #50a14f;">"<a href="https://alhassy.com">https://alhassy.com</a>"</span>
   <span style="color: #50a14f; font-style: italic;">"URL of the blog."</span>)
-
-(<span style="color: #a626a4;">defconst</span> <span style="color: #8b4513;">blog-default-description</span> <span style="color: #50a14f;">"I learned something neat, and wanted to share!"</span>
-  <span style="color: #50a14f; font-style: italic;">"The description of an article that declares none; feeds show it, whereas cards omit it."</span>)
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--url</span> (<span style="color: #c18401;">&amp;rest</span> path)
   <span style="color: #50a14f; font-style: italic;">"PATH&#8230; &#8614; its absolute URL on the blog; e.g., (blog--url \"tag-\" \"emacs\" \".html\")."</span>
@@ -1375,7 +1394,134 @@ Skips hidden directories, `</span><span style="color: #50a14f; font-weight: bold
      root <span style="color: #50a14f;">"\\`[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">.#].*\\.org\\'"</span> nil
      (<span style="color: #a626a4;">lambda</span> (dir) (not (<span style="color: #a626a4;">or</span> (member dir skip) (string-prefix-p <span style="color: #50a14f;">"."</span> (f-filename dir))))))))
 <span style="color: #a0a1a7;">#+end_src
-</span><span style="color: #8b4513; font-weight: bold;">** blog--info: Core helper to get the plist/JSON metadata about each post </span><span style="color: #8b4513; font-weight: bold;">:details:</span>
+</span><span style="color: #8b4513; font-weight: bold;">** </span><span style="color: #8b4513; font-weight: bold;">=index.org=</span><span style="color: #8b4513; font-weight: bold;">: the settings we actually change</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">indexorg-the-settings-we-actually-change</span>
+<span style="font-weight: bold;">:END:</span>
+
+What the home page says ---who we are, where to start, the menu's topics, and the series--- is prose and data, not code.
+So it lives in <span style="text-decoration: underline;"><a href="https://github.com/alhassy/alhassy.github.io/blob/master/index.org">index.org</a></span>, and is written in Org.  By way of example, its =Series= heading reads:
+
+<span style="color: #a0a1a7;">#+begin_src org :tangle no
+</span>- <span style="font-weight: bold;">org-special-block-extras ::</span> <span style="text-decoration: underline;"><a href="file:projects.org::#org-special-block-extras">[[file:projects.org::#org-special-block-extras]]</a></span>
+<span style="color: #a0a1a7;">#+end_src
+</span>
+=blog--refresh-posts= reads it, so an edit takes effect on the next save or publish.  Typos don't ship: a missing,
+unknown, or malformed heading is an error, and so ---when publishing, or saving =index.org=--- is naming an
+article or tag that doesn't exist.  Saving =index.org= previews the home page.
+
+<span style="color: #a0a1a7;">#+begin_src emacs-lisp
+</span>(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-title</span> nil
+  <span style="color: #50a14f; font-style: italic;">"Title of the blog; the #+title: of index.org."</span>)
+
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-default-description</span> nil
+  <span style="color: #50a14f; font-style: italic;">"The description of an article that declares none; feeds show it, whereas cards omit it.
+The #+default_description: of index.org."</span>)
+
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-introduction</span> nil
+  <span style="color: #50a14f; font-style: italic;">"Org text opening the home page; index.org's &#8220;Introduction&#8221;."</span>)
+
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-start-here</span> nil
+  <span style="color: #50a14f; font-style: italic;">"Slugs of the articles we'd hand a newcomer: atop the home page, and as fallbacks for &#8220;Read next&#8221;.
+Index.org's &#8220;Start here&#8221;."</span>)
+
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-topics</span> nil
+  <span style="color: #50a14f; font-style: italic;">"The site's menu of topics, each a list (NAME SLUG TAG&#8230;); a topic's page lists the articles with any of its tags.
+Index.org's &#8220;Topics&#8221;."</span>)
+
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-series</span> nil
+  <span style="color: #50a14f; font-style: italic;">"Alist of each series' tag and the slug of its lead article, whose card stands for the whole series.
+Index.org's &#8220;Series&#8221;."</span>)
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--index-file</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Returns the path of index.org, the site's settings."</span>
+  (expand-file-name <span style="color: #50a14f;">"index.org"</span> blog-posts-directory))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--index-error</span> (message <span style="color: #c18401;">&amp;rest</span> args)
+  <span style="color: #50a14f; font-style: italic;">"Signals that index.org is wrong, as MESSAGE formatted with ARGS says."</span>
+  (<span style="font-weight: bold;">user-error</span> <span style="color: #50a14f;">"index.org: %s"</span> (apply #'format message args)))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--index-item-slug</span> (item)
+  <span style="color: #50a14f; font-style: italic;">"Returns the slug of the article that list ITEM links to; e.g., &#8220;foo&#8221; for <a href="file:foo.org">file:foo.org</a> and for <a href="file:bar.org::#foo">file:bar.org::#foo</a>."</span>
+  (<span style="color: #a626a4;">let*</span> ((link (org-element-map item 'link #'identity nil t))
+         (id   (<span style="color: #a626a4;">and</span> link (org-element-property <span style="color: #e44649;">:search-option</span> link))))
+    (<span style="color: #a626a4;">unless</span> (<span style="color: #a626a4;">and</span> link (equal <span style="color: #50a14f;">"file"</span> (org-element-property <span style="color: #e44649;">:type</span> link)))
+      (blog--index-error <span style="color: #50a14f;">"each item needs a file: link to an article, unlike &#8220;%s&#8221;"</span>
+                         (string-trim (org-element-interpret-data item))))
+    (<span style="color: #a626a4;">if</span> id (string-remove-prefix <span style="color: #50a14f;">"#"</span> id) (f-base (org-element-property <span style="color: #e44649;">:path</span> link)))))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--index-topics</span> (rows)
+  <span style="color: #50a14f; font-style: italic;">"Returns the topics, as in `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-topics</span><span style="color: #50a14f; font-style: italic;">', of table ROWS (NAME PAGE TAGS); a row with only tags extends the one above."</span>
+  (<span style="color: #a626a4;">let</span> (topics)
+    (<span style="color: #a626a4;">pcase-dolist</span> ((<span style="color: #a626a4;">and</span> row `(,name ,page ,tags)) rows)
+      (<span style="color: #a626a4;">cond</span>
+       ((seq-some #'string-empty-p (list name page))
+        (<span style="color: #a626a4;">unless</span> (<span style="color: #a626a4;">and</span> topics (string-empty-p (concat name page)))
+          (blog--index-error <span style="color: #50a14f;">"a topic needs a name and a page, unlike &#8220;%s&#8221;"</span> (s-join <span style="color: #50a14f;">" | "</span> row)))
+        (setcar topics (append (car topics) (split-string tags))))
+       (t (<span style="color: #a626a4;">push</span> `(,name ,page ,@(split-string tags)) topics))))
+    (<span style="color: #a626a4;">dolist</span> (topic topics)
+      (<span style="color: #a626a4;">unless</span> (cddr topic) (blog--index-error <span style="color: #50a14f;">"the topic &#8220;%s&#8221; has no tags"</span> (car topic))))
+    (nreverse topics)))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--read-index</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Sets the site's settings from index.org; errors, changing none, when a heading is missing, unknown, or malformed."</span>
+  (<span style="color: #a626a4;">with-temp-buffer</span>
+    (insert-file-contents (blog--index-file))
+    (<span style="color: #a626a4;">delay-mode-hooks</span> (org-mode))
+    (<span style="color: #a626a4;">let*</span> ((expected '(<span style="color: #50a14f;">"Introduction"</span> <span style="color: #50a14f;">"Start here"</span> <span style="color: #50a14f;">"Topics"</span> <span style="color: #50a14f;">"Series"</span>))
+           (sections (org-element-map (org-element-parse-buffer) 'headline
+                       (<span style="color: #a626a4;">lambda</span> (h) (cons (org-element-property <span style="color: #e44649;">:raw-value</span> h) h))))
+           (items    (<span style="color: #a626a4;">lambda</span> (name) (org-element-map (map-elt sections name) 'item #'identity)))
+           (keyword  (<span style="color: #a626a4;">lambda</span> (key)
+                       (<span style="color: #a626a4;">let</span> ((value (blog--file-keyword nil key <span style="color: #50a14f;">""</span>)))
+                         (<span style="color: #a626a4;">if</span> (string-empty-p value) (blog--index-error <span style="color: #50a14f;">"#+%s: is missing"</span> key) value))))
+           (title       (funcall keyword <span style="color: #50a14f;">"title"</span>))
+           (description (funcall keyword <span style="color: #50a14f;">"default_description"</span>)))
+      (<span style="color: #a626a4;">unless</span> (equal expected (mapcar #'car sections))
+        (blog--index-error <span style="color: #50a14f;">"the headings must be %s; found %s"</span> (s-join <span style="color: #50a14f;">", "</span> expected) (s-join <span style="color: #50a14f;">", "</span> (mapcar #'car sections))))
+      (<span style="color: #a626a4;">let</span> ((introduction (org-element-map (map-elt sections <span style="color: #50a14f;">"Introduction"</span>) 'paragraph #'org-element-interpret-data))
+            (start-here   (mapcar #'blog--index-item-slug (funcall items <span style="color: #50a14f;">"Start here"</span>)))
+            (topics       (<span style="color: #a626a4;">when-let</span> ((table (org-element-map (map-elt sections <span style="color: #50a14f;">"Topics"</span>) 'table #'identity nil t)))
+                            (goto-char (org-element-property <span style="color: #e44649;">:contents-begin</span> table))
+                            (blog--index-topics (remq 'hline (cdr (memq 'hline (org-table-to-lisp)))))))
+            (series       (mapcar (<span style="color: #a626a4;">lambda</span> (item)
+                                    (cons (<span style="color: #a626a4;">if-let</span> ((tag (org-element-property <span style="color: #e44649;">:tag</span> item)))
+                                              (string-trim (org-element-interpret-data tag))
+                                            (blog--index-error <span style="color: #50a14f;">"a series reads &#8220;- tag :: link&#8221;"</span>))
+                                          (blog--index-item-slug item)))
+                                  (funcall items <span style="color: #50a14f;">"Series"</span>))))
+        (<span style="color: #a626a4;">cl-loop</span> for (name value) on `(<span style="color: #50a14f;">"Introduction"</span> ,introduction <span style="color: #50a14f;">"Start here"</span> ,start-here <span style="color: #50a14f;">"Topics"</span> ,topics) by #'cddr
+                 unless value do (blog--index-error <span style="color: #50a14f;">"&#8220;%s&#8221; is empty"</span> name))
+        <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Cached infos hold the old default.
+</span>        (<span style="color: #a626a4;">unless</span> (equal description blog-default-description) (clrhash blog--file-infos-cache))
+        (<span style="color: #a626a4;">setq</span> blog-title title
+              blog-default-description description
+              blog-introduction (s-join <span style="color: #50a14f;">"\n"</span> introduction)
+              blog-start-here start-here
+              blog-topics topics
+              blog-series series)))))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--validate-index</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that every article and tag that index.org names belongs to a listed article."</span>
+  (<span style="color: #a626a4;">dolist</span> (slug (append blog-start-here (mapcar #'cdr blog-series)))
+    (<span style="color: #a626a4;">unless</span> (blog--find-posts (list slug))
+      (blog--index-error <span style="color: #50a14f;">"&#8220;%s&#8221; is no listed article; is it a draft, renamed, or gone?"</span> slug)))
+  (<span style="color: #a626a4;">let</span> ((tags (mapcar #'blog--tag-slug blog-tags)))
+    (<span style="color: #a626a4;">dolist</span> (tag (append (mapcan (<span style="color: #a626a4;">lambda</span> (topic) (copy-sequence (cddr topic))) blog-topics) (mapcar #'car blog-series)))
+      (<span style="color: #a626a4;">unless</span> (member tag tags) (blog--index-error <span style="color: #50a14f;">"no listed article has the tag &#8220;%s&#8221;"</span> tag)))))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--save-index</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Saves index.org, the current buffer, then checks it and previews the home page."</span>
+  (save-buffer)
+  (blog--refresh-posts)
+  (blog--validate-index)
+  (make-directory blog-publish-directory t)
+  (<span style="color: #a626a4;">let</span> ((blog--previewing t)) (blog--export-home-page))
+  (blog--show-preview (concat <span style="color: #50a14f;">"<a href="file://">file://</a>"</span> (expand-file-name <span style="color: #50a14f;">"index.html"</span> blog-publish-directory))))
+<span style="color: #a0a1a7;">#+end_src
+</span>
+<span style="color: #8b4513; font-weight: bold;">** blog--info: Core helper to get the plist/JSON metadata about each post </span><span style="color: #8b4513; font-weight: bold;">:details:</span>
 <span style="font-weight: bold;">:PROPERTIES:</span>
 <span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">blog-info-core-helper-to-get-the-plistjson-metadata-about-each-post</span>
 <span style="font-weight: bold;">:END:</span>
@@ -1980,14 +2126,6 @@ pages ---site_nav entries, unsorted (used for the nav bar)."</span>
                                      (date-to-time (@date a)))))
           pages)))
 
-(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-topics</span>
-  '((<span style="color: #50a14f;">"Emacs &amp; Lisp"</span> <span style="color: #50a14f;">"topic-emacs"</span>       <span style="color: #50a14f;">"emacs"</span> <span style="color: #50a14f;">"lisp"</span> <span style="color: #50a14f;">"org"</span> <span style="color: #50a14f;">"clojure"</span>)
-    (<span style="color: #50a14f;">"Programming"</span>  <span style="color: #50a14f;">"topic-programming"</span> <span style="color: #50a14f;">"types"</span> <span style="color: #50a14f;">"testing"</span> <span style="color: #50a14f;">"program-proving"</span> <span style="color: #50a14f;">"dependent-types"</span> <span style="color: #50a14f;">"category-theory"</span> <span style="color: #50a14f;">"order-theory"</span>
-     <span style="color: #50a14f;">"repl-driven-development"</span> <span style="color: #50a14f;">"haskell"</span> <span style="color: #50a14f;">"agda"</span> <span style="color: #50a14f;">"java"</span> <span style="color: #50a14f;">"javascript"</span> <span style="color: #50a14f;">"typescript"</span> <span style="color: #50a14f;">"python"</span> <span style="color: #50a14f;">"vscode"</span> <span style="color: #50a14f;">"c"</span> <span style="color: #50a14f;">"frama-c"</span>)
-    (<span style="color: #50a14f;">"Arabic"</span>       <span style="color: #50a14f;">"topic-arabic"</span>      <span style="color: #50a14f;">"arabic"</span>)
-    (<span style="color: #50a14f;">"Life &amp; Faith"</span> <span style="color: #50a14f;">"topic-life"</span>        <span style="color: #50a14f;">"life"</span> <span style="color: #50a14f;">"islam"</span> <span style="color: #50a14f;">"family"</span> <span style="color: #50a14f;">"karate"</span>))
-  <span style="color: #50a14f; font-style: italic;">"The site's menu of topics, each a list (NAME SLUG TAG&#8230;); a topic's page lists the articles with any of its tags."</span>)
-
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--topic-posts</span> (topic)
   <span style="color: #50a14f; font-style: italic;">"Returns the listed posts carrying any of TOPIC's tags, newest first."</span>
   (seq-filter (<span style="color: #a626a4;">lambda</span> (post) (seq-intersection (mapcar #'blog--tag-slug (@tag-list post)) (cddr topic)))
@@ -2000,7 +2138,7 @@ interactively after editing :SITE_NAV: headings."</span>
   (<span style="color: #a626a4;">setq</span> blog-page-preamble
         (concat
          <span style="color: #50a14f;">"&lt;div class=\"header\"&gt;\n"</span>
-         <span style="color: #50a14f;">"  &lt;a href=\"<a href="https://alhassy.github.io/">https://alhassy.github.io/</a>\" class=\"logo\"&gt;Life &amp; Computing Science&lt;/a&gt;\n"</span>
+         <span style="color: #50a14f;">"  &lt;a href=\"<a href="https://alhassy.github.io/">https://alhassy.github.io/</a>\" class=\"logo\"&gt;"</span> (xml-escape-string blog-title) <span style="color: #50a14f;">"&lt;/a&gt;\n"</span>
          <span style="color: #50a14f;">"  &lt;br/&gt;\n"</span>
          (mapconcat (<span style="color: #a626a4;">-lambda</span> ((name slug)) (format <span style="color: #50a14f;">"  &lt;a href=\"%s\"&gt;%s&lt;/a&gt;\n"</span> (blog--url slug) (xml-escape-string name)))
                     blog-topics <span style="color: #50a14f;">""</span>)
@@ -2011,7 +2149,8 @@ interactively after editing :SITE_NAV: headings."</span>
          <span style="color: #50a14f;">"&lt;/div&gt;"</span>)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--refresh-posts</span> ()
-  <span style="color: #50a14f; font-style: italic;">"Recompute blog-posts, blog-pages, and blog-tags from source org files."</span>
+  <span style="color: #50a14f; font-style: italic;">"Recompute the settings of index.org, then blog-posts, blog-pages, and blog-tags, from source org files."</span>
+  (blog--read-index)
   (<span style="color: #a626a4;">let</span> ((result (blog--compute-posts-and-pages)))
     (<span style="color: #a626a4;">setq</span> blog-posts (car result))
     (<span style="color: #a626a4;">setq</span> blog-pages (cdr result))
@@ -2318,9 +2457,6 @@ see the source/history/support links up top ---nobody scrolls to the bottom."</s
      <span style="color: #50a14f;">"\"<a href="https://alhassy.com/resources/badge-buy-me-a-coffee.svg">https://alhassy.com/resources/badge-buy-me-a-coffee.svg</a>\"&gt;"</span>
      <span style="color: #50a14f;">"&lt;/a&gt;"</span>
      <span style="color: #50a14f;">"&lt;/center&gt;"</span>)))
-
-(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-start-here</span> '(<span style="color: #50a14f;">"test"</span> <span style="color: #50a14f;">"repl-driven-development"</span> <span style="color: #50a14f;">"org-special-block-extras"</span> <span style="color: #50a14f;">"arabic-roots"</span> <span style="color: #50a14f;">"PathCat"</span>)
-  <span style="color: #50a14f; font-style: italic;">"Slugs of the articles we'd hand a newcomer: atop the home page, and as fallbacks for &#8220;Read next&#8221;."</span>)
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--find-posts</span> (slugs)
   <span style="color: #50a14f; font-style: italic;">"Returns the listed posts with the given SLUGS, in that order, omitting any that don't exist."</span>
@@ -2669,6 +2805,15 @@ broken image.  <span style="text-decoration: underline;"><a href="file:arabic-ro
    (format <span style="color: #50a14f;">"&lt;a href=\"%s\" class=\"tooltip\" title=\"%s\"&gt;&lt;img src=\"%s\" height=50&gt;&lt;/a&gt;"</span> url label url)))
 <span style="color: #a0a1a7;">#+end_src
 </span>
+=<span style="text-decoration: underline;"><a href="tip:&#10216;explanation&#10217;">[[tip:&#10216;explanation&#10217;][&#10216;text&#10217;]]</a></span>= shows the text with a dotted underline, and its plain-text explanation on hover; e.g.,
+the greeting opening the home page.
+
+<span style="color: #a0a1a7;">#+begin_src emacs-lisp
+</span>(<span style="color: #a626a4;">org-deflink</span> tip (label <span style="color: #c18401;">&amp;optional</span> description)
+ <span style="color: #50a14f;">"Show the description, with the label as its tooltip."</span>
+ (format <span style="color: #50a14f;">"&lt;abbr title=\"%s\"&gt;%s&lt;/abbr&gt;"</span> (string-replace <span style="color: #50a14f;">"---"</span> <span style="color: #50a14f;">"&amp;mdash;"</span> (xml-escape-string label)) (<span style="color: #a626a4;">or</span> description label)))
+<span style="color: #a0a1a7;">#+end_src
+</span>
 The Arabic articles cite =<a href="doc:arabic-root">doc:arabic-root</a>= and friends, from <span style="text-decoration: underline;"><a href="file:arabic-glossary.org">the glossary of Arabic linguistic terms</a></span>;
 registering it here lets every article, on every machine, resolve them.
 
@@ -2842,7 +2987,7 @@ Where the =&#120013;&#7522;= are the lines referenced by =&#120013;&#120008;=.
 I want to have a nice banner at the top of every page, which should link
 to useful parts of my blog.
 
-Its links are data: first the topics of =blog-topics=, then each container subtree marked =:SITE_NAV: t=;
+Its links are data: first the topics of =index.org=, then each container subtree marked =:SITE_NAV: t=;
 see &#167;<span style="text-decoration: underline;"><a href="#site-nav-section">SITE_NAV</a></span>.
 
 I want to style it as follows:
@@ -3410,23 +3555,15 @@ menu, one =tag-&#10216;tag&#10217;.html= per tag, =tags.html= listing those, and
 <a href="doc:blog-make-index-page">doc:blog-make-index-page</a> renders ~index.html~: who we are, where to start, then one compact card per article, with
 its title, date, description, and tags; and an image only when the article chose one, lest every card look alike.
 
-- <span style="font-style: italic;">/Topics/</span> are data: =blog-topics= names each one and the tags it gathers, and the menu links to its page.
-- <span style="font-style: italic;">/Series/</span> take one card.  By way of example, a dozen articles document org-special-block-extras, so =blog-series=
-  has the home and topic pages show the lead article alone, linking to the rest.
+- <span style="font-style: italic;">/The opening/</span>, topics, and series are data, from &#167;<span style="text-decoration: underline;"><a href="#indexorg-the-settings-we-actually-change">index.org</a></span>.
+- <span style="font-style: italic;">/Topics/</span> each name the tags they gather, and the menu links to their pages.
+- <span style="font-style: italic;">/Series/</span> take one card.  By way of example, a dozen articles document org-special-block-extras, so
+  =blog-series= has the home and topic pages show the lead article alone, linking to the rest.
 - <span style="font-style: italic;">/Filtering/</span> happens in the browser: each card carries its searchable text.  A series' tucked-away articles are
   on the page too, merely hidden, so a filter finds them.
 
 <span style="color: #a0a1a7;">#+begin_src emacs-lisp -n
-</span>(<span style="color: #a626a4;">defconst</span> <span style="color: #8b4513;">blog--introduction</span>
-  <span style="color: #50a14f;">"&lt;abbr title=\"&#8220;Peace be upon you!&#8221; (&#1587;&#1604;&#1575;&#1605;&#1612; &#1593;&#1604;&#1610;&#1603;&#1605;) &amp;mdash;the greeting Muslims share, much like &#8220;hello&#8221;.\"&gt;Salamun Alaykum!&lt;/abbr&gt;
-I'm &lt;a href=\"<a href="https://alhassy.com/about">https://alhassy.com/about</a>\"&gt;Musa Al-hassy&lt;/a&gt;, a computing scientist who enjoys Emacs, types, and proofs.
-Here I write up what I learn, from Lisp and category theory to Arabic, faith, and family."</span>
-  <span style="color: #50a14f; font-style: italic;">"The two sentences opening the home page, as HTML."</span>)
-
-(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-series</span> '((<span style="color: #50a14f;">"org-special-block-extras"</span> . <span style="color: #50a14f;">"org-special-block-extras"</span>))
-  <span style="color: #50a14f; font-style: italic;">"Alist of each series' tag and the slug of its lead article, whose card stands for the whole series."</span>)
-
-(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--series-rest</span> (post posts)
+</span>(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--series-rest</span> (post posts)
   <span style="color: #50a14f; font-style: italic;">"Returns the POSTS that POST's card stands for: the rest of the series it leads, or nil when it leads none."</span>
   (<span style="color: #a626a4;">when-let</span> ((tag (car (rassoc (<span style="color: #a626a4;">or</span> (@slug post) (@file post)) blog-series))))
     (seq-filter (<span style="color: #a626a4;">lambda</span> (p) (<span style="color: #a626a4;">and</span> (not (eq p post)) (member tag (mapcar #'blog--tag-slug (@tag-list p))))) posts)))
@@ -3485,13 +3622,10 @@ Here I write up what I learn, from Lisp and category theory to Arabic, faith, an
   <span style="color: #50a14f; font-style: italic;">"Script showing only the cards that contain every word in the filter box."</span>)
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--start-here</span> ()
-  <span style="color: #50a14f; font-style: italic;">"Returns the HTML of the home page's opening: the introduction, then `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-start-here</span><span style="color: #50a14f; font-style: italic;">'; errors if one of those is gone."</span>
-  (<span style="color: #a626a4;">let</span> ((posts (blog--find-posts blog-start-here)))
-    (<span style="color: #a626a4;">unless</span> (= (length posts) (length blog-start-here))
-      (<span style="font-weight: bold;">user-error</span> <span style="color: #50a14f;">"blog-start-here names an article that is a draft, renamed, or gone; found only: %s"</span> (mapcar #'@title posts)))
-    (concat <span style="color: #50a14f;">"&lt;p class=\"introduction\"&gt;"</span> blog--introduction <span style="color: #50a14f;">"&lt;/p&gt;\n"</span>
-            <span style="color: #50a14f;">"&lt;nav class=\"start-here\"&gt;&lt;strong&gt;Start here&lt;/strong&gt;\n"</span> (blog--links-list posts) <span style="color: #50a14f;">"&lt;/nav&gt;\n"</span>
-            <span style="color: #50a14f;">"&lt;h2 class=\"latest\"&gt;Latest articles&lt;/h2&gt;\n"</span>)))
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML of the home page's opening: `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-introduction</span><span style="color: #50a14f; font-style: italic;">', then `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-start-here</span><span style="color: #50a14f; font-style: italic;">'."</span>
+  (concat <span style="color: #50a14f;">"&lt;div class=\"introduction\"&gt;"</span> (org-export-string-as blog-introduction 'blog-page t '(<span style="color: #e44649;">:with-toc</span> nil)) <span style="color: #50a14f;">"&lt;/div&gt;\n"</span>
+          <span style="color: #50a14f;">"&lt;nav class=\"start-here\"&gt;&lt;strong&gt;Start here&lt;/strong&gt;\n"</span> (blog--links-list (blog--find-posts blog-start-here)) <span style="color: #50a14f;">"&lt;/nav&gt;\n"</span>
+          <span style="color: #50a14f;">"&lt;h2 class=\"latest\"&gt;Latest articles&lt;/h2&gt;\n"</span>))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--tags-html</span> ()
   <span style="color: #50a14f; font-style: italic;">"Returns the HTML list of every tag, each linking to its page, with its number of articles."</span>
@@ -3537,12 +3671,16 @@ The caller kills the buffer when done."</span>
       (<span style="color: #a626a4;">with-current-buffer</span> buf (set-buffer-modified-p nil))
       (kill-buffer buf))))
 
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--export-home-page</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Exports index.html."</span>
+  (blog--export-page <span style="color: #50a14f;">"index.html"</span> blog-title
+                     (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
+                     <span style="color: #e44649;">:rss</span> <span style="color: #50a14f;">"rss.xml"</span>))
+
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog-make-index-page</span> ()
   <span style="color: #50a14f; font-style: italic;">"Exports index.html, tags.html, a page per topic and per tag, and the unlisted drafts.html."</span>
   (<span style="color: #a626a4;">cl-flet</span> ((heading (text) (format <span style="color: #50a14f;">"&lt;h1 class=\"post-title page-title\"&gt;%s&lt;/h1&gt;\n"</span> (xml-escape-string text))))
-    (blog--export-page <span style="color: #50a14f;">"index.html"</span> blog-title
-                       (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
-                       <span style="color: #e44649;">:rss</span> <span style="color: #50a14f;">"rss.xml"</span>)
+    (blog--export-home-page)
     (blog--export-page <span style="color: #50a14f;">"tags.html"</span> <span style="color: #50a14f;">"All tags"</span> (concat (heading <span style="color: #50a14f;">"All tags"</span>) (blog--tags-html)))
     <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Unlisted like the drafts it lists: linked from nowhere, noindex, and no feed.
 </span>    (blog--export-page <span style="color: #50a14f;">"drafts.html"</span> <span style="color: #50a14f;">"Drafts"</span>
@@ -3579,7 +3717,7 @@ The caller kills the buffer when done."</span>
 <span style="color: #0184bc;">.card-filter input</span> { <span style="color: #a626a4;">width</span>: 100%; <span style="color: #a626a4;">box-sizing</span>: border-box; <span style="color: #a626a4;">padding</span>: 0.6em 1em; <span style="color: #a626a4;">font-size</span>: 1em;
                      <span style="color: #a626a4;">border</span>: 1px solid <span style="color: #000000; background-color: #bbb;">#bbb</span>; <span style="color: #a626a4;">border-radius</span>: 10px; }
 <span style="color: #0184bc;">.introduction</span> { <span style="color: #a626a4;">font-size</span>: 1.15em; }
-<span style="color: #0184bc;">.introduction abbr</span> { <span style="color: #a626a4;">text-decoration</span>: underline dotted; <span style="color: #a626a4;">cursor</span>: help; }
+<span style="color: #0184bc;">abbr[title]</span> { <span style="color: #a626a4;">text-decoration</span>: underline dotted; <span style="color: #a626a4;">cursor</span>: help; }
 <span style="color: #0184bc;">.start-here, .read-next</span> { <span style="color: #a626a4;">background</span>: <span style="color: #000000; background-color: #e3f3e6;">#e3f3e6</span>; <span style="color: #a626a4;">border-radius</span>: 12px; <span style="color: #a626a4;">padding</span>: 0.8em 1.2em; <span style="color: #a626a4;">margin</span>: 1em 0; }
 <span style="color: #0184bc;">.start-here li, .read-next li</span> { <span style="color: #a626a4;">margin</span>: 0.4em 0; }
 <span style="color: #0184bc;">.page-title</span> { <span style="color: #a626a4;">text-align</span>: center; }
@@ -3809,6 +3947,7 @@ Dispatches on #+article_style: per file:
             (blog--vendor-one-redirect (<span style="color: #a626a4;">or</span> (map-elt info <span style="color: #50a14f;">"redirect-slug"</span>) (map-elt info <span style="color: #50a14f;">"slug"</span>)) redirect)))))
     (blog--refresh-posts)
     (blog--validate-slugs)
+    (blog--validate-index)
     (<span style="color: #a626a4;">dolist</span> (f (seq-filter #'blog--publishable-p (blog--org-files)))
       (<span style="color: #a626a4;">with-current-buffer</span> (find-file-noselect f)
         <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;"><a href="badge:/doc:/tweet">badge:/doc:/tweet</a>: links in articles are registered as Org link types
