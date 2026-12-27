@@ -404,6 +404,9 @@ includes that.
   is an error.  An HTTP error counts as unreachable ---=url-copy-file= would happily vendor
   GitHub's =404: Not Found= page as our article!  So we fetch with =curl --fail=, which
   also sidesteps url.el's cache and its bodiless =304 Not Modified= replies.
+- *A hiccup is not an outage.* GitHub drops or throttles the odd request, so batch builds
+  ---CI's, that is--- retry up to 5 times, waiting 1, 2, 4, … seconds in between, ere calling a
+  source unreachable.  A live Emacs tries but once, lest an offline preview freeze.
 
 Hence how far an article can lag its source:
 
@@ -621,9 +624,13 @@ vendored for CI.  Relative path; must end with a trailing slash.")
 (defun blog--fetch-url (url file)
   "Write URL's body to FILE; an HTTP error is an error, lest we vendor a “404: Not Found” page."
   ;; Not url.el: its cache sends If-Modified-Since, and a bodiless 304 isn't an article.
-  (unless (zerop (call-process "curl" nil nil nil "--fail" "--silent" "--show-error" "--location"
-                               "--max-time" "30" "--output" file url))
-    (error "curl couldn't fetch %s" url)))
+  ;; Batch runs, as on CI, retry with backoff: one dropped request mustn't sink the build.  A live Emacs doesn't,
+  ;; lest an offline preview freeze for half a minute per URL.
+  (with-temp-buffer
+    (unless (zerop (call-process "curl" nil t nil "--fail" "--silent" "--show-error" "--location"
+                                 "--retry" (if noninteractive "5" "0") "--retry-all-errors"
+                                 "--max-time" "30" "--output" file url))
+      (error "curl couldn't fetch %s: %s" url (string-trim (buffer-string))))))
 
 (defconst blog--redirect-axed-keywords '("TITLE" "SUBTITLE" "AUTHOR" "DATE" "OPTIONS" "EXPORT_FILE_NAME" "TOC")
   "A :REDIRECT: source's file-level keywords that would clash with its article's synthetic ones.")
