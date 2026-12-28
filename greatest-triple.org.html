@@ -1,0 +1,196 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>greatest-triple.org</title>
+  </head>
+  <body style="color: #383a42; background-color: #fafafa;">
+    <pre>
+#+title: <span style="font-weight: bold;">The Greatest Triple, Calculated
+</span>#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+<span style="color: #a0a1a7;">#+modified: 2026-12-27</span>
+<span style="color: #a0a1a7;">#+filetags: science-of-programming program-derivation</span>
+<span style="color: #a0a1a7;">#+description: We derive a small program from its specification, and an awkward edge case, along with a hidden precondition, disappears.</span>
+
+<span style="color: #0184bc; font-weight: bold;">* Abstract </span><span style="color: #0184bc; font-weight: bold;">:ignore:</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">abstract</span>
+<span style="font-weight: bold;">:END:</span>
+
+We split a list into consecutive triples and look for the one with the greatest sum. The direct program is littered with
+bounds checks, and quietly assumes that no number is negative. We calculate a program from the specification instead:
+the bounds checks shrink to one line, the assumption vanishes, and the loop turns out to be a fold.
+
+<span style="color: #0184bc; font-weight: bold;">* The puzzle</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-puzzle</span>
+<span style="font-weight: bold;">:END:</span>
+
+By way of example, here are eight numbers, split into triples, with each triple's sum.
+
+| Triple |  0  |  1  |  2  |
+|--------+-----+-----+-----|
+| Numbers | 3 7 2 | 8 1 4 | 6 9 |
+| Sum    | 12  | 13  | 15  |
+
+The greatest triple is =6 9=, even though it is one number short of being a triple.
+
+In general: given a non-empty list =A= of =N= numbers, split it into runs of 3 consecutive numbers ---the last run may
+have only 1 or 2--- and find the run with the greatest sum. Should several runs tie, we want the leftmost.
+
+<span style="color: #0184bc; font-weight: bold;">* The direct solution</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-direct-solution</span>
+<span style="font-weight: bold;">:END:</span>
+
+Just start typing, and we get something like this.
+
+<span style="color: #a0a1a7;">#+begin_src csharp
+</span><span style="color: #c18401;">Func</span>&lt;<span style="color: #c18401;">int</span>[], <span style="color: #c18401;">int</span>&gt; <span style="color: #8b4513;">direct</span> = xs =&gt; {
+  <span style="color: #c18401;">int</span> <span style="color: #8b4513;">max</span> = 0, <span style="color: #8b4513;">k</span> = 0;
+  <span style="color: #a626a4;">for</span> (<span style="color: #c18401;">int</span> <span style="color: #8b4513;">i</span> = 0; i &lt; xs.Length; i += 3) {
+    <span style="color: #c18401;">int</span> <span style="color: #8b4513;">sum</span> = xs[i] + (i + 1 &lt; xs.Length ? xs[i + 1] : 0)
+                    + (i + 2 &lt; xs.Length ? xs[i + 2] : 0);
+    <span style="color: #a626a4;">if</span> (max &lt; sum) { max = sum; k = i / 3; }
+  }
+  <span style="color: #a626a4;">return</span> k;
+};
+
+<span style="color: #0184bc;">direct</span>(<span style="color: #a626a4;">new</span>[] {3, 7, 2, 8, 1, 4, 6, 9});  <span style="color: #a0a1a7; font-weight: bold;">// </span><span style="color: #a0a1a7;">&#8658; 2
+</span><span style="color: #a0a1a7;">#+end_src
+</span>
+It works, yet two things are unpleasant.
+
+1. The short last run leaks into the loop body, as bounds checks.
+2. The line =max = 0= is a bet that some run has a positive sum. With negative numbers around, we lose the bet:
+
+<span style="color: #a0a1a7;">#+begin_src csharp
+</span><span style="color: #0184bc;">direct</span>(<span style="color: #a626a4;">new</span>[] {-5, -1, -1, -1});  <span style="color: #a0a1a7; font-weight: bold;">// </span><span style="color: #a0a1a7;">&#8658; 0, a run with sum -7; yet run 1 has sum -1!
+</span><span style="color: #a0a1a7;">#+end_src
+</span>
+Let's start again, this time from what we want rather than from what to type.
+
+<span style="color: #0184bc; font-weight: bold;">* The derivation</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-derivation</span>
+<span style="font-weight: bold;">:END:</span>
+
+<span style="color: #8b4513; font-weight: bold;">** Axe the edge case</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">axe-the-edge-case</span>
+<span style="font-weight: bold;">:END:</span>
+
+Pretend the list goes on forever, with zeros: =B i= is =A[i]= when =i &lt; N=, and is =0= otherwise. Since 0 is the unit of
+addition, padding a short run with zeros does not alter its sum. Every run is now a genuine triple, and run =i= has sum
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>T i  =  B(3 &#215; i) + B(3 &#215; i + 1) + B(3 &#215; i + 2)
+<span style="color: #a0a1a7;">#+end_example
+</span>
+There are =M = &#8968;N &#247; 3&#8969;= runs; and =M &#8805; 1=, since the list is non-empty.
+
+<span style="color: #8b4513; font-weight: bold;">** Say what we want</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">say-what-we-want</span>
+<span style="font-weight: bold;">:END:</span>
+
+We want the leftmost index =k= whose sum is greatest. That is, no run beats run =k=, and every run before it is strictly
+worse.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>R :   0 &#8804; k &lt; M
+    &#8743; (&#8704; i &#8739; 0 &#8804; i &lt; M &#8226; T i &#8804; T k)
+    &#8743; (&#8704; i &#8739; 0 &#8804; i &lt; k &#8226; T i &lt; T k)
+<span style="color: #a0a1a7;">#+end_example
+</span>
+<span style="color: #8b4513; font-weight: bold;">** Find an invariant</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">find-an-invariant</span>
+<span style="font-weight: bold;">:END:</span>
+
+A classic trick is to <span style="font-style: italic;">/replace a constant by a variable/</span>. We replace =M= by a fresh =n=, which says: =k= is the answer
+when we consider only the first =n= runs.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>P :   1 &#8804; n &#8804; M  &#8743;  0 &#8804; k &lt; n
+    &#8743; (&#8704; i &#8739; 0 &#8804; i &lt; n &#8226; T i &#8804; T k)
+    &#8743; (&#8704; i &#8739; 0 &#8804; i &lt; k &#8226; T i &lt; T k)
+<span style="color: #a0a1a7;">#+end_example
+</span>
+- <span style="font-weight: bold;">It is easy to start ::</span> with =k, n &#8788; 0, 1= there is only one run to consider, and it is the best of the lot.
+- <span style="font-weight: bold;">It is useful at the end ::</span> when =n = M=, the invariant =P= is precisely our goal =R=.
+
+So we loop while =n &#8800; M=, increasing =n= by 1 each time, and need only keep =P= true.
+
+<span style="color: #8b4513; font-weight: bold;">** Calculate the loop body</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">calculate-the-loop-body</span>
+<span style="font-weight: bold;">:END:</span>
+
+Going from =n= to =n + 1= puts exactly one new run up for consideration: run =n=.
+
+- <span style="font-weight: bold;">When </span><span style="font-weight: bold;">=T n &#8804; T k=</span><span style="font-weight: bold;"> ::</span> run =k= is still unbeaten, so we leave =k= alone. This includes ties, since we want the leftmost.
+- <span style="font-weight: bold;">When </span><span style="font-weight: bold;">=T k &lt; T n=</span><span style="font-weight: bold;"> ::</span> every earlier run has =T i &#8804; T k &lt; T n=. So run =n= is unbeaten, and strictly better than
+  everything before it: we set =k &#8788; n=.
+
+We did not <span style="font-style: italic;">/choose/</span> a strict =&lt;=; the word "leftmost" in the specification chose it for us. Here is the whole program.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>k, n &#8788; 0, 1
+while n &#8800; M:
+    if T k &lt; T n then k &#8788; n
+    n &#8788; n + 1
+<span style="color: #a0a1a7;">#+end_example
+</span>
+It terminates since =M - n= decreases at each step, and is never negative.
+
+<span style="color: #0184bc; font-weight: bold;">* The loop is a fold</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-loop-is-a-fold</span>
+<span style="font-weight: bold;">:END:</span>
+
+The loop walks over =0, 1, &#8230;, M - 1= and carries along a single value, =k=. That is a fold, seeded with the first
+element; C# calls it =Aggregate=.
+
+<span style="color: #a0a1a7;">#+begin_src csharp
+</span><span style="color: #c18401;">Func</span>&lt;<span style="color: #c18401;">int</span>[], <span style="color: #c18401;">int</span>&gt; <span style="color: #8b4513;">greatest</span> = A =&gt; {
+  <span style="color: #c18401;">Func</span>&lt;<span style="color: #c18401;">int</span>, <span style="color: #c18401;">int</span>&gt; <span style="color: #8b4513;">B</span> = i =&gt; i &lt; A.Length ? A[i] : 0;
+  <span style="color: #c18401;">Func</span>&lt;<span style="color: #c18401;">int</span>, <span style="color: #c18401;">int</span>&gt; <span style="color: #8b4513;">T</span> = i =&gt; <span style="color: #0184bc;">B</span>(3 * i) + <span style="color: #0184bc;">B</span>(3 * i + 1) + <span style="color: #0184bc;">B</span>(3 * i + 2);
+  <span style="color: #c18401;">int</span> <span style="color: #8b4513;">M</span> = (A.Length + 2) / 3;
+  <span style="color: #a626a4;">return</span> Enumerable.<span style="color: #0184bc;">Range</span>(0, M).<span style="color: #0184bc;">Aggregate</span>((k, n) =&gt; <span style="color: #0184bc;">T</span>(k) &lt; <span style="color: #0184bc;">T</span>(n) ? n : k);
+};
+
+<span style="color: #0184bc;">greatest</span>(<span style="color: #a626a4;">new</span>[] {3, 7, 2, 8, 1, 4, 6, 9});  <span style="color: #a0a1a7; font-weight: bold;">// </span><span style="color: #a0a1a7;">&#8658; 2
+</span><span style="color: #0184bc;">greatest</span>(<span style="color: #a626a4;">new</span>[] {1, 2, 3, 3, 2, 1});        <span style="color: #a0a1a7; font-weight: bold;">// </span><span style="color: #a0a1a7;">&#8658; 0, the leftmost of a tie
+</span><span style="color: #0184bc;">greatest</span>(<span style="color: #a626a4;">new</span>[] {-5, -1, -1, -1});          <span style="color: #a0a1a7; font-weight: bold;">// </span><span style="color: #a0a1a7;">&#8658; 1, negative numbers are fine
+</span><span style="color: #a0a1a7;">#+end_src
+</span>
+The definitions of =B=, =T=, and =M= are copied from the derivation; the last line is the loop.
+
+<span style="color: #0184bc; font-weight: bold;">* What did we gain?</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">what-did-we-gain</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">The edge case lives in one place ::</span>
+  =B= knows about the end of the list; nothing else does.
+- <span style="font-weight: bold;">A precondition disappeared ::</span>
+  We start with a genuine run, rather than with a made-up maximum of 0. So nowhere did the derivation need the numbers
+  to be non-negative, and nowhere does the program.
+- <span style="font-weight: bold;">The number 3 is incidental ::</span>
+  Only =T= and =M= mention it. In fact, the loop never looks inside =T=: it finds the leftmost maximum of <span style="font-style: italic;">/any/</span> function
+  on =0, &#8230;, M - 1=.
+
+There is a price: =T k= is recalculated at each step. Should that matter, we carry the pair =(k, T k)= along in the
+fold.
+
+I first tried this in 2015, while learning C#. I had the padding and the fold, but folded over the <span style="font-style: italic;">/numbers/</span> where I
+needed the <span style="font-style: italic;">/indices/</span>, and my stated postcondition was about the greatest number, not the greatest triple. Writing =R=
+down properly would have caught both (&#8226;&#768;&#7447;&#8226;&#769;)&#1608;
+
+For more in this spirit, see
+<span style="text-decoration: underline;"><a href="file:../the-science-of-programming-why-be-correct.org">The Science of Programming: Why be correct?</a></span>
+</pre>
+  </body>
+</html>
