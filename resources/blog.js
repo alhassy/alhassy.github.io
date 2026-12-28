@@ -5,12 +5,13 @@
 function useTooltipBox(word) {
   if (!word.querySelector(':scope > template')) {
     var tip = document.createElement('template');
-    tip.content.append(word.title);
+    tip.innerHTML = word.title; // Not as text: holy-books' verses, by way of example, have <em> and <br>.
     word.append(tip);
   }
   // Screen readers name a link around a lone image by its title.
   if (!word.textContent.trim()) word.setAttribute('aria-label', word.title);
   word.removeAttribute('title');
+  if (word.tabIndex < 0) word.tabIndex = 0; // So keyboards reach it, too.
 }
 document.querySelectorAll('.tooltip[title]').forEach(useTooltipBox);
 
