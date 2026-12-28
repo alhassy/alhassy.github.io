@@ -1413,6 +1413,21 @@ the site, yet turns the run red ---and so we hear of the regression.
                                           ("field-of = my-record"                   . nil)))
       (should (equal expected (keywords code))))))
 
+(ert-deftest blog-ghci-blocks-colour-prompts-code-and-errors ()
+  "Checks that a GHCi session's prompts, Haskell code, comments, and errors each have their own colour."
+  (skip-unless (locate-library "haskell-mode"))
+  (with-temp-buffer
+    (insert "-- Now what?\nghci> let x = 3 in f x\n*** Exception: Oh no!")
+    (blog-ghci-mode)
+    (font-lock-ensure)
+    (pcase-dolist (`(,text . ,face) '(("Now what"  . font-lock-comment-face)
+                                      ("ghci>"     . font-lock-builtin-face)
+                                      ("let"       . haskell-keyword-face)
+                                      ("Exception" . font-lock-warning-face)))
+      (goto-char (point-min))
+      (search-forward text)
+      (should (memq face (ensure-list (get-text-property (match-beginning 0) 'face)))))))
+
 (ert-deftest blog-src-blocks-are-coloured ()
   "Checks that CI has the major mode of each language we show code in, lest its blocks be published plain, sans colour."
   (skip-unless (getenv "CI")) ;; Our own Emacs need not have them all.
@@ -2879,6 +2894,15 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
     found))
 
 (add-to-list 'org-src-lang-modes '("agda" . blog-agda))
+
+;; “ghci” src blocks: Haskell's colours for what's typed at the console, along with its prompts and its complaints.
+(define-derived-mode blog-ghci-mode haskell-mode "GHCi"
+  "Major mode colouring GHCi sessions in src blocks: Haskell's colours, plus those of its prompts and errors."
+  (font-lock-add-keywords nil '(("^ *\\(ghci[>|]\\)" 1 font-lock-builtin-face t)
+                                ("\\(?:\\*\\*\\* Exception:\\|<interactive>:.*error:\\).*" 0 font-lock-warning-face t))
+                          'append))
+
+(add-to-list 'org-src-lang-modes '("ghci" . blog-ghci))
 
 (defvar blog--previewing nil
   "Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time.")
