@@ -1216,6 +1216,19 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (equal (format "Behold %s, here" shown) (replace-regexp-in-string " +," "," entry)))
       (should (match-string 2 html)))))
 
+(ert-deftest blog-titles-show-org-markup ()
+  "Checks that a title's Org markup is rendered, both atop its article and on its card, rather than shown as typed."
+  (blog--refresh-posts)
+  (pcase-dolist (`(,title . ,shown) '(("Repls: /for all languages/ 🔁"  . "Repls: <i>for all languages</i> 🔁")
+                                      ("The ~this~ *keyword*"           . "The <code>this</code> <b>keyword</b>")
+                                      ("One @@html:<br>@@ Two"          . "One <br> Two")
+                                      ("Emacs & snake_case, and/or 1/2" . "Emacs &amp; snake_case, and/or 1/2")))
+    (let ((post `(("title" . ,title) ("url" . "https://x.org") ("date" . "2026-12-27") ("tags" . "") ("file" . "x")
+                  ("image" . ,blog-default-image))))
+      (should (s-contains? (format "<h1 class=\"post-title\">%s</h1>" shown) (blog--header-html post)))
+      (should (s-contains? (format "<h2><a href=\"https://x.org\">%s</a></h2>" shown) (blog--card post)))
+      (should-not (s-contains? "&amp;amp;" (blog--card post))))))
+
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
   (blog--refresh-posts)
@@ -1696,17 +1709,15 @@ Since "accessor" begins with 'a', and '@' looks like one, every accessor starts 
   (equal "t" (map-elt json "draft")))
 
 (defun blog--title-html (title)
-  "Strip Org export-snippet markers from TITLE so embedded HTML renders.
+  "Returns TITLE's Org markup as HTML: `/x/' is emphasised, and `@@html: <br>@@' is a line break.
 
-Titles like 'AlBasmala: @@html: <br>@@ …' carry Org export snippets that
-`#+begin_export html' blocks and raw format strings ship verbatim ---so the
-`@@html:' / `@@' markers leak into the output.  Axe them, keeping the payload
-(here, the literal `<br>') so HTML contexts render it as intended.  RSS feeds
-should keep calling (esc (@title post)) and avoid this helper: `<br>' would
-then escape to '&lt;br&gt;' and be shown as text."
-  (thread-last title
-               (string-replace "@@html:" "")
-               (string-replace "@@" "")))
+Links stay as typed, since cards place titles within links of their own.  RSS feeds should instead
+call (esc (@title post)): they'd show our tags as text."
+  (substring-no-properties
+   (org-export-data-with-backend
+    (org-element-parse-secondary-string
+     title '(bold code entity export-snippet italic strike-through underline verbatim))
+    'html (list :html-text-markup-alist org-html-text-markup-alist))))
 
 ;; TODO: Consider using: (format-time-string "%d %b %Y" ⋯) to have the same format across all articles.
 (defun @date (json)
@@ -3197,8 +3208,9 @@ its title, date, description, and tags; and an image only when the article chose
         (image (blog--thumbnail post)))
     (concat
      (format "<article class=\"card\"%s data-search=\"%s\">\n" (if tucked " data-tucked hidden" "")
-             (xml-escape-string (downcase (s-join " " (cons (replace-regexp-in-string "<[^>]*>" " " title)
-                                                            (cons (or (@description post) "") tags))))))
+             ;; The title is already escaped.
+             (downcase (concat (replace-regexp-in-string "<[^>]*>" " " title) " "
+                               (xml-escape-string (s-join " " (cons (or (@description post) "") tags))))))
      "<div>\n"
      (format "<h2><a href=\"%s\">%s</a></h2>\n" (@url post) title)
      (if blurb (format "<p>%s</p>\n" blurb) "")
