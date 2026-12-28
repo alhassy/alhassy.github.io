@@ -1,0 +1,243 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>sorted-insertion.org</title>
+  </head>
+  <body style="color: #383a42; background-color: #fafafa;">
+    <pre>
+#+title: <span style="font-weight: bold;">Inserting into a Sorted Array, Calculated
+</span>#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+<span style="color: #a0a1a7;">#+modified: 2018-01-06</span>
+<span style="color: #a0a1a7;">#+filetags: science-of-programming program-derivation program-proving python</span>
+<span style="color: #a0a1a7;">#+description: Where do loop invariants come from? We calculate one from a postcondition, watch it fail, and let the failure tell us how to repair it.</span>
+
+<span style="color: #0184bc; font-weight: bold;">* Abstract </span><span style="color: #0184bc; font-weight: bold;">:ignore:</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">abstract</span>
+<span style="font-weight: bold;">:END:</span>
+
+Where do loop invariants come from? We take a small problem ---insert a value into a sorted array--- and calculate an invariant
+from the postcondition. Our first attempt is too weak, and seeing <span style="font-style: italic;">/how/</span> it fails tells us how to repair it. The repaired
+invariant then hands us the loop's guard, its body, and an early exit, for free.
+
+<span style="color: #0184bc; font-weight: bold;">* The problem</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-problem</span>
+<span style="font-weight: bold;">:END:</span>
+
+By way of example, inserting =3= into =[1, 2, 4, 5]= should give us =[1, 2, 3, 4, 5]=.
+
+In general: we are given a value =e= and an array =a= whose segment =a[0..r]= is sorted, with room for one more element at
+=a[r+1]=. We want =a[0..r+1]= to be sorted, and to consist of the original elements along with =e=.
+
+Let's introduce an abbreviation, for a segment whose neighbours are in order.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>Sorted a[m..n]  &#8801;  (&#8704; i &#8739; m &#8804; i &lt; n &#8226; a[i] &#8804; a[i+1])
+<span style="color: #a0a1a7;">#+end_example
+</span>
+<span style="color: #0184bc; font-weight: bold;">* What do we want?</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">what-do-we-want</span>
+<span style="font-weight: bold;">:END:</span>
+
+A first attempt at a specification, where =A= is a name for the initial value of =a[0..r]=.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>Pre  :  Sorted a[0..r]  &#8743;  a[0..r] = A
+Post :  Sorted a[0..r+1]  &#8743;  a[0..r+1] is a permutation of A with e
+<span style="color: #a0a1a7;">#+end_example
+</span>
+The part about permutations matters. Without it, we could set <span style="font-style: italic;">/every/</span> element to =e= and obtain a perfectly sorted, perfectly
+useless, array.
+
+It is also unpleasant to reason about, so let's trade it for a constraint on the code: we begin with =a[r+1] &#8788; e=, and thereafter
+<span style="font-weight: bold;">*only swaps are allowed*</span>. A swap never loses nor invents an element, so the permutation part looks after itself. We are left with
+something simpler.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>Pre  :  Sorted a[0..r]
+Post :  Sorted a[0..r+1]
+<span style="color: #a0a1a7;">#+end_example
+</span>
+<span style="color: #0184bc; font-weight: bold;">* A first invariant</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">a-first-invariant</span>
+<span style="font-weight: bold;">:END:</span>
+
+A usual way to obtain an invariant is to <span style="font-style: italic;">/replace a constant in the postcondition by a variable/</span>. Let's replace =0= by =j=.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>Weak :  0 &#8804; j &#8804; r+1  &#8743;  Sorted a[j..r+1]
+<span style="color: #a0a1a7;">#+end_example
+</span>
+- <span style="font-weight: bold;">It is easy to start ::</span> with =j &#8788; r+1= the segment has a single element, and so is sorted.
+- <span style="font-weight: bold;">It is useful at the end ::</span> when =j = 0=, it is precisely our postcondition.
+
+So we want to decrease =j=. What does it take for =Weak= to still hold after =j &#8788; j - 1=?
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>   Sorted a[j-1..r+1]
+&#8801;&#10216; Split off the first neighbours &#10217;
+   a[j-1] &#8804; a[j]  &#8743;  Sorted a[j..r+1]
+&#8801;&#10216; The second part is Weak itself &#10217;
+   a[j-1] &#8804; a[j]
+<span style="color: #a0a1a7;">#+end_example
+</span>
+And if instead =a[j] &lt; a[j-1]=? Then swap the two, and they are in order. This suggests the following loop.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>a[r+1] &#8788; e
+j &#8788; r+1
+while j &#8800; 0:
+    if a[j] &lt; a[j-1] then swap(j, j-1)
+    j &#8788; j - 1
+<span style="color: #a0a1a7;">#+end_example
+</span>
+<span style="color: #0184bc; font-weight: bold;">* It works, but we have not proven it</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">it-works-but-we-have-not-proven-it</span>
+<span style="font-weight: bold;">:END:</span>
+
+The loop is correct, yet our argument is not! A swap brings the old =a[j-1]= to position =j=, where it gets a new neighbour,
+=a[j+1]=. Are those two in order? =Weak= says nothing about it.
+
+By way of example, take =a = [9, 1, 5]= with =j = 1=.
+
+| Step                  | Array       | <span style="font-weight: bold; font-style: italic;">=Weak=</span><span style="font-weight: bold; font-style: italic;">, for the segment from </span><span style="font-weight: bold; font-style: italic;">=j=</span><span style="font-weight: bold; font-style: italic;">  </span>|
+|-----------------------+-------------+-----------------------------------|
+| Before, =j = 1=       | <span style="font-weight: bold; font-style: italic;">=[9, 1, 5]=</span><span style="font-weight: bold; font-style: italic;"> </span>| =[1, 5]= is sorted &#10003;              |
+| Swap, then =j = 0=    | <span style="font-weight: bold; font-style: italic;">=[1, 9, 5]=</span><span style="font-weight: bold; font-style: italic;"> </span>| =[1, 9, 5]= is not sorted &#10007;       |
+
+You may object that =[9, 1, 5]= can never come up, since we started from a sorted array. Quite so! But that is a fact <span style="font-style: italic;">/we/</span> know, and
+the invariant does not. An invariant must carry everything that the proof needs.
+
+<span style="color: #0184bc; font-weight: bold;">* The repaired invariant</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-repaired-invariant</span>
+<span style="font-weight: bold;">:END:</span>
+
+What else do we know as the loop runs? The value =e= sits at position =j=, everything else is still in order, and =e= is no bigger
+than what is after it. The only unknown is how =e= compares with what is <span style="font-style: italic;">/before/</span> it.
+
+That is: <span style="font-weight: bold;">*every pair is in order, except perhaps for those whose right member is*</span> =j=.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>P :  0 &#8804; j &#8804; r+1  &#8743;  (&#8704; p, q &#8739; 0 &#8804; p &lt; q &#8804; r+1  &#8743;  q &#8800; j &#8226; a[p] &#8804; a[q])
+<span style="color: #a0a1a7;">#+end_example
+</span>
+<span style="color: #8b4513; font-weight: bold;">** Starting</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">starting</span>
+<span style="font-weight: bold;">:END:</span>
+
+After =a[r+1] &#8788; e= and =j &#8788; r+1=, the pairs with =q &#8800; r+1= are those within =a[0..r]=, which is sorted by the precondition.
+
+<span style="color: #8b4513; font-weight: bold;">** Stopping</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">stopping</span>
+<span style="font-weight: bold;">:END:</span>
+
+When does =P= give us the postcondition? We are only missing the pairs =(p, j)= with =p &lt; j=.
+
+- <span style="font-weight: bold;">When </span><span style="font-weight: bold;">=j = 0=</span><span style="font-weight: bold;"> ::</span> there are no such pairs, so we are done.
+- <span style="font-weight: bold;">When </span><span style="font-weight: bold;">=a[j-1] &#8804; a[j]=</span><span style="font-weight: bold;"> ::</span> for any earlier =p= we have =a[p] &#8804; a[j-1]=, by =P=, and so =a[p] &#8804; a[j-1] &#8804; a[j]=. We are done.
+
+So the loop only needs to continue when neither is the case, and we read off its guard.
+
+<span style="color: #a0a1a7;">#+begin_example
+</span>B :  j &#8800; 0  &#8743;  a[j] &lt; a[j-1]
+<span style="color: #a0a1a7;">#+end_example
+</span>
+We have obtained an early exit without looking for one: as soon as =e= meets something no bigger than it, we stop.
+
+<span style="color: #8b4513; font-weight: bold;">** Continuing</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">continuing</span>
+<span style="font-weight: bold;">:END:</span>
+
+Suppose =P= and =B= hold, and we perform =swap(j, j-1)= followed by =j &#8788; j - 1=. Write =x = a[j-1]= and =y = a[j]= for the values
+before the swap; so =y &lt; x=, by =B=. Afterwards =y= is at =j-1= and =x= is at =j=, and we need all pairs to be in order except those
+whose right member is =j-1=. Only pairs involving =x= or =y= are of interest.
+
+| Pair                            | Needed     | Why?                            |
+|---------------------------------+------------+---------------------------------|
+| =y= at =j-1=, =x= at =j=        | <span style="font-weight: bold; font-style: italic;">=y &#8804; x=</span><span style="font-weight: bold; font-style: italic;">    </span>| The guard =B=                   |
+| =p &lt; j-1=, =x= at =j=           | <span style="font-weight: bold; font-style: italic;">=a[p] &#8804; x=</span><span style="font-weight: bold; font-style: italic;"> </span>| =P=, since =x= was at =j-1 &#8800; j= |
+| =x= at =j=, =q &gt; j=             | <span style="font-weight: bold; font-style: italic;">=x &#8804; a[q]=</span><span style="font-weight: bold; font-style: italic;"> </span>| =P=, since =q &#8800; j=              |
+| =y= at =j-1=, =q &gt; j=           | <span style="font-weight: bold; font-style: italic;">=y &#8804; a[q]=</span><span style="font-weight: bold; font-style: italic;"> </span>| =P=, since =q &#8800; j=              |
+
+The third row is the one that our first invariant could not justify.
+
+<span style="color: #8b4513; font-weight: bold;">** Finishing</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">finishing</span>
+<span style="font-weight: bold;">:END:</span>
+
+Each iteration decreases =j=, which is never negative. So the loop terminates, after at most =r+1= swaps.
+
+<span style="color: #0184bc; font-weight: bold;">* The program</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-program</span>
+<span style="font-weight: bold;">:END:</span>
+
+<span style="color: #a0a1a7;">#+begin_src python
+</span><span style="color: #a626a4;">def</span> <span style="color: #0184bc;">insert</span>(a, r, e):
+    <span style="color: #50a14f; font-style: italic;">"""Inserts `e` into the sorted segment `a[0..r]`, making `a[0..r+1]` sorted."""</span>
+    <span style="color: #8b4513;">a</span>[r+1] = e
+    <span style="color: #8b4513;">j</span> = r + 1
+    <span style="color: #a626a4;">while</span> j != 0 <span style="color: #a626a4;">and</span> a[j] &lt; a[j-1]:
+        <span style="color: #8b4513;">a</span>[<span style="color: #8b4513;">j</span>], <span style="color: #8b4513;">a</span>[j-1] = a[j-1], a[j]
+        <span style="color: #8b4513;">j</span> = j - 1
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Let's watch it insert =3= into =[1, 2, 3, 4, 5]=, with a bar just before position =j=.
+
+| <span style="font-weight: bold; font-style: italic;">=j=</span><span style="font-weight: bold; font-style: italic;"> </span>| Array                  | Guard                  |
+|-----+------------------------+------------------------|
+|   5 | <span style="font-weight: bold; font-style: italic;">=1, 2, 3, 4, 5 &#10073; 3=</span><span style="font-weight: bold; font-style: italic;">    </span>| =3 &lt; 5=, so swap       |
+|   4 | <span style="font-weight: bold; font-style: italic;">=1, 2, 3, 4 &#10073; 3, 5=</span><span style="font-weight: bold; font-style: italic;">    </span>| =3 &lt; 4=, so swap       |
+|   3 | <span style="font-weight: bold; font-style: italic;">=1, 2, 3 &#10073; 3, 4, 5=</span><span style="font-weight: bold; font-style: italic;">    </span>| =3 &lt; 3= fails, so stop |
+
+The new =3= lands <span style="font-style: italic;">/after/</span> the old one. That's no accident: the guard is strict, so =e= never moves past an equal element.
+
+<span style="color: #0184bc; font-weight: bold;">* Insertion sort, for free</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">insertion-sort-for-free</span>
+<span style="font-weight: bold;">:END:</span>
+
+A segment with a single element is always sorted. So we can sort an entire array by repeatedly inserting the next element into the
+sorted segment before it.
+
+<span style="color: #a0a1a7;">#+begin_src python
+</span><span style="color: #a626a4;">def</span> <span style="color: #0184bc;">insertion_sort</span>(a):
+    <span style="color: #50a14f; font-style: italic;">"""Sorts `a`, in place."""</span>
+    <span style="color: #a626a4;">for</span> r <span style="color: #a626a4;">in</span> <span style="color: #e44649;">range</span>(<span style="color: #e44649;">len</span>(a) - 1):
+        insert(a, r, a[r+1])
+
+<span style="color: #8b4513;">a</span> = [3, 1, 4, 1, 5, 9, 2, 6]
+insertion_sort(a)
+a  <span style="color: #a0a1a7; font-weight: bold;"># </span><span style="color: #a0a1a7;">&#8658; [1, 1, 2, 3, 4, 5, 6, 9]
+</span><span style="color: #a0a1a7;">#+end_src
+</span>
+The invariant of this loop is just =Sorted a[0..r]=, the precondition of =insert=. Since equal elements never move past each other,
+the sort is <span style="font-style: italic;">/stable/</span>.
+
+<span style="color: #0184bc; font-weight: bold;">* What did we learn?</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">what-did-we-learn</span>
+<span style="font-weight: bold;">:END:</span>
+
+- <span style="font-weight: bold;">Invariants can be calculated ::</span>
+  Replace a constant in the postcondition by a variable, and see what is missing.
+- <span style="font-weight: bold;">A failed proof is informative ::</span>
+  We could not justify one neighbouring pair, and that told us what to add to the invariant.
+- <span style="font-weight: bold;">A stronger invariant can give a better program ::</span>
+  The weak one had us walk all the way to =j = 0=. The repaired one told us when to stop.
+
+In similar spirit, see <span style="text-decoration: underline;"><a href="file:greatest-triple.org">The Greatest Triple, Calculated</a></span> and <span style="text-decoration: underline;"><a href="file:../the-science-of-programming-why-be-correct.org">The Science of Programming: Why be correct?</a></span>
+</pre>
+  </body>
+</html>
