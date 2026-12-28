@@ -1156,15 +1156,25 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should-not (string-match-p <span style="color: #50a14f;">"twitter"</span> html))
       (should (string-match-p <span style="color: #50a14f;">"Hello</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*img.shields.io/badge/a-b-green</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*World"</span> html)))))
 
-(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-front-page-leads-with-start-here</span> ()
-  <span style="color: #50a14f; font-style: italic;">"Checks that the home page's columns hold every listed article's card once, the first &#8220;Start here&#8221; article's foremost."</span>
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-lists-of-articles-are-newspapers</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that the home, topic, and tag pages each show all their cards in one newspaper, a &#8220;Start here&#8221; article foremost."</span>
   (blog--refresh-posts)
-  (<span style="color: #a626a4;">let*</span> ((posts (blog--listed-posts))
-         (html  (blog--front-page posts))
-         (urls  (mapcar #'cadr (s-match-strings-all <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">\"]*</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\"&gt;"</span> html))))
-    (should (= 1 (s-count-matches <span style="color: #50a14f;">"&lt;div class=\"front-page\"&gt;"</span> html)))
-    (should (equal (car urls) (@url (car (blog--find-posts blog-start-here)))))
-    (should (equal (sort (copy-sequence urls) #'string&lt;) (sort (mapcar #'@url posts) #'string&lt;)))))
+  (<span style="color: #a626a4;">let</span> ((start-here (blog--find-posts blog-start-here)) pages)
+    <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">What `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">blog-make-index-page</span><span style="color: #a0a1a7;">' would write, sans the slow export.
+</span>    (<span style="color: #a626a4;">cl-letf</span> (((symbol-function 'blog--export-page) (<span style="color: #a626a4;">lambda</span> (file _title body <span style="color: #c18401;">&amp;rest</span> _) (<span style="color: #a626a4;">push</span> (cons file body) pages))))
+      (blog-make-index-page))
+    (<span style="color: #a626a4;">cl-flet</span> ((check (file posts)
+                (<span style="color: #a626a4;">let*</span> ((html (cdr (assoc file pages)))
+                       (urls (mapcar #'cadr (s-match-strings-all <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">\"]*</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\"&gt;"</span>
+                                                                 (cadr (s-split <span style="color: #50a14f;">"&lt;div class=\"newspaper\"&gt;"</span> html)))))
+                       (lead (<span style="color: #a626a4;">or</span> (seq-find (<span style="color: #a626a4;">lambda</span> (p) (memq p posts)) start-here) (car posts))))
+                  (should (= 1 (s-count-matches <span style="color: #50a14f;">"&lt;div class=\"newspaper\"&gt;"</span> html)))
+                  (should (equal (car urls) (@url lead)))
+                  (should (equal (sort urls #'string&lt;) (sort (mapcar #'@url posts) #'string&lt;))))))
+      (check <span style="color: #50a14f;">"index.html"</span> (blog--listed-posts))
+      (<span style="color: #a626a4;">dolist</span> (topic blog-topics) (check (concat (cadr topic) <span style="color: #50a14f;">".html"</span>) (blog--topic-posts topic)))
+      (<span style="color: #a626a4;">let</span> ((by-tag (blog--posts-by-tag)))
+        (<span style="color: #a626a4;">dolist</span> (tag blog-tags) (check (concat <span style="color: #50a14f;">"tag-"</span> (blog--tag-slug tag) <span style="color: #50a14f;">".html"</span>) (gethash tag by-tag)))))))
 
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-every-article-has-a-topic</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that every listed article is reachable from the menu, by a topic or by its own link."</span>
@@ -3300,6 +3310,7 @@ its title, date, description, and tags; and an image only when the article chose
 - <span style="font-style: italic;">/Topics/</span> each name the tags they gather, and the menu links to their pages.
 - <span style="font-style: italic;">/Series/</span> take one card.  By way of example, a dozen articles document org-special-block-extras, so
   =blog-series= has the home and topic pages show the lead article alone, linking to the rest.
+- <span style="font-style: italic;">/Every list of articles/</span> ---home, topic, tag, and drafts pages alike--- is a newspaper, by =blog--cards=.
 - <span style="font-style: italic;">/Filtering/</span> happens in the browser, by =resources/blog.js=: each card carries its searchable text.  A series' tucked-away articles are
   on the page too, merely hidden, so a filter finds them.
 
@@ -3337,22 +3348,21 @@ its title, date, description, and tags; and an image only when the article chose
      <span style="color: #50a14f;">"&lt;/article&gt;\n"</span>)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--cards</span> (posts <span style="color: #c18401;">&amp;optional</span> collapse)
-  <span style="color: #50a14f; font-style: italic;">"Returns the HTML of a filter box and a card per post in POSTS; when COLLAPSE, a series shows its lead alone."</span>
-  (<span style="color: #a626a4;">let*</span> ((rests  (<span style="color: #a626a4;">when</span> collapse (mapcar (<span style="color: #a626a4;">lambda</span> (p) (cons p (blog--series-rest p posts))) posts)))
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML of a filter box, then POSTS' cards as a newspaper's columns; when COLLAPSE, a series shows its lead alone.
+
+The earliest of `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-start-here</span><span style="color: #50a14f; font-style: italic;">' among POSTS comes first, or else the newest of POSTS."</span>
+  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not always the newest, lest a typo's fix makes an old article the headline.
+</span>  (<span style="color: #a626a4;">let*</span> ((lead   (seq-find (<span style="color: #a626a4;">lambda</span> (p) (memq p posts)) (blog--find-posts blog-start-here)))
+         (posts  (<span style="color: #a626a4;">if</span> lead (cons lead (remq lead posts)) posts))
+         (rests  (<span style="color: #a626a4;">when</span> collapse (mapcar (<span style="color: #a626a4;">lambda</span> (p) (cons p (blog--series-rest p posts))) posts)))
          (tucked (mapcan (<span style="color: #a626a4;">lambda</span> (it) (copy-sequence (cdr it))) rests)))
     (concat
      (format <span style="color: #50a14f;">"&lt;p class=\"card-filter\"&gt;&lt;input type=\"search\" id=\"card-filter\" aria-label=\"Filter articles\" placeholder=\"%s\"&gt;&lt;/p&gt;\n"</span>
              (format <span style="color: #50a14f;">"&#128269; Filter %d articles by title or tag"</span> (length posts)))
      <span style="color: #50a14f;">"&lt;p id=\"card-filter-none\" hidden&gt;No article matches.&lt;/p&gt;\n"</span>
-     (mapconcat (<span style="color: #a626a4;">lambda</span> (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts <span style="color: #50a14f;">""</span>))))
-
-(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--front-page</span> (posts)
-  <span style="color: #50a14f; font-style: italic;">"Returns the HTML of POSTS' cards as a newspaper's columns, led by the first article of `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-start-here</span><span style="color: #50a14f; font-style: italic;">'."</span>
-  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not by the newest, lest a typo's fix makes an old article the headline.
-</span>  (<span style="color: #a626a4;">let*</span> ((lead  (car (blog--find-posts blog-start-here)))
-         (posts (<span style="color: #a626a4;">if</span> (memq lead posts) (cons lead (remq lead posts)) posts)))
-    (replace-regexp-in-string <span style="color: #50a14f;">"&lt;article</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*\\'"</span> (<span style="color: #a626a4;">lambda</span> (cards) (format <span style="color: #50a14f;">"&lt;div class=\"front-page\"&gt;\n%s&lt;/div&gt;\n"</span> cards))
-                              (blog--cards posts 'collapse) t t)))
+     <span style="color: #50a14f;">"&lt;div class=\"newspaper\"&gt;\n"</span>
+     (mapconcat (<span style="color: #a626a4;">lambda</span> (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts <span style="color: #50a14f;">""</span>)
+     <span style="color: #50a14f;">"&lt;/div&gt;\n"</span>)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--start-here</span> ()
   <span style="color: #50a14f; font-style: italic;">"Returns the HTML of the home page's opening: `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-introduction</span><span style="color: #50a14f; font-style: italic;">', then `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-start-here</span><span style="color: #50a14f; font-style: italic;">'."</span>
@@ -3406,7 +3416,7 @@ The caller kills the buffer when done."</span>
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--export-home-page</span> ()
   <span style="color: #50a14f; font-style: italic;">"Exports index.html."</span>
   (blog--export-page <span style="color: #50a14f;">"index.html"</span> blog-title
-                     (concat (blog--start-here) (blog--front-page (blog--listed-posts)))
+                     (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
                      <span style="color: #e44649;">:rss</span> <span style="color: #50a14f;">"rss.xml"</span>))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog-make-index-page</span> ()
