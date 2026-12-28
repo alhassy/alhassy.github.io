@@ -1169,6 +1169,19 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should-not (member (@url post) cards))
     (should-not (string-match-p "card-meta\\|tag-link" html))))
 
+(ert-deftest blog-folds-look-like-cards ()
+  "Checks that a fold has the blog's colors, unless given its own; and that other backends' exports keep the block's."
+  (let ((folds (lambda (backend) (with-temp-buffer
+                                   (insert "#+begin_details A\nx\n#+end_details\n#+begin_details B :title-color red\ny\n#+end_details")
+                                   (delay-mode-hooks (org-mode))
+                                   (org-special-block-extras-mode 1)
+                                   (blog--style-setup backend)
+                                   (org-export-as 'html nil nil t)))))
+    (should (= 2 (s-count-matches "background-color: #fffdf8" (funcall folds 'blog))))
+    (should (= 1 (s-count-matches "color=\"#1a1a1a\"" (funcall folds 'blog))))
+    (should (= 1 (s-count-matches "color=\"red\"" (funcall folds 'blog))))
+    (should-not (s-contains? "#fffdf8" (funcall folds 'html)))))
+
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
   (with-temp-buffer
@@ -2638,6 +2651,10 @@ refuse to publish: its URL would change on every export."
   (let ((blog--current-headline headline))
     (org-html-headline headline contents info)))
 
+(defvar org-babel-default-header-args:details)
+(defvar blog-fold-defaults '((:background-color . "#fffdf8") (:title-color . "#1a1a1a"))
+  "Default arguments of the details block in articles: the cards' paper and ink; __style.org has the folds' shape and font.")
+
 (defun blog--style-setup (backend)
   "Tag the “* Abstract” heading :abstract:, for =blog= exports only; e.g., =* Abstract :ignore:= ↦ =* Abstract :ignore:abstract:=.
 
@@ -2645,6 +2662,8 @@ The =abstract= block's tag then boxes the section's text, and =:ignore:= axes th
 (The abstract is an ordinary section in the source, so this is the one thing that
 must happen before parsing; everything else lives in the =blog= backend.)"
   (when (org-export-derived-backend-p backend 'blog)
+    ;; Folds take the blog's look by default; a file's #+property: header-args:details, or a fold's own arguments, win.
+    (setq-local org-babel-default-header-args:details blog-fold-defaults)
     (goto-char (point-min))
     ;; Previewing a narrowed subtree: links to the rest of the file are expected to dangle.
     (when (buffer-narrowed-p) (setq-local org-export-with-broken-links t))
