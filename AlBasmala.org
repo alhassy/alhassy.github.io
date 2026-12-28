@@ -1117,6 +1117,16 @@ the site, yet turns the run red ---and so we hear of the regression.
     (dolist (p posts) (should (s-contains? (format "<h2><a href=\"%s\">" (@url p)) html)))
     (should (= (1- (length series)) (s-count-matches "data-tucked hidden" html)))))
 
+(ert-deftest blog-front-page-leads-with-start-here ()
+  "Checks that the home page's columns hold every listed article's card once, the first “Start here” article's foremost."
+  (blog--refresh-posts)
+  (let* ((posts (blog--listed-posts))
+         (html  (blog--front-page posts))
+         (urls  (mapcar #'cadr (s-match-strings-all "<h2><a href=\"\\([^\"]*\\)\">" html))))
+    (should (= 1 (s-count-matches "<div class=\"front-page\">" html)))
+    (should (equal (car urls) (@url (car (blog--find-posts blog-start-here)))))
+    (should (equal (sort (copy-sequence urls) #'string<) (sort (mapcar #'@url posts) #'string<)))))
+
 (ert-deftest blog-every-article-has-a-topic ()
   "Checks that every listed article is reachable from the menu, by a topic or by its own link."
   (blog--refresh-posts)
@@ -1207,7 +1217,7 @@ the site, yet turns the run red ---and so we hear of the regression.
   (pcase-dolist (`(,link . ,shown) '(("doc:blog-new-article"      . "blog-new-article")
                                      ("green:incrementally"       . "<span style=\"color:green;\">incrementally</span>")
                                      ("kbd:C-h_t"                 . "<kbd style=\"border-color: red\">C-h t</kbd>")
-                                     ("[[tip:Hello][Salam]]"      . "Salam")
+                                     ("[[tooltip:Salam][Hello]]"  . "Salam")
                                      ("[[https://x.org][a site]]" . "a site")
                                      ("https://x.org"             . "https://x.org")))
     (let* ((html  (org-export-string-as (format "* Behold %s, here\n:PROPERTIES:\n:CUSTOM_ID: behold\n:END:" link)
@@ -1284,14 +1294,14 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should-not offenders)))
 
 (ert-deftest blog-tooltips-work-on-every-page ()
-  "Checks that every page loads tooltips.js, even one with no tooltip in its prose, and that `tip:' relies on it, not on title=."
+  "Checks that every page loads tooltips.js, even one with no tooltip in its prose, and that `tooltip:' relies on it, not on title=."
   (with-temp-buffer
     (insert "#+begin_export html\nHello\n#+end_export\n")
     (org-mode)
     (org-special-block-extras-mode 1)
     (should (= 1 (s-count-matches "// tooltips\\.js ---" (org-export-as 'blog-page)))))
-  (let ((html (org-export-string-as "[[tip:Peace ---be upon you][Salam]]" 'blog-page t '(:with-toc nil))))
-    (should (string-match-p "<abbr class=\"tooltip\"[^>]*>Salam<template>\\(.\\|\n\\)*Peace .*be upon you" html))
+  (let ((html (org-export-string-as "[[tooltip:Salam][Peace be upon you]]" 'blog-page t '(:with-toc nil))))
+    (should (string-match-p "<abbr class=\"tooltip\"[^>]*>Salam<template>\\(.\\|\n\\)*Peace be upon you" html))
     (should-not (s-contains? "title=" html))))
 
 (ert-deftest blog-read-next-suggests-three-others ()
@@ -2884,15 +2894,6 @@ formula isn't what we see.
 The link types and glossaries that several articles share live here.  One that serves a single article stays in that
 article, in a source block that runs on export: =:exports both :results none :eval yes=; e.g., [[file:arabic-roots.org][Arabic Roots]] makes its own =arabic:= links.
 
-=[[tip:⟨explanation⟩][⟨text⟩]]= shows the text with a dotted underline, and its explanation, itself Org, on hover; e.g.,
-the greeting opening the home page.
-
-#+begin_src emacs-lisp
-(org-deflink tip (label &optional description)
- "Show the description, with the label as its tooltip."
- (org--html-tooltip label (or description label)))
-#+end_src
-
 =image:⟨URL⟩|⟨width⟩|⟨height⟩|⟨center?⟩|⟨credit?⟩= embeds a clickable image, with its credit as a tooltip.
 
 #+begin_src emacs-lisp
@@ -3096,7 +3097,7 @@ their headings do, yet without their tooltips, nor any link: an entry is already
       (let ((case-fold-search t))
         (blog--axe-elements "template" "script" "style")
         (goto-char (point-min))
-        (while (re-search-forward "</?\\(?:a\\|abbr\\)\\>[^>]*>" nil t) (replace-match "" t t)))
+        (while (re-search-forward "</?\\(?:a\\|abbr\\)\\>[^>]*>\\|&emsp13;" nil t) (replace-match "" t t)))
       (string-trim (buffer-string)))))
 
 (define-advice org-html--format-toc-headline (:around (orig headline info) blog--links)
@@ -3316,7 +3317,10 @@ its title, date, description, and tags; and an image only when the article chose
                       (blog--url "tag-" (car (rassoc (or (@slug post) (@file post)) blog-series)) ".html") (length rest))
        "")
      "</div>\n"
-     (if image (format "<a href=\"%s\"><img src=\"%s\" alt=\"\" loading=\"lazy\"></a>\n" (@url post) image) "")
+     (if image (format "<a href=\"%s\"><img src=\"%s\" alt=\"\" loading=\"lazy\"%s></a>\n" (@url post) image
+                       ;; A borderless image is a logo, which we show whole.
+                       (if (s-contains? "no-border" (map-elt post "image")) " class=\"logo\"" ""))
+       "")
      "</article>\n")))
 
 (defun blog--cards (posts &optional collapse)
@@ -3328,6 +3332,14 @@ its title, date, description, and tags; and an image only when the article chose
              (format "🔍 Filter %d articles by title or tag" (length posts)))
      "<p id=\"card-filter-none\" hidden>No article matches.</p>\n"
      (mapconcat (lambda (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts ""))))
+
+(defun blog--front-page (posts)
+  "Returns the HTML of POSTS' cards as a newspaper's columns, led by the first article of `blog-start-here'."
+  ;; Not by the newest, lest a typo's fix makes an old article the headline.
+  (let* ((lead  (car (blog--find-posts blog-start-here)))
+         (posts (if (memq lead posts) (cons lead (remq lead posts)) posts)))
+    (replace-regexp-in-string "<article\\(?:.\\|\n\\)*\\'" (lambda (cards) (format "<div class=\"front-page\">\n%s</div>\n" cards))
+                              (blog--cards posts 'collapse) t t)))
 
 (defun blog--start-here ()
   "Returns the HTML of the home page's opening: `blog-introduction', then `blog-start-here'."
@@ -3382,7 +3394,7 @@ The caller kills the buffer when done."
 (defun blog--export-home-page ()
   "Exports index.html."
   (blog--export-page "index.html" blog-title
-                     (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
+                     (concat (blog--start-here) (blog--front-page (blog--listed-posts)))
                      :rss "rss.xml"))
 
 (defun blog-make-index-page ()
