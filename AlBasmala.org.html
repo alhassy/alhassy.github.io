@@ -1146,6 +1146,17 @@ the site, yet turns the run red ---and so we hear of the regression.
     (<span style="color: #a626a4;">dolist</span> (page (blog--find-posts (mapcar #'car blog-pages)))
       (should (equal <span style="color: #50a14f;">""</span> (blog--meta-line page 12))))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-image-tooltips-name-real-sources</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that an article's image has a tooltip only when it says something: a credit, or another site's URL."</span>
+  (<span style="color: #a626a4;">pcase-dolist</span> (`(,image . ,tip) `((<span style="color: #50a14f;">"rdd-benefits.png 350 350"</span> . nil)
+                                    (<span style="color: #50a14f;">"rdd-benefits.png 350 350 Photo by Dora"</span> . <span style="color: #50a14f;">"Photo by Dora"</span>)
+                                    (<span style="color: #50a14f;">"toolbox.jpg"</span> . <span style="color: #50a14f;">"Image credit: &#8220;Toolbox&#8221; by florianric, CC BY 2.0."</span>)
+                                    (,(concat (blog--url <span style="color: #50a14f;">"resources/"</span>) <span style="color: #50a14f;">"karbala.png"</span>) . nil)
+                                    (<span style="color: #50a14f;">"<a href="https://x.org/a.png">https://x.org/a.png</a>"</span> . <span style="color: #50a14f;">"Image credit <a href="https://x.org/a.png">https://x.org/a.png</a>"</span>)))
+    (<span style="color: #a626a4;">let</span> ((html (@image `((<span style="color: #50a14f;">"image"</span> . ,image)) (blog--url <span style="color: #50a14f;">"resources/"</span>))))
+      (should (equal tip (cadr (s-match <span style="color: #50a14f;">"class=\"tooltip\" title=\"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">\"]*</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\""</span> html))))
+      (should (s-contains? <span style="color: #50a14f;">"&lt;img src="</span> html)))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-has-no-tweet-badges</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that a page shows no &#8220;tweet this&#8221; badge, though its source, perhaps from another repo, has one."</span>
   (<span style="color: #a626a4;">with-temp-buffer</span>
@@ -1978,6 +1989,13 @@ Credits live in one place: =resources/credits.org= holds a table, one row per fi
             <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">The site is flat, and local images live in resources/.
 </span>            (t (blog--url <span style="color: #50a14f;">"resources/"</span> (f-filename image)))))))
 
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--image-tooltip</span> (image tip)
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML attributes of a link showing TIP, or else where IMAGE is from; none for our own, uncredited, images."</span>
+  (<span style="color: #a626a4;">let</span> ((ours? (<span style="color: #a626a4;">or</span> (not (string-match-p <span style="color: #50a14f;">"\\`https?://"</span> image)) (string-prefix-p (blog--url) image))))
+    (<span style="color: #a626a4;">if-let</span> ((tip (<span style="color: #a626a4;">or</span> tip (<span style="color: #a626a4;">unless</span> ours? (concat <span style="color: #50a14f;">"Image credit "</span> image)))))
+        (format <span style="color: #50a14f;">" class=\"tooltip\" title=\"%s\""</span> tip)
+      <span style="color: #50a14f;">""</span>)))
+
 (<span style="color: #a626a4;">cl-defun</span> <span style="color: #0184bc;">@image</span> (json <span style="color: #c18401;">&amp;optional</span> explicit-image-path-prefix)
   <span style="color: #50a14f; font-style: italic;">"Assemble the value of '#+fileimage: image width height border?' as an HTML form.
 
@@ -2022,12 +2040,11 @@ Here are 3 example uses:
 </span>     (explicit-image-path-prefix (<span style="color: #a626a4;">setq</span> image (format <span style="color: #50a14f;">"%s%s"</span>  explicit-image-path-prefix image)))
      ((not (s-contains? <span style="color: #50a14f;">"/"</span> image)) (<span style="color: #a626a4;">setq</span> image (format <span style="color: #50a14f;">"resources/%s"</span> image))))
     (s-collapse-whitespace
-     (format <span style="color: #50a14f;">"&lt;center class=\"post-image\"&gt;&lt;a href=\"%s\" class=\"tooltip\" title=\"%s\"&gt;&lt;img src=\"%s\" alt=\"Article image\"
+     (format <span style="color: #50a14f;">"&lt;center class=\"post-image\"&gt;&lt;a href=\"%s\"%s&gt;&lt;img src=\"%s\" alt=\"Article image\"
              %s width=\"%s\" height=\"%s\" align=\"top\"/&gt;&lt;/a&gt;%s&lt;/center&gt;"</span>
              (<span style="color: #a626a4;">or</span> href image)
-             (<span style="color: #a626a4;">cond</span> (thumbnail <span style="color: #50a14f;">"&#127871; Click me to see the video; or click the title to read the article &#128218;"</span>)
-                   ((s-blank? credit) (concat <span style="color: #50a14f;">"Image credit "</span> image))
-                   (t (blog--org-links-to-plain credit)))
+             (blog--image-tooltip image (<span style="color: #a626a4;">if</span> thumbnail <span style="color: #50a14f;">"&#127871; Click me to see the video; or click the title to read the article &#128218;"</span>
+                                          (<span style="color: #a626a4;">and</span> credit (blog--org-links-to-plain credit))))
              image no-border? width height
              (<span style="color: #a626a4;">if</span> (s-blank? credit) <span style="color: #50a14f;">""</span>
                (format <span style="color: #50a14f;">"&lt;br&gt;&lt;small class=\"image-credit\"&gt;%s&lt;/small&gt;"</span> (blog--org-links-to-html credit)))))))
@@ -2930,11 +2947,11 @@ Example usage:
 <a href="image:URL|WIDTH|HEIGHT|CENTER?|CREDIT">image:URL|WIDTH|HEIGHT|CENTER?|CREDIT</a>?
 "</span>
  (<span style="color: #a626a4;">-let</span> [(image width height center? credit?) (s-split <span style="color: #50a14f;">"|"</span> label)]
-    (<span style="color: #a626a4;">let</span> ((it (format <span style="color: #50a14f;">"&lt;a href=\"%s\" class=\"tooltip\" title=\"%s\"&gt;&lt;img src=\"%s\" alt=\"Article image\"
+    (<span style="color: #a626a4;">let</span> ((it (format <span style="color: #50a14f;">"&lt;a href=\"%s\"%s&gt;&lt;img src=\"%s\" alt=\"Article image\"
              width=\"%s\" height=\"%s\" align=\"top\"/&gt;&lt;/a&gt;"</span>
                       image
-                      (<span style="color: #a626a4;">if</span> credit? (concat <span style="color: #50a14f;">"Image credit "</span> credit?)
-                        (<span style="color: #a626a4;">or</span> (<span style="color: #a626a4;">-some-&gt;</span> (blog--credit image) blog--org-links-to-plain) (concat <span style="color: #50a14f;">"Image credit "</span> image)))
+                      (blog--image-tooltip image (<span style="color: #a626a4;">if</span> credit? (concat <span style="color: #50a14f;">"Image credit "</span> credit?)
+                                                   (<span style="color: #a626a4;">-some-&gt;</span> (blog--credit image) blog--org-links-to-plain)))
                       image width height)))
       (<span style="color: #a626a4;">if</span> center?
           (format <span style="color: #50a14f;">"&lt;center&gt; %s &lt;/center&gt;"</span> it)
