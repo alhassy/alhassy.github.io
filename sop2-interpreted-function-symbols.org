@@ -15,7 +15,7 @@ This post discusses how to add arbitrary function symbols to the grammar introdu
 The code for this article is available
 [[file:sop2-interpreted-function-symbols.org.html][here.]]
 
-#+begin_src haskell
+#+begin_src agda
 module SoP2 where
 
 open import Data.Vec renaming (map to vmap)
@@ -36,7 +36,7 @@ We build on the types and variables of the previous session, but alter the expre
 We'd like to add arbitrary function symbols to our grammar.
 A first attempt would be,
 
-#+begin_src haskell
+#+begin_src agda
 record FunctionSymbol : Set where
   field
     arity : ℕ
@@ -49,7 +49,7 @@ To define the semantics brackets on expressions is now made unclear since we do 
 how to interpret an arbitrary function symbol. The easiest thing to do is to place the interpretation
 alongside the other data.
 
-#+begin_src haskell
+#+begin_src agda
 record InterpretedFunctionSymbol : Set₁ where
   field
     arity : ℕ
@@ -61,7 +61,7 @@ open InterpretedFunctionSymbol {{...}}
 
 Now we extend the expressions datatype by a new function symbol application constructor:
 
-#+begin_src haskell
+#+begin_src agda
 data Expr : Type → Set₁ where
    ⋮
   app : (fsym : InterpretedFunctionSymbol) → Vec (Expr src) arity → Expr tgt
@@ -69,7 +69,7 @@ data Expr : Type → Set₁ where
 
 Then the semantics definition would be extended by the clause,
 
-#+begin_src haskell
+#+begin_src agda
 ⟦ app fsym args ⟧ₑ σ  = reify (map (λ e → ⟦ e ⟧ₑ σ) args)
 #+end_src
 
@@ -86,7 +86,7 @@ So if we now try to case over =args=, we get a unification error.
 The system is not sure what to do. An immediate solution is to bring =arity=, the length of =args=,
 to the top as a parameter and then case over that. So we redefine,
 
-#+begin_src haskell
+#+begin_src agda
 record InterpretedFunctionSymbol (arity : ℕ) : Set₁ where
   field
     src tgt : Type
@@ -98,7 +98,7 @@ Now how do we make a recursive call?!
 Our =reify= is not defined inductively and so we cannot break it down into pieces as we would for
 vectors. Let's redefine yet again,
 
-#+begin_src haskell
+#+begin_src agda
 -- Func a s t ≡ s → s → ⋯ → s → t , with a-many s arguments
 Func : ∀ {ℓ} (a : ℕ) (s t : Set ℓ) → Set ℓ
 Func zero s t = t
@@ -114,7 +114,7 @@ open InterpretedFunctionSymbol {{...}}
 
 Now: an expression is a variable, a constant symbol, or a function symbol applied to other terms.
 
-#+begin_src haskell
+#+begin_src agda
 data Expr : Type → Set₁ where
   Var : ∀ {t} (v : Variable t) → Expr t
   𝒩  : ℕ → Expr 𝒩  
@@ -126,7 +126,7 @@ Notice that the formal code is quite faithful to the informal definition precedi
 
 Observe that we could not have written
 
-#+begin_src haskell -i
+#+begin_src agda -i
   app : (arity : ℕ) (fsym : InterpretedFunctionSymbol arity) → Func arity (Expr src) (Expr tgt)
 #+end_src
 
@@ -137,7 +137,7 @@ Now: the interpretation of a variable is to look it up in the state, that of con
 them alone, and that of a function application is to reify the function and apply it to the
 interpretation of its arguments.
 
-#+begin_src haskell
+#+begin_src agda
 infix 5 ⟦_⟧ₑ
 ⟦_⟧ₑ : ∀ {t} → Expr t → State → ⟦ t ⟧ₜ
 ⟦_⟧ₑ (Var v) σ = σ v
@@ -158,7 +158,7 @@ One more time! The substitution over a variable occurs if the variables match, s
 constants does nothing, and substitution over function symbol application is to just substitute
 over the argument terms.
 
-#+begin_src haskell
+#+begin_src agda
 _[_/_] : ∀ {s t} (E : Expr t) (e : Expr s) (v : Variable s) → Expr t
 _[_/_] {s} {t} (Var v) v₁ e' with s ≟ₜ t
 Var v [ e / v₁ ] ∣ yes ≡-refl = if v ≟ᵥ v₁ then e' else Var v
@@ -175,7 +175,7 @@ Notice that the formal code is quite faithful to the informal definition precedi
 
 Exercise! Write the definition of
 
-#+begin_src haskell
+#+begin_src agda
 _[_,_/₂_,_] : ∀ {s₁ s₂ t} → Expr t → Variable s₁ → Variable s₂ → Expr s₁ → Expr s₂ → Expr t
 #+end_src
 
@@ -189,7 +189,7 @@ them with the power of interpreted function symbols.
 
 We only show a few and leave the rest as exercises.
 
-#+begin_src haskell
+#+begin_src agda
 infix 10 _≈_
 _≈_ : (m n : Expr 𝒩) → Expr 𝒫
 m ≈ n = app symb (m ∷ n ∷ [])
@@ -215,7 +215,7 @@ m - n = app symb (m ∷ n ∷ [])
 Even more so, we can form simple notions of quantification.
 For example, simple summation:
 
-#+begin_src haskell
+#+begin_src agda
 -- sum over 'body' with index 'dummy' ranging over all natural numbers that are at most 'bound'
 infix 10 Σ_≤_•_
 Σ_≤_•_ : Variable 𝒩 → ℕ → Expr 𝒩 → Expr 𝒩
@@ -245,7 +245,7 @@ is interpreted as the sum of the =body= with =dummy= ranging over the integers =
 
 Let's try this out! First, let's use the notion of a default or initial state:
 
-#+begin_src haskell
+#+begin_src agda
 -- default state: numbers are 0 and booleans are false.
 σ₀ : State
 σ₀ {𝒩} v = lift 0
@@ -254,7 +254,7 @@ Let's try this out! First, let's use the notion of a default or initial state:
 
 Then, say, the sum of the successor of naturals below 3 is 10:
 
-#+begin_src haskell
+#+begin_src agda
 -- ie 10 ≡ 10
 sum-test :   ⟦ Σ x ≤ 3 • Var x + 𝒩 1 ⟧ₑ σ₀
            ≡ ⟦ (𝒩 0 + 𝒩 1) + (𝒩 1 + 𝒩 1) + (𝒩 2 + 𝒩 1) + (𝒩 3 + 𝒩 1)  ⟧ₑ σ₀
@@ -269,7 +269,7 @@ the 11 of addition.
 
 Let's consider a more complicated example; say a summation that involves variables.
 
-#+begin_src haskell
+#+begin_src agda
 σ₁ : State
 σ₁ {𝒩} x = lift 1
 σ₁ {𝒩} y = lift 2
@@ -291,7 +291,7 @@ import. Still, it was hard and I just decided to use the case =m ≡ 0= only.
 This can be remedied by adding quantifiers explicitly to the expression syntax, thereby taking in
 a state for the interpretation. In particular,
 
-#+begin_src haskell
+#+begin_src agda
 ⟦ SUM dummy bound range body ⟧ σ =
   reify (vmap (λ i → if ⟦ range [ dummy / 𝒩 i ] ⟧ σ then body [ dummy / 𝒩 i ] else 𝒩 0) (downFrom bound))
 #+end_src
@@ -307,7 +307,7 @@ While regaining some of our function symbols, one might've noticed a general pat
 which we abstract here. That is, we will write a function that takes a real item and turns it into
 an an interpreted function symbol application.
 
-#+begin_src haskell
+#+begin_src agda
 -- two argument case
 unreify₂ : ∀ {s t} → (⟦ s ⟧ₜ → ⟦ s ⟧ₜ → ⟦ t ⟧ₜ) → (a b : Expr s) → Expr t
 unreify₂ {s} {t} r a b = app symb (a ∷ b ∷ [])
@@ -341,7 +341,7 @@ Perhaps the name =unreify= is not the best..something to consider!
 
 For example,
 
-#+begin_src haskell
+#+begin_src agda
 infixr 9 ¬_
 ¬_ : (p : Expr 𝒫) → Expr 𝒫
 ¬_ = unreify₁ NOT
@@ -368,7 +368,7 @@ presentation of interpreted function symbols.
 
 Let's wrap-up by looking at an interesting theorem.
 
-#+begin_src haskell
+#+begin_src agda
 -- constant expression constructor
 𝒞 : ∀ {t} → ⟦ t ⟧ₜ → Expr t
 𝒞 {𝒩} e = 𝒩 (lower e)
@@ -395,7 +395,7 @@ What of =unreify₁ (reify f) ≗ f= ? exercise.
 
 Let's produce a big example that uses all program constructs, except abort, and also makes use of the new symbols.
 
-#+begin_src haskell
+#+begin_src agda
 -- ∧ monotonicity: a nifty way to introduce implications involving ∧
 ∧-⇒ : ∀ {P Q P' Q'} → P ⇒ P' → Q ⇒ Q' → P ∧ Q ⇒ P' ∧ Q' 
 ∧-⇒ p q σ (a , b) = p σ a , q σ b

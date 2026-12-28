@@ -11,7 +11,7 @@
 
 This post discusses the addition of guarded commands to the small imperative language [[file:sop1-assignment.org::#examples][we've been working]] on so far. We build on the previous article, but change the =Program= grammar to include the new alternative command; likewise for the Hoare triples.
 
-#+begin_src haskell
+#+begin_src agda
 {-# OPTIONS --no-positivity-check #-}
 
 module SoP3 where
@@ -30,7 +30,7 @@ You might've noticed that we're using a dangerous =OPTION=, whereas in the past 
 
 A /guarded command/ is a term of the form =B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ= where the =Bᵢ= are conditions and the =Sᵢ= are programs. Such terms are used for conditionals and loops, and so a program itself has guarded commands in its structure. Thus, the two are mutually defined data.
 
-#+begin_src haskell
+#+begin_src agda
 -- expected precedence
 infix  7 _≔_ _,_≔₂_,_
 infix  6 _⟶_
@@ -55,7 +55,7 @@ Those who realize lists as free monoids might notice that our guarded commands a
 
 The execution behaviour of a set of guarded commands
 
-#+begin_src haskell
+#+begin_src agda
    c₁ ⟶ t₁
 ▯  c₂ ⟶ t₂
 ⋮
@@ -77,7 +77,7 @@ is that if any conditions hold then one is nondeterministically picked and the a
 
 For example,
 
-#+begin_src haskell
+#+begin_src agda
 max-prog : Program
 max-prog = if Var x ≤ Var y ⟶ z ≔ Var {𝒩} y
            ▯  Var y ≤ Var x ⟶ z ≔ Var {𝒩} x
@@ -88,7 +88,7 @@ Here we assign =z= the greater of =x= or =y=, and if they have the same value th
 
 [[http://people.cs.nctu.edu.tw/~lwhsu/course/pl/slides/PZ12A.ppt][For a loop example]], suppose we are on a grid ---say representing street intersections--- and our starting position is =(a,b)= and our location of interest is =(x,y)=. Then there are two obvious navigations: drive/move horizontally from =a= to =x= then vertically from =b= to =y=, or perform these operations the other way around. A less obvious algorithm: randomly move one horizontal or vertical step in the direction of =(x,y)= until you've reached the correct row or column, then head straight to =(x,y)=. Notice that this latter algorithm, while clearly correct, does /not/ produce the same path each time due to the randomness for the step directions. In the language, it might look like
 
-#+begin_src haskell
+#+begin_src agda
 row, col ≔ a,b;
 add (row, col) to path sequence;
 do row ≠ x → row ≔ row + 1 ; add (row, col) to path sequence
@@ -105,7 +105,7 @@ Again, note that this is not a ‘(traditional) mathematical function' since for
 
 Guarded command lists, as remarked earlier, are similar to arbitrary lists but do not have a unit for concatenation and so constitute what is known as a semigroup. Anyhow, similar to lists, they come equipped with a fold function:
 
-#+begin_src haskell
+#+begin_src agda
 -- gcfold(B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ) = (B₁ ⋆ S₁) ⊕ ⋯ ⊕ (Bₙ ⋆ Sₙ) 
 gcfold : ∀ {ℓ} {A : Set ℓ} (_⋆_ : Expr 𝒫 → Program → A) (_⊕_ : A → A → A)
        → GuardedCommand → A
@@ -119,7 +119,7 @@ Note that you'll get wonky things if ⊕ is not associative, due to the parenthe
 
 Some examples,
 
-#+begin_src haskell
+#+begin_src agda
 -- ∨-guards(B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ) = B₁ ∨ ⋯ ∨ Bₙ
 ∨-guards : (Bᵢ⟶Sᵢ : GuardedCommand) → Expr 𝒫
 ∨-guards = gcfold (λ B S → B) _∨_
@@ -149,7 +149,7 @@ The semantics remain unchanged except with the addition of two new constructors.
 
 Given =Q=, execution of =if B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ fi= establishes =R= precisely when =Q= makes the selection well-defined in that =Q ⇒ B₁ ∨ ⋯ ∨ Bₙ= and that together with the guard, each body establishes =R=:
 
-#+begin_src haskell -i
+#+begin_src agda -i
   alternative : ∀ {Q R Bᵢ⟶Sᵢ}
               → Q ⇒ ∨-guards Bᵢ⟶Sᵢ
               → all BS ∈ Bᵢ⟶Sᵢ have ⟦ Q ∧ proj₁ BS ⟧ proj₂ BS ⟦ R ⟧
@@ -158,7 +158,7 @@ Given =Q=, execution of =if B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ fi= establis
 
 Given =Q=, execution of =do B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ od= establishes =R= precisely when it terminates and there's an ‘invariant' that together with the negation of the guards establishes the post-condition =R=:
 
-#+begin_src haskell -i
+#+begin_src agda -i
   iterative : ∀ {Q P R Bᵢ⟶Sᵢ}
               -- ### partial correctness ###
               →
@@ -188,7 +188,7 @@ Gries' text defines the semantics of programs via ‘weakest preconditions' and 
 
 We also introduce two new syntactic sugarings,
 
-#+begin_src haskell
+#+begin_src agda
 syntax alternative {Q} {R} {Bᵢ⟶Sᵢ} Q⇒∃ᵢBᵢ ∀ᵢ⟦Q∧Bᵢ⟧Sᵢ⟦R⟧ = ⟦ Q ⟧⟨ Q⇒∃ᵢBᵢ ⟩if Bᵢ⟶Sᵢ fi⟨ ∀ᵢ⟦Q∧Bᵢ⟧Sᵢ⟦R⟧ ⟩⟦ R ⟧
 
 syntax iterative {Q} {P} {R} Q⇒P ∀ᵢ⟦P∧Bᵢ⟧Sᵢ⟦P⟧ P∧¬BB⇒R bf P∧BB⇒bf>0 bf-dec
@@ -197,7 +197,7 @@ syntax iterative {Q} {P} {R} Q⇒P ∀ᵢ⟦P∧Bᵢ⟧Sᵢ⟦P⟧ P∧¬BB⇒R 
 
 An example usage for the alternative,
 
-#+begin_src haskell
+#+begin_src agda
 R : Expr 𝒫
 R = (Var z ≈ Var x ∨ Var z ≈ Var y) ∧ Var x ≤ Var z ∧ Var y ≤ Var z
 
@@ -226,7 +226,7 @@ max =
 
 Note that an alternative proof is
 
-#+begin_src haskell
+#+begin_src agda
 max = alternative ⊤⇒∃ᵢBᵢ (assgn fst-help , assgn snd-help)
       where assgn : ∀ {t Q v R} {e : Expr t} → Q ⇒ R [ e / v ] → ⟦ Q ⟧ v ≔ e ⟦ R ⟧`
             assgn = {! easy exercise !}
@@ -243,7 +243,7 @@ We now present as an example the correctness of a greatest common divisor algori
 
 Since it is not our goal to produce a number theory library, we will simply postulate the facts that we need. In particular, some of these are consequence of variations on items in =Data.Nat.Properties=, such as =_+-mono_= and =m+n∸m≡n=.
 
-#+begin_src haskell
+#+begin_src agda
 postulate arithmetic   : ∀ {m n} → m <ℕ n → 0 <ℕ n ∸ m
 postulate negation     : ∀ {m n} → NOT (m <ℕ n) → n ≤ℕ m
 postulate ≤ℕ-antisym  : ∀{m n} → m ≤ℕ n → n ≤ℕ m → m ≡ n
@@ -254,7 +254,7 @@ postulate _⟨≡≤⟩_        : ∀ {m n k} → m ≡ k → k ≤ℕ n → m �
 
 We will now postulate the properties of gcd that we need to carry out the correctness proof. In particular, since no definition of gcd is given at all but only certain constraints placed upon it, the algorithm will work for any such binary function on natural numbers! Anyhow, the postulates
 
-#+begin_src haskell
+#+begin_src agda
 postulate _GCD_     : ℕ → ℕ → ℕ
 postulate GCD-sym   : ∀ {m n} → m GCD n ≡ n GCD m
 postulate GCD-idemp : ∀ {n}   → n GCD n ≡ n
@@ -266,19 +266,19 @@ Notice that we used [[file:sop2-interpreted-function-symbols.org::#unreify][unre
 
 Let us now prove the correctness of the usual gcd algorithm
 
-#+begin_src haskell
+#+begin_src agda
 gcd-prog :
 #+end_src
 
 That is, for any
 
-#+begin_src haskell -i
+#+begin_src agda -i
       (X Y : ℕ) →
 #+end_src
 
 we have
 
-#+begin_src haskell -i
+#+begin_src agda -i
       ⟦ 𝒩 X > 𝒩 0 ∧ 𝒩 Y > 𝒩 0 ⟧
         x ≔ 𝒩 X ⨾ y ≔ 𝒩 Y ⨾
         do Var x > Var y ⟶ x ≔ Var x - Var y
@@ -291,27 +291,27 @@ Notice how it is a bit like the [[#examples][previous loop example]]: our initia
 
 We wont go into the details, but we are following [[http://spinroot.com/courses/summer/Papers/dijkstra_1975.pdf][a paper by Dijkstra]],
 
-#+begin_src haskell
+#+begin_src agda
 gcd-prog X Y =
   let
 #+end_src
 
 who takes as loop invariant
 
-#+begin_src haskell -i
+#+begin_src agda -i
       P : Expr 𝒫
       P = 𝒩(X GCD Y) ≈ Var x gcd Var y ∧ Var x > 𝒩 0 ∧ Var y > 𝒩 0
 #+end_src
 
 For this to be a valid invariant we must have that it is true before the loop even begins. That is, we need to show
 
-#+begin_src haskell
+#+begin_src agda
 ⟦ 𝒩 X > 𝒩 0 ∧ 𝒩 Y > 𝒩 0 ⟧ x ≔ 𝒩 X ⨾ y ≔ 𝒩 Y ⟦ P ⟧
 #+end_src
 
 Which is easily proven by two accounts of the assignment rule. Formally,
 
-#+begin_src haskell -i
+#+begin_src agda -i
       asgn-lemma : 𝒩 X > 𝒩 0 ∧ 𝒩 Y > 𝒩 0
                  ⇒ 𝒩(X GCD Y) ≈ 𝒩 X gcd 𝒩 Y ∧ 𝒩 X > 𝒩 0 ∧ 𝒩 Y > 𝒩 0
       asgn-lemma = λ _ gvn → let (x>0 , y>0) = gvn in ≡-refl , x>0 , y>0
@@ -319,13 +319,13 @@ Which is easily proven by two accounts of the assignment rule. Formally,
 
 Moreover, to be a valid invariant it must not vary with each loop body; i.e., the loop bodies must maintain its truth. For the first body, we must show
 
-#+begin_src haskell -i
+#+begin_src agda -i
               ⟦ P ∧ Var x > Var y ⟧ x ≔ Var x - Var y ⟦ P ⟧
 #+end_src
 
 which is tantamount, by the assignment rule, to proving
 
-#+begin_src haskell -i
+#+begin_src agda -i
       mnt₁h :  P ∧ Var x > Var y
             ⇒ 𝒩(X GCD Y) ≈ (Var x - Var y) gcd Var y ∧ (Var x - Var y) > 𝒩 0 ∧ Var y > 𝒩 0
       mnt₁h =
@@ -337,7 +337,7 @@ Where we have unfolded the expression =P [ (Var x - Var y) / x]= to guide the pr
 
 Likewise for the second body,
 
-#+begin_src haskell -i
+#+begin_src agda -i
       mnt₂h :  P ∧ Var y > Var x
             ⇒ 𝒩(X GCD Y) ≈ Var x gcd (Var y - Var x) ∧ Var x > 𝒩 0 ∧ (Var y - Var x) > 𝒩 0
       mnt₂h = λ σ gvn →
@@ -359,7 +359,7 @@ Observe that the calculational could have been rendered succinctly as =(XgcdY≈
 
 If the loop terminates, then none of the guards hold anymore and that along with the invariant ought to establish the post-condition:
 
-#+begin_src haskell -i
+#+begin_src agda -i
       P∧¬BB⇒R : P ∧ ¬ Var x > Var y ∧ ¬ Var y > Var x ⇒ Var x ≈ 𝒩(X GCD Y)
       P∧¬BB⇒R = λ σ gvn →
         let (XgcdY≈xgcdy , x>0 , y>0), ¬x>y , ¬y>x = gvn
@@ -377,21 +377,21 @@ If the loop terminates, then none of the guards hold anymore and that along with
 
 Sweet! However, we've only proven partial correctness, it remains to show that the loop actually terminates. Since one loop body decreases =x= and the other decreases =y=, we have that altogether the expression =x + y= is decreased each iteration and so we choose that as our bound function.
 
-#+begin_src haskell -i
+#+begin_src agda -i
       bf : Expr 𝒩
       bf = Var x + Var y
 #+end_src
 
 Indeed, it is initially a positive integer:
 
-#+begin_src haskell -i
+#+begin_src agda -i
       bf>0 : P ∧ (Var x > Var y ∨ Var y > Var x) ⇒ bf > 𝒩 0
       bf>0 = λ _ gvn → let (_ , x>0 , y>0), _ = gvn in pos+ x>0 y>0
 #+end_src
 
 and is decreased by each body. For the first body,
 
-#+begin_src haskell -i
+#+begin_src agda -i
       dec₁h : ∀ c → P ∧ Var x > Var y ∧ bf ≈ 𝒩 c ⇒ (Var x - Var y) + Var y < 𝒩 c
       dec₁h = λ c σ gvn →
         let (XgcdY≈ygcdy , x>0 , y>0), x>y , x+y≈c = gvn
@@ -415,7 +415,7 @@ and is decreased by each body. For the first body,
 
 and for the second,
 
-#+begin_src haskell -i
+#+begin_src agda -i
       dec₂h : ∀ c → P ∧ Var y > Var x ∧ bf ≈ 𝒩 c ⇒ Var x + (Var y - Var x) < 𝒩 c
       dec₂h = λ c σ gvn →
         let
@@ -438,7 +438,7 @@ and for the second,
       dec₂ = assgn ∘ dec₂h
 #+end_src
 
-#+begin_src haskell -i
+#+begin_src agda -i
   in      ⟦ 𝒩 X > 𝒩 0 ∧ 𝒩 Y > 𝒩 0 ⟧
             x ≔ 𝒩 X                   since asgn-lemma
           ⟦ P [ 𝒩 Y / y ]           ⟧
@@ -458,7 +458,7 @@ and for the second,
 
 Observe that the code and proofs for the loop could have been rendered as
 
-#+begin_src haskell -i
+#+begin_src agda -i
          iterative {P} {P} (λ σ z₁ → z₁) (mnt₁ , mnt₂) P∧¬BB⇒R bf bf>0 (dec₁ , dec₂)
 #+end_src
 

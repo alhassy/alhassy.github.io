@@ -11,7 +11,7 @@
 
 This post discusses the syntax and semantics of a simple imperative language with simultaneous assignment.
 
-#+begin_src haskell
+#+begin_src agda
 module SoP1 where
 
 open import Data.Bool using(if_then_else_ ; true ; false) renaming (Bool to 𝔹 )
@@ -23,7 +23,7 @@ sums, products, function operations,
 and a small theory of natural number arithmetic.
 
 #+begin_details "The import, =MyPrelude.lagda="
-#+begin_src haskell -i :tangle MyPrelude.lagda
+#+begin_src agda -i :tangle MyPrelude.lagda
 ---
 title: MyPrelude : some common exports for proving
 date: March 28, 2016
@@ -201,7 +201,7 @@ We want to describe sets of states of program variables and to write assertions 
 For simplicity, in our very elementary language (for now!), we only consider =𝒩=​atural numbers and
 =𝒫=​ropositions.
 
-#+begin_src haskell
+#+begin_src agda
 data Type : Set where
   𝒩  : Type
   𝒫  : Type
@@ -209,7 +209,7 @@ data Type : Set where
 
 Which are then interpreted as elements of type =Set₁=:
 
-#+begin_src haskell
+#+begin_src agda
 -- subscript t, for "t"ypes
 ⟦_⟧ₜ : Type → Set₁
 ⟦ 𝒩 ⟧ₜ = Lift ℕ
@@ -228,7 +228,7 @@ The 'equivalence' =A ≅ Lift A= is witnessed by the constructor =lift= and inve
 
 Finally, without any surprise, we can decide when the types coincide or not:
 
-#+begin_src haskell
+#+begin_src agda
 _≟ₜ_ : Decidable {A = Type} _≡_
 𝒩 ≟ₜ 𝒩 = yes ≡-refl
 𝒩 ≟ₜ 𝒫 = no (λ ())
@@ -250,7 +250,7 @@ To make assertions of program variables, we need to have variables in the first 
 
 We use an explicitly dedicated datatype for formal variables.
 
-#+begin_src haskell
+#+begin_src agda
 data Variable : Type → Set where
   x y z : ∀ {t} → Variable t
 
@@ -286,14 +286,14 @@ them.
 A /term/ is defined to be a constant symbol =c=, a variable =v=, or a function/relation symbol =f= applied
 to terms:
 
-#+begin_src haskell
+#+begin_src agda
 term ∷= constant c ∣ variable v ∣ application f(t₁, …, tₙ)
 #+end_src
 
 For now, we take our function and relation symbols to be addition, ordering, equality, and
 conjunction.
 
-#+begin_src haskell
+#+begin_src agda
 data Expr : Type → Set₁ where
   -- variables
   Var : ∀ {t} (v : Variable t) → Expr t
@@ -318,7 +318,7 @@ Likewise for =𝒫=.
 
 Another candidate for constant constructor is,
 
-#+begin_src haskell
+#+begin_src agda
 𝒞 : ∀ {t} → ⟦ t ⟧ₜ → Expr t
 
 syntax 𝒞 {t} c = c ∶ t -- ghost colon
@@ -340,7 +340,7 @@ An expression like =Var x + 𝒩 5= can appear in a program;
 when encountered, it is 'evaluated' in the current machine 'state' to produce another natural
 number. What is this state? It is an association of identifiers to values.
 
-#+begin_src haskell
+#+begin_src agda
 State : Set₁
 State = ∀ {t : Type} → Variable t → ⟦ t ⟧ₜ
 #+end_src
@@ -348,13 +348,13 @@ State = ∀ {t : Type} → Variable t → ⟦ t ⟧ₜ
 It is common to denote the interpretation of an expression =e= in state =σ= by =⟦ e ⟧ σ= where
 the 'semantics-brackets' are defined by
 
-#+begin_src haskell
+#+begin_src agda
 ⟦ c ⟧ σ =  c  ; ⟦ v ⟧ σ = σ v ; ⟦ f(t₁, …, tₙ) ⟧ σ = ⟦ f ⟧( ⟦ t₁ ⟧ σ , …, ⟦ tₙ ⟧ σ)
 #+end_src
 
 Formally,
 
-#+begin_src haskell
+#+begin_src agda
 -- subscript e, for "e"xpressions
 ⟦_⟧ₑ : ∀ {t} → Expr t → State → ⟦ t ⟧ₜ
 ⟦_⟧ₑ (Var v)  σ = σ v
@@ -374,13 +374,13 @@ number type again. Similarly for the other cases.
 Sometimes we want to update the state for a variable, say when it is reassigned, and we accomplish
 this by 'function patching':
 
-#+begin_src haskell
+#+begin_src agda
 f [z ↦ y] = λ x → If x ≟ z Then y Else f x
 #+end_src
 
 Formally,
 
-#+begin_src haskell
+#+begin_src agda
 _[_↦_] : State → ∀ {t} → Variable t → ⟦ t ⟧ₜ → State
 _[_↦_] σ {t} v e {s} v∶s with t ≟ₜ s
 _[_↦_] σ v e v∶s ∣ yes ≡-refl = if v ≟ᵥ v∶s then e else σ v∶s
@@ -397,7 +397,7 @@ Say proposition =Q= is /weaker/ than =P= if =P ⇒ Q=; alternatively, =P= is /st
 be associated with, a weaker proposition makes fewer.' That is, =Q= is 'less restrictive' than
 =P=.
 
-#+begin_src haskell
+#+begin_src agda
 infix 2 _⇒_
 _⇒_ : Expr 𝒫 → Expr 𝒫 → Set₁
 P ⇒ Q = ∀ (σ : State) → ⟦ P ⟧ₑ σ → ⟦ Q ⟧ₑ σ
@@ -406,7 +406,7 @@ P ⇒ Q = ∀ (σ : State) → ⟦ P ⟧ₑ σ → ⟦ Q ⟧ₑ σ
 The weakest proposition is =true=, or any tautology, because it represents the set of all states
 ---ie it is always inhabited.
 
-#+begin_src haskell
+#+begin_src agda
 True : Expr 𝒫
 True = 𝒫 ⊤
 
@@ -417,7 +417,7 @@ everything-implies-truth = λ _ _ → tt
 The strongest proposition is =false=, because it represents the set of no states
 ---ie it is never inhabited.
 
-#+begin_src haskell
+#+begin_src agda
 False : Expr 𝒫
 False = 𝒫 ⊥
 
@@ -427,7 +427,7 @@ false-is-strongest σ ()
 
 Before we move on, let us remark that =_⇒_= admits familiar properties, such as
 
-#+begin_src haskell
+#+begin_src agda
 ⇒-refl : ∀ {P} → P ⇒ P
 ⇒-refl σ pf = pf
 
@@ -458,7 +458,7 @@ its replacement as well ---a sort of 'named arguments' approach.
 This 'textual substitution' of variables =v= by expressions =e= is defined,
 informally, by three rules:
 
-#+begin_src haskell
+#+begin_src agda
 c [ e / v ]           = e
 u [ e / v ]           = IF variable u is one of the vᵢ THEN eᵢ ELSE u
 f(t₁, …, tₙ) [ e / v ] = f (t₁ [ e / v ], …, tₙ [ e / v ])
@@ -474,7 +474,7 @@ As such, some would also write =E [x ╲ t]=; other notations include
 Warning! Simultaneous is not iteration! In general, =E [ u , v / x , y] ≠ (E [ u / x])[ v / y]=.
 For example,
 
-#+begin_src haskell
+#+begin_src agda
 (x + y)[ x + y , z / x , y] = (x + y) + z ≠ (x + z) + z = (x + y)[x + y / x][z / y]
 #+end_src
 
@@ -482,7 +482,7 @@ Anyhow, we implement the case =n = 1= and leave the case =n = 2= as an exercise 
 At the moment, I do not foresee the need for the general case; nor do I see a way to make
 it (quickly) syntactically appealing in Agda!
 
-#+begin_src haskell
+#+begin_src agda
 _[_/_] : ∀ {s t} (E : Expr t) (e : Expr s) (v : Variable s) → Expr t
 _[_/_] {s} {t} (Var v) u e with s ≟ₜ t
 Var v [ e / u ] ∣ yes ≡-refl = if v ≟ᵥ u then e else Var v
@@ -507,7 +507,7 @@ Observe,
   the only thing we can do, while meeting the type requirements, is to leave them alone.
   This subtlety leads to a bit of poor items such as =Var {𝒩} x [ e / x (of type 𝒫) ] = Var {𝒩} x=, or formally:
 
-  #+begin_src haskell
+  #+begin_src agda
   subtle : ∀ {e : Expr 𝒫} → (Var {𝒩} x)[ e / x ] ≡ Var {𝒩} x
   subtle = ≡-refl
   #+end_src
@@ -521,7 +521,7 @@ Observe,
 The following is an exercise for the reader, where we want them to implement the function so that
 =E [e, d / v,v] = E [d / v]=.
 
-#+begin_src haskell
+#+begin_src agda
 _[_,_/₂_,_] : ∀ {s₁ s₂ t} (E : Expr t) (e₁ : Expr s₁) (e₂ : Expr s₂) (v₁ : Variable s₁) (v₂ : Variable s₂)  → Expr t
 E [ e₁ , e₂ /₂ v₁ , v₂ ] = {! exercise !}
 #+end_src
@@ -533,14 +533,14 @@ all-in-all quite a bore and so not proven here. From Chapter 4 of SoP:
 - =σ [ v ↦ σ v ] = σ=: if we update at position =v= by doing the same thing we currently
   do there, then that's the same thing as no update at all.
 
-  #+begin_src haskell
+  #+begin_src agda
   postulate patching-id : ∀ {t} {σ : State} {v : Variable t} → ∀ {u : Variable t} → (σ [ v ↦ σ v ]) u ≡ σ u
   #+end_src
 
 - Substituting an expression =e= for =v= in =E= and then evaluating in σ yields the same result as
   substituting the /value/ of =e= in σ for =v= and the evaluating.
 
-  #+begin_src haskell
+  #+begin_src agda
   -- constant helper
   𝒞 : ∀ {t} → ⟦ t ⟧ₜ → Expr t
   𝒞 {𝒩} c = 𝒩 (lower c)
@@ -553,7 +553,7 @@ all-in-all quite a bore and so not proven here. From Chapter 4 of SoP:
 - Evaluating =E[x / e]= in state σ is the same as evaluating =E= in σ with =x= updated to evaluation
   of =e=.
 
-  #+begin_src haskell
+  #+begin_src agda
   postulate sub-to-state : ∀ {t} {v : Variable t} {e : Expr t} {s} {E : Expr s} {σ : State}
                  → ⟦ E [ e / v ] ⟧ₑ σ ≡ ⟦ E ⟧ₑ (σ [ v ↦ ⟦ e ⟧ₑ σ ])
   #+end_src
@@ -563,7 +563,7 @@ all-in-all quite a bore and so not proven here. From Chapter 4 of SoP:
   law is then how to evaluate such syntax! Is that a better approach?!
 
 -
-  #+begin_src haskell
+  #+begin_src agda
   postulate iterated-substitution : ∀ {t} {v : Variable t} {e d : Expr t} {s} {E : Expr s}
                                   → (E [ e / v ]) [ d / v ] ≡ E [ e [ d / v ] / v ]
   #+end_src
@@ -575,7 +575,7 @@ all-in-all quite a bore and so not proven here. From Chapter 4 of SoP:
 
 For the curious, here is a very uninsightful proof of one of the above lemmas:
 
-#+begin_src haskell
+#+begin_src agda
 patching-id-pf : ∀ {t} {σ : State} (v : Variable t) → ∀ (u : Variable t) → (σ [ v ↦ σ v ]) u ≡ σ u
 patching-id-pf {t} {σ} v u with t ≟ₜ t
 patching-id-pf v u ∣ no ¬p = ≡-refl
@@ -595,7 +595,7 @@ just a Boolean.
 
 To be fair, here's a another proof of another result: substitution is monotonic. Informally,
 
-#+begin_src haskell
+#+begin_src agda
   ⟦ P [ v / e ] ⟧ₑ σ
 ≡
   ⟦ P ⟧ₑ (σ [ v ↦ ⟦ e ⟧ₑ σ ])   -- since sub-to-state
@@ -607,7 +607,7 @@ To be fair, here's a another proof of another result: substitution is monotonic.
 
 Rather than create/import the needed syntactic sugar, let's just 'wing-it':
 
-#+begin_src haskell
+#+begin_src agda
 subst-over-⇒ : ∀ {P Q t} {v : Variable t} {e : Expr t} → P ⇒ Q → P [ e / v ] ⇒ Q [ e / v ]
 subst-over-⇒ {P} {Q} {t} {v} {e} P⇒Q σ
   rewrite sub-to-state {t} {v} {e} {𝒫} {P} {σ} ` sub-to-state {t} {v} {e} {𝒫} {Q} {σ} = P⇒Q _
@@ -620,7 +620,7 @@ subst-over-⇒ {P} {Q} {t} {v} {e} P⇒Q σ
 
 The syntax of our miniature language is as follows,
 
-#+begin_src haskell
+#+begin_src agda
 data Program : Set₁ where
   skip  : Program
   abort : Program
@@ -635,7 +635,7 @@ with the notation for elementary assignment.
 As in usual programming languages, the precedence for the program constructors cannot be greater than that of expressions;
 otherwise, we'll need many parentheses.
 
-#+begin_src haskell
+#+begin_src agda
 infix 7 _≔_
 infixr 5 _⨾_
 #+end_src
@@ -646,7 +646,7 @@ However, since braces are one of the few reserved symbols in Agda, we instead em
 yet again. This is not too much of a leap since the conditions are seen to /define/ the program and so assign
 it meaning ---the ideology mentioned in SoP is that one begins with the pre- and post-conditions then derives the program.
 
-#+begin_src haskell
+#+begin_src agda
 infixr 5 _⨾⟨_⟩_
 
 data ⟦_⟧_⟦_⟧ : Expr 𝒫 → Program → Expr 𝒫 → Set₁ where
@@ -723,7 +723,7 @@ Anyhow, some remarks are in order:
 We now introduce some combinators to make our annotated programs look more like those presented in
 the literature.
 
-#+begin_src haskell
+#+begin_src agda
 -- for easy copy/paste: ⟦ ? ⟧ ? ≔ ? since ? ⟦ ? ⟧
 syntax assignment v e Q R Q⇒Rₑˣ = ⟦ Q ⟧ v ≔ e since Q⇒Rₑˣ ⟦ R ⟧
 syntax simuAssign v₁ v₂ e₁ e₂ Q R Q⇒Rₑˣ = ⟦ Q ⟧ v₁ , v₂ ≔₂ e₁ , e₂ since Q⇒Rₑˣ ⟦ R ⟧
@@ -732,14 +732,14 @@ syntax skip-rule {Q} {R} Q⇒R = ⟦ Q ⟧⟨ Q⇒R ⟩⟦ R ⟧ -- ⟦ Q ⟧ sk
 
 For example, ---Example 1, page 118 of SoP---
 
-#+begin_src haskell
+#+begin_src agda
 prog₀ : ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧
 prog₀ = assignment _ _ _ _ (λ _ _ → ≡-refl)
 #+end_src
 
 Now with out handy-dandy syntax:
 
-#+begin_src haskell
+#+begin_src agda
 prog₁ : ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧ 
 prog₁ = ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 since (λ st → ⇒-refl {𝒩 5 ≈ 𝒩 5} st) ⟦ Var x ≈ 𝒩 5 ⟧
 #+end_src
@@ -748,7 +748,7 @@ Before we move on, we know from propositional logic that all theorems can be rep
 In particular, reflexivity of equality does not give us much (in our toy language) and so
 we can replace it with true which was defined earlier as the unit type.
 
-#+begin_src haskell
+#+begin_src agda
 prog₂ : ⟦ True ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧
 prog₂ = ⟦ True         ⟧
            x ≔ 𝒩 5      since (λ _ _ → ≡-refl) 
@@ -763,7 +763,7 @@ prog₂ = ⟦ True         ⟧
 We now port over some simple programs from Gries' text and show that readability is still maintained!
 We begin with the most complicated one, that is expressible in the language as described so far.
 
-#+begin_src haskell
+#+begin_src agda
 swap : ∀ {X Y : ℕ} → ⟦ Var x ≈ 𝒩 X ∧ Var y ≈ 𝒩 Y ⟧
                              z ≔ Var {𝒩} x
                            ⨾ x ≔ Var {𝒩} y
@@ -797,7 +797,7 @@ Some things to note:
 
 Swapping becomes a one-liner using simultaneous assignment.
 
-#+begin_src haskell
+#+begin_src agda
 swap2 : ∀ {X Y : ℕ} → ⟦ Var x ≈ 𝒩 X ∧ Var y ≈ 𝒩 Y ⟧ x , y ≔₂ Var {𝒩} y , Var {𝒩} x ⟦ Var x ≈ 𝒩 Y ∧ Var y ≈ 𝒩 X ⟧
 swap2 {X} {Y} = ⟦ Var x ≈ 𝒩 X ∧ Var y ≈ 𝒩 Y ⟧
                   x , y ≔₂ Var y , Var x         since ∧-sym {Var x ≈ 𝒩 X} {Var y ≈ 𝒩 Y}
@@ -808,7 +808,7 @@ One popular language that offers such a command is Python.
 
 Another example of sequence ---many C-c C-r!
 
-#+begin_src haskell
+#+begin_src agda
 prog₃ : ⟦ True ⟧ skip ⨾ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧
 prog₃ =  ⟦ True ⟧⟨    ⇒-refl {True}
          ⟩⟦ True ⟧
@@ -820,7 +820,7 @@ prog₃ =  ⟦ True ⟧⟨    ⇒-refl {True}
 
 Multiple assignments to the same variable mean only the last assignment is realized.
 
-#+begin_src haskell
+#+begin_src agda
 prog₄ : ⟦ True ⟧ x ≔ 𝒩 5 ⨾ x ≔ 𝒩 3 ⟦ Var x ≈ 𝒩 3  ⟧ 
 prog₄ = ⟦ True ⟧
           x ≔ 𝒩 5       since (λ _ _ → ≡-refl)
@@ -837,7 +837,7 @@ If the post condition does not involve the variable assigned, then we can ignore
 
 Here is a particular case, obtained by C-c C-a then using syntactic sugar --page 119--,
 
-#+begin_src haskell
+#+begin_src agda
 constantEx : ∀ {e : Expr 𝒩} {c : ℕ} → ⟦ Var y ≈ 𝒩 c ⟧ x ≔ e ⟦ Var y ≈ 𝒩 c ⟧
 constantEx {e} {c} = ⟦ Var y ≈ 𝒩 c ⟧
                        x ≔ e       since (λ st pf → pf)
@@ -849,7 +849,7 @@ For example, If I want =x= to be at least 10 after increasing it by 3,
 then I necessarily need =x= to be at least 7 before the increment.
 [Page 118, but no negative numbers.]
 
-#+begin_src haskell
+#+begin_src agda
 leq : ⟦ 𝒩 7 ≤ Var x ⟧ x ≔ Var x + 𝒩 3 ⟦ 𝒩 10 ≤ Var x  ⟧
 leq = ⟦ 𝒩 7 ≤ Var x ⟧
          x ≔ Var x + 𝒩 3       since lemma1
@@ -873,7 +873,7 @@ certain equalities; such as, =skip= is identity of composition:
 
 Two programs are considered equal precisely when they satisfy the same specifications,
 
-#+begin_src haskell
+#+begin_src agda
 infix 4 _≈ₚ_
 _≈ₚ_ : Program → Program → Set₁
 S ≈ₚ T = ∀ {Q R} → ⟦ Q ⟧ S ⟦ R ⟧ ⇔ ⟦ Q ⟧ T ⟦ R ⟧
@@ -883,7 +883,7 @@ Where =x ⇔ y= just means a pair of functions =x → y= and =y → x=.
 
 Let us prove the aforementioned unity law. We begin with an expected result, then the needed pieces.
 
-#+begin_src haskell
+#+begin_src agda
 strengthen : ∀ Q {P R S} → Q ⇒ P → ⟦ P ⟧ S ⟦ R ⟧ → ⟦ Q ⟧ S ⟦ R ⟧
 strengthen = {! exercise in C-c C-c and C-c C-a   ^_^ !}
 #+end_src
@@ -893,11 +893,11 @@ What about?
 
 Let's add some syntactic sugar ---good ol' sweet stuff ^{_}
 
-#+begin_src haskell
+#+begin_src agda
 syntax strengthen Q Q⇒P ⟦P⟧S⟦R⟧ = ⟦ Q ⟧⇒⟨ Q⇒P ⟩ ⟦P⟧S⟦R⟧
 #+end_src
 
-#+begin_src haskell
+#+begin_src agda
 tada : ∀ {S Q R} →  ⟦ Q ⟧ skip ⨾ S ⟦ R ⟧ → ⟦ Q ⟧ S ⟦ R ⟧
 tada {S} {Q} {R} (skip-rule Q⇒P₁ ⨾⟨ P₁⇒P₂ ⟩ ⟦P₂⟧S⟦R⟧) =
   ⟦ Q ⟧⇒⟨ (λ σ z₁ → P₁⇒P₂ σ (Q⇒P₁ σ z₁))⟩ ⟦P₂⟧S⟦R⟧

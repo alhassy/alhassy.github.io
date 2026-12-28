@@ -1376,6 +1376,25 @@ the site, yet turns the run red ---and so we hear of the regression.
             (push (format "%s:%d: %s" file (line-number-at-pos) (match-string 0)) offenders)))))
     (should-not offenders)))
 
+(ert-deftest blog-agda-blocks-colour-agda-keywords ()
+  "Checks that an Agda block's own keywords are coloured, yet not within a comment nor a longer name."
+  (skip-unless (locate-library "haskell-mode"))
+  (cl-flet ((keywords (code)
+              (with-temp-buffer
+                (insert code)
+                (blog-agda-mode)
+                (font-lock-ensure)
+                (goto-char (point-min))
+                (cl-loop for match = (text-property-search-forward 'face 'font-lock-keyword-face #'equal)
+                         while match
+                         collect (buffer-substring-no-properties (prop-match-beginning match) (prop-match-end match))))))
+    (pcase-dolist (`(,code . ,expected) '(("open import Data.Nat using (ℕ)"        . ("open" "import" "using"))
+                                          ("record R : Set₁ where\n  field\n    x : A" . ("record" "where" "field"))
+                                          ("private\n  postulate P : Set"           . ("private" "postulate"))
+                                          ("f = g -- the field is private"          . nil)
+                                          ("field-of = my-record"                   . nil)))
+      (should (equal expected (keywords code))))))
+
 (ert-deftest blog-src-blocks-are-coloured ()
   "Checks that CI has the major mode of each language we show code in, lest its blocks be published plain, sans colour."
   (skip-unless (getenv "CI")) ;; Our own Emacs need not have them all.
@@ -2807,6 +2826,31 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
 ;; Faces like (:background white) name colours by symbol, which htmlize's string-match chokes on.
 (advice-add 'htmlize-color-to-rgb :filter-args
             (lambda (args) (cons (if (and (car args) (symbolp (car args))) (symbol-name (car args)) (car args)) (cdr args))))
+
+;; “agda” src blocks: Haskell's colours, plus Agda's own keywords.  We avoid agda2-mode since it colours by running Agda itself.
+(define-derived-mode blog-agda-mode haskell-mode "Agda"
+  "Major mode colouring Agda in src blocks: Haskell's colours, plus the keywords that Haskell lacks."
+  (font-lock-add-keywords nil '((blog--agda-keyword-search 1 font-lock-keyword-face t)) 'append))
+
+(defconst blog--agda-keyword-regexp
+  (rx (or bol (any " (){};")) ;; Agda's names may contain nearly anything, as in “open-import”; so only these end one.
+      (group (or "abstract" "codata" "coinductive" "constructor" "data" "do" "eta-equality" "field" "forall" "hiding"
+                 "import" "in" "inductive" "infix" "infixl" "infixr" "instance" "interleaved" "let" "macro" "module"
+                 "mutual" "no-eta-equality" "opaque" "open" "overlap" "pattern" "postulate" "primitive" "private"
+                 "public" "quote" "quoteTerm" "record" "renaming" "rewrite" "syntax" "tactic" "unfolding" "unquote"
+                 "unquoteDecl" "unquoteDef" "using" "variable" "where" "with" "∀" "λ"))
+      (or eol (any " (){};")))
+  "Matches a keyword of Agda, as its first group, along with the delimiters about it.")
+
+(defun blog--agda-keyword-search (limit)
+  "Returns non-nil, having moved past it, when there's an Agda keyword before LIMIT, outside of comments and strings."
+  (let (found (case-fold-search nil))
+    (while (and (not found) (re-search-forward blog--agda-keyword-regexp limit t))
+      (goto-char (match-end 1)) ;; One space may both end a keyword and precede another, as in “open import”.
+      (setq found (not (save-match-data (nth 8 (syntax-ppss (match-beginning 1)))))))
+    found))
+
+(add-to-list 'org-src-lang-modes '("agda" . blog-agda))
 
 (defvar blog--previewing nil
   "Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time.")
