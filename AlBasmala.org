@@ -32,7 +32,7 @@ Here are some notable features of my blog.
 + Articles have images and abstracts, shown as cards on the index ---§[[Images]], §[[Index]]
 + Each article links its colourised Org source and its Github history, at its end ---§[[footers]]
 + Article titles may contain arbitrary ~@@html: ...@@~ /yet/ still render nicely in both the frame tab and page title,
-  thanks to =blog--title-text= and =blog--title-html= ---§[[#org-linkblog-using-my-blog-styles-anywhere][the header]].
+  thanks to =blog--title-text= and =blog--title-html= ---§[[#blog-header-html-the-site-nav-and-styles-atop-every-article][the header]].
 + Each article says how long it takes to read, beside its date and tags ---§[[footers]]
 + Style inline code and tables ---§[[curvy-blocks]]
 + Unfurling links ---§[[unfurling]]
@@ -275,14 +275,12 @@ choking on a heading the box cannot hold.
 #+begin_src emacs-lisp
 ;; A section tagged :abstract: is boxed too; its subsections stay outside the box, as a block cannot hold a heading.
 (org-defblock abstract (:tag [:subsections ignore] &context contents)
-  "Render a block in a slightly narrowed blueish box, titled \"Abstract\".
+  "Render a block in a slightly narrowed box, titled \"Abstract\".
 
    Supported backends: HTML. "
    (format (concat
-            "<div class=\"abstract\" style=\"border: 1px solid black;"
-            "padding: 1%%; margin-top: 1%%; margin-bottom: 1%%;"
-            "margin-right: 10%%; margin-left: 10%%; background-color: lightblue;\">"
-            "<center> <strong class=\"tooltip\""
+            "<div class=\"abstract\">"
+            "<center> <strong class=\"tooltip\" "
             "title=\"What's the goal of this article?\"> Abstract </strong> </center>"
             "%s </div>")
            contents))
@@ -1288,7 +1286,7 @@ the site, yet turns the run red ---and so we hear of the regression.
                                       ("Emacs & snake_case, and/or 1/2" . "Emacs &amp; snake_case, and/or 1/2")))
     (let ((post `(("title" . ,title) ("url" . "https://x.org") ("date" . "2026-12-27") ("tags" . "") ("file" . "x")
                   ("image" . ,blog-default-image))))
-      (should (s-contains? (format "<h1 class=\"post-title\">%s</h1>" shown) (blog--header-html post)))
+      (should (s-contains? (format "<h1 class=\"post-title\">%s</h1>" shown) (blog--masthead post 1)))
       (should (s-contains? (format "<h2><a href=\"https://x.org\">%s</a></h2>" shown) (blog--card post)))
       (should-not (s-contains? "&amp;amp;" (blog--card post))))))
 
@@ -2413,22 +2411,40 @@ The pieces that turn an Org file into a blog page:
   a few tags.  What we want only once we've read it ---all tags, the source, its history, and a coffee--- is at the end.
 
 
-** blog--header-html: the site nav, styles, and title atop every article :details:
+** blog--header-html: the site nav and styles atop every article   :details:
 :PROPERTIES:
-:CUSTOM_ID: org-linkblog-using-my-blog-styles-anywhere
+:CUSTOM_ID: blog-header-html-the-site-nav-and-styles-atop-every-article
 :END:
 
-Every article opens with the site nav, our CSS/JS stack, and a fancy title; =blog--inner-template= emits
-them.  To style /any/ Org file this way, blog or not, just kbd:M-x_my/blogging-mode ---there's no
+Every article opens with the site nav and our CSS/JS stack; =blog--inner-template= emits them.  To style /any/ Org file this way, blog or not, just kbd:M-x_my/blogging-mode ---there's no
 per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alhassy.com/resources/=
 ---so we need internet--- and the history link dangles.
 #+begin_src emacs-lisp :exports code
-(defun blog--header-html (post)
-  "POST ↦ the site nav, CSS/JS stack, and fancy title that open every article."
+(defun blog--header-html ()
+  "Returns the HTML of the site nav and CSS/JS stack that open every article."
   (concat
    blog-page-preamble
-   (blog--page-header 'article)
-   (format "<br><center><h1 class=\"post-title\">%s</h1></center>" (blog--title-html (@title post)))))
+   (blog--page-header 'article)))
+#+end_src
+
+** blog--masthead: the headline, blurb, and image opening an article :details:
+:PROPERTIES:
+:CUSTOM_ID: blog-masthead-the-headline-blurb-and-image-opening-an-article
+:END:
+
+An article opens as its card on the home page does, like a newspaper's story: a serif headline and an italic blurb,
+beside its image.  By sharing a row, they leave the article itself on the first screen.  On a phone, the image drops
+below.  Its looks are in =__style.org=.
+#+begin_src emacs-lisp
+(defun blog--masthead (post minutes)
+  "Returns the HTML opening POST, which takes MINUTES to read: title, description, and date at the left; image at the right."
+  (concat "<header class=\"masthead\">\n<div>\n"
+          (format "<h1 class=\"post-title\">%s</h1>\n" (blog--title-html (@title post)))
+          (if-let ((blurb (blog--blurb post))) (format "<p class=\"standfirst\">%s</p>\n" blurb) "")
+          (blog--meta-line post minutes)
+          "</div>\n"
+          (@image post (blog--url "resources/"))
+          "\n</header>\n"))
 #+end_src
 
 ** The =blog= export backend: header, date, tags, image, and footer :details:
@@ -2528,17 +2544,16 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
       (org-html-link link desc info))))
 
 (defun blog--inner-template (contents info)
-  "(CONTENTS, INFO) ↦ header ⊕ date, reading time, and tags ⊕ image ⊕ Org's own body (TOC titled Ξ) ⊕ read next ⊕ footer."
+  "Returns the site nav, masthead, Org's own body (its CONTENTS, with a TOC titled Ξ), read next, and footer, per INFO."
   (let* ((file (plist-get info :input-file))
          (post (blog--info file)))
     (concat
-     (blog--header-html post)
+     (blog--header-html)
      (when (@draft? post)
        (concat "<center><p style=\"background:#fff3cd;border:1px dashed #b58900;padding:0.5em;"
                "max-width:40em;\">🚧 <b>Draft</b> &mdash;unlisted while I think it over; "
                "please don't share it just yet.</p></center>"))
-     (blog--meta-line post (blog--reading-minutes contents))
-     (@image post (blog--url "resources/"))
+     (blog--masthead post (blog--reading-minutes contents))
      (replace-regexp-in-string "<h\\([0-9]\\)>Table of Contents</h\\1>"
                                (lambda (h) (s-replace "Table of Contents" (blog--toc-title) h))
                                (org-html-inner-template contents info) t t)
