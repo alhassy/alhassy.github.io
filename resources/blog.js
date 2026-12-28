@@ -2,7 +2,7 @@
 
 // tooltips.js shows a word's <template>; so we move there each `title', which the browser would show in a box of its own.
 // We run before tooltips.js awakens, on DOMContentLoaded.
-document.querySelectorAll('.tooltip[title]').forEach(function (word) {
+function useTooltipBox(word) {
   if (!word.querySelector(':scope > template')) {
     var tip = document.createElement('template');
     tip.content.append(word.title);
@@ -11,7 +11,8 @@ document.querySelectorAll('.tooltip[title]').forEach(function (word) {
   // Screen readers name a link around a lone image by its title.
   if (!word.textContent.trim()) word.setAttribute('aria-label', word.title);
   word.removeAttribute('title');
-});
+}
+document.querySelectorAll('.tooltip[title]').forEach(useTooltipBox);
 
 // The filter box: shows only the cards that contain every word in it.
 (function () {
@@ -46,12 +47,13 @@ document.querySelectorAll('.tooltip[title]').forEach(function (word) {
   var mark = document.getElementById('site-status'), repo = 'alhassy/alhassy.github.io', key = 'site-status';
   if (!mark) return;
   function show(ok) {
-    mark.className   = ok ? 'fresh' : 'stale';
+    mark.className   = 'tooltip ' + (ok ? 'fresh' : 'stale');
     mark.textContent = ok ? '✓' : '✗';
     mark.title       = ok ? 'This page is up to date.'
                           : 'Oh no, this page is out of date, please contact me to fix it!';
     mark.href        = 'https://github.com/' + repo + (ok ? '/actions/workflows/ci.yml' : '/issues/new');
     mark.setAttribute('aria-label', mark.title);
+    useTooltipBox(mark);
     mark.hidden      = false;
   }
   try {
