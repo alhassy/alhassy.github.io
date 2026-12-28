@@ -1167,6 +1167,30 @@ the site, yet turns the run red ---and so we hear of the regression.
                          <span style="color: #50a14f;">"One a &amp; two."</span>)))
       (delete-file file))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-containers-may-have-drafts</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a redirected container's article is a draft when its heading says so, or when the whole container is one."</span>
+  (<span style="color: #a626a4;">let*</span> ((blog-posts-directory (file-name-as-directory (make-temp-file <span style="color: #50a14f;">"blog"</span> t)))
+         (vendored (expand-file-name (concat blog-redirects-subdir <span style="color: #50a14f;">"c.org"</span>) blog-posts-directory))
+         (drafts (<span style="color: #a626a4;">lambda</span> (draft?)
+                   (mapcar (<span style="color: #a626a4;">lambda</span> (post) (<span style="color: #a626a4;">and</span> (@draft? post) t))
+                           (blog--redirected-container-infos
+                            `((<span style="color: #50a14f;">"slug"</span> . <span style="color: #50a14f;">"c"</span>) (<span style="color: #50a14f;">"redirect"</span> . <span style="color: #50a14f;">"x.org"</span>) (<span style="color: #50a14f;">"draft"</span> . ,draft?) (<span style="color: #50a14f;">"date"</span> . <span style="color: #50a14f;">"2026-12-28"</span>) (<span style="color: #50a14f;">"tags"</span> . <span style="color: #50a14f;">""</span>)))))))
+    (<span style="color: #a626a4;">unwind-protect</span>
+        (<span style="color: #a626a4;">progn</span>
+          (make-directory (file-name-directory vendored) t)
+          (f-write-text <span style="color: #50a14f;">"#+article_style: multiple\n\n* A\n:PROPERTIES:\n:CUSTOM_ID: a\n:END:\n\n* B :draft:\n:PROPERTIES:\n:CUSTOM_ID: b\n:END:\n"</span>
+                        'utf-8 vendored)
+          (should (equal (funcall drafts nil) '(nil t)))
+          (should (equal (funcall drafts <span style="color: #50a14f;">"t"</span>) '(t t))))
+      (delete-directory blog-posts-directory t))))
+
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-youtube-videos-play</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a page's YouTube &lt;iframe&gt;s, and no others, send YouTube our address, sans which it won't play them."</span>
+  (<span style="color: #a626a4;">let</span> ((html (org-export-string-as <span style="color: #50a14f;">"#+html: &lt;iframe width=\"9\" src=\"<a href="https://www.youtube.com/embed/x">https://www.youtube.com/embed/x</a>\"&gt;&lt;/iframe&gt;&lt;iframe src=\"a.pdf\"&gt;&lt;/iframe&gt;"</span>
+                                    'blog-page t)))
+    (should (s-contains? <span style="color: #50a14f;">"&lt;iframe referrerpolicy=\"strict-origin-when-cross-origin\" width=\"9\" src=\"<a href="https://www.youtube">https://www.youtube</a>"</span> html))
+    (should (s-contains? <span style="color: #50a14f;">"&lt;iframe src=\"a.pdf\""</span> html))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-has-no-tweet-badges</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that a page shows no &#8220;tweet this&#8221; badge, though its source, perhaps from another repo, has one."</span>
   (<span style="color: #a626a4;">with-temp-buffer</span>
@@ -2254,7 +2278,8 @@ Each inherits INFO's redirect, load, history, draft, and tags, and remembers INF
                               <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Undated articles take the heading's date, lest they default to today and top the index.
 </span>                              (cons <span style="color: #50a14f;">"date"</span> (@date (<span style="color: #a626a4;">if</span> (map-elt article <span style="color: #50a14f;">"modified"</span>) article info)))
                               (cons <span style="color: #50a14f;">"tags"</span> (s-join <span style="color: #50a14f;">" "</span> (seq-uniq (s-split <span style="color: #50a14f;">" "</span> (concat (map-elt info <span style="color: #50a14f;">"tags"</span>) <span style="color: #50a14f;">" "</span> (map-elt article <span style="color: #50a14f;">"tags"</span>)) t)))))
-                        (map-filter (<span style="color: #a626a4;">lambda</span> (key _) (member key '(<span style="color: #50a14f;">"redirect"</span> <span style="color: #50a14f;">"load"</span> <span style="color: #50a14f;">"history"</span> <span style="color: #50a14f;">"draft"</span>))) info)
+                        <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Sans nils, lest a published container hide that one of its articles is a :draft:.
+</span>                        (map-filter (<span style="color: #a626a4;">lambda</span> (key value) (<span style="color: #a626a4;">and</span> value (member key '(<span style="color: #50a14f;">"redirect"</span> <span style="color: #50a14f;">"load"</span> <span style="color: #50a14f;">"history"</span> <span style="color: #50a14f;">"draft"</span>)))) info)
                         article))
               (blog--info-multiple vendored)))))
 
@@ -2467,7 +2492,8 @@ That global aside, &#12308;<a href="kbd:C-c_C-e_h_h">C-c</a> <a href="kbd:C-c_C-
 </span>(org-export-define-derived-backend 'blog-page 'html
   <span style="color: #e44649;">:options-alist</span> '((<span style="color: #e44649;">:html-prefer-user-labels</span> nil nil t))
   <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-parse-tree</span> blog--stable-headline-ids blog--load-tooltips)
-                   (<span style="color: #e44649;">:filter-final-output</span> blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges)))
+                   (<span style="color: #e44649;">:filter-final-output</span> blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges
+                                         blog--youtube-knows-us)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--escape-maths</span> (maths _backend _info)
   <span style="color: #50a14f; font-style: italic;">"Returns MATHS with its &lt; and &gt; as entities, which MathJax reads back; else browsers take $List&lt;A&gt;$'s &lt;A&gt; for a tag."</span>
@@ -2479,6 +2505,12 @@ That global aside, &#12308;<a href="kbd:C-c_C-e_h_h">C-c</a> <a href="kbd:C-c_C-
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--axe-tweet-badges</span> (html _backend _info)
   <span style="color: #50a14f; font-style: italic;">"Returns HTML sans its &#8220;tweet this&#8221; badges, which articles from other repos may yet have: we no longer use Twitter."</span>
   (replace-regexp-in-string <span style="color: #50a14f;">"&lt;a href=\"<a href="https://twitter\\.com/intent/tweet[^&gt;">https://twitter\\.com/intent/tweet[</a></span><span style="color: #50a14f; font-weight: bold;"><a href="https://twitter\\.com/intent/tweet[^&gt;">^</a></span><span style="color: #50a14f;"><a href="https://twitter\\.com/intent/tweet[^&gt;">&gt;</a>]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">&lt;img[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">?&lt;/a&gt;"</span> <span style="color: #50a14f;">""</span> html t t))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--youtube-knows-us</span> (html _backend _info)
+  <span style="color: #50a14f; font-style: italic;">"Returns HTML whose YouTube &lt;iframe&gt;s send our address, else YouTube says &#8220;video player configuration error&#8221;, 153.
+Our pages' &lt;meta name=\"referrer\"&gt; sends it to nobody else."</span>
+  (replace-regexp-in-string <span style="color: #50a14f;">"&lt;iframe</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;"> [</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*youtube[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">"</span>
+                            <span style="color: #50a14f;">"&lt;iframe referrerpolicy=\"strict-origin-when-cross-origin\"\\1"</span> html t))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--load-tooltips</span> (tree _backend _info)
   <span style="color: #50a14f; font-style: italic;">"Returns TREE, having asked for tooltips.js in this page's &lt;head&gt;."</span>
