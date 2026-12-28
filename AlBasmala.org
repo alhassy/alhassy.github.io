@@ -1466,6 +1466,32 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should (string-match-p "<abbr class=\"tooltip\"[^>]*>Salam<template>\\(.\\|\n\\)*Peace be upon you" html))
     (should-not (s-contains? "title=" html))))
 
+(ert-deftest blog-files-are-surfaced ()
+  "Checks that a file, wherever it is, is served from the root; that shown code is left be; and that a clash is an error."
+  (let* ((blog-posts-directory (file-name-as-directory (make-temp-file "blog" t)))
+         (blog-publish-directory (concat blog-posts-directory "public/"))
+         (page (concat blog-publish-directory "p.html")))
+    (cl-flet ((file (path text) (let ((f (concat blog-posts-directory path)))
+                                  (make-directory (file-name-directory f) t) (f-write-text text 'utf-8 f))))
+      (unwind-protect
+          (progn
+            (file "resources/a b.png" "a") (file "emacs/c.png" "c") (file "life/scrap.png" "s")
+            (file "resources/s.css" "x {src: url('fonts/f.woff2')}") (file "resources/fonts/f.woff2" "f")
+            (file "public/p.html" (concat "<img alt=\"\" src=\"../resources/a%20b.png\"><a href=\"emacs/c.png?v=1#x\">"
+                                          "<meta content=\"" (blog--url "resources/s.css") "\"><a href=\"https://x.org/emacs/c.png\">"
+                                          "<a href=\"nope/z.png\"><pre>&lt;img src=\"emacs/c.png\"&gt;</pre>"))
+            (blog--surface-files)
+            (should (equal (f-read-text page)
+                           (concat "<img alt=\"\" src=\"a%20b.png\"><a href=\"c.png?v=1#x\">"
+                                   "<meta content=\"" (blog--url "s.css") "\"><a href=\"https://x.org/emacs/c.png\">"
+                                   "<a href=\"nope/z.png\"><pre>&lt;img src=\"emacs/c.png\"&gt;</pre>")))
+            (should (equal (f-read-text (concat blog-publish-directory "s.css")) "x {src: url('f.woff2')}"))
+            (should (file-exists-p (concat blog-publish-directory "c.png")))
+            (should-not (file-exists-p (concat blog-publish-directory "scrap.png")))
+            (file "resources/c.png" "another") (file "public/p.html" "<a href=\"emacs/c.png\">")
+            (should-error (blog--surface-files) :type 'user-error))
+        (delete-directory blog-posts-directory t)))))
+
 (ert-deftest blog-resume-pdf-is-one-page ()
   "Checks that the published resume.pdf, which its page calls “1-page”, is a single page."
   (let ((pdf (expand-file-name "resume.pdf" blog-publish-directory)))
@@ -1644,6 +1670,7 @@ blog never sees them.  A file whose name starts with =__= is private, never stam
 =__index.org=.  =blog--org-files= finds every other =.org= file recursively, every page is served
 flat from the root ---so basenames must be unique, as =blog--validate-slugs= checks--- and
 =blog--link= re-roots relative links; e.g., =../resources/foo.png= in =emacs/foo.org= ↦ =resources/foo.png=.
+Images, PDFs, and other files are likewise served from the root, as =alhassy.com/foo.png=; see §[[#asset-sync][Asset sync]].
 
 #+begin_src emacs-lisp :exports code
 (defun blog--url (&rest path)
@@ -4093,10 +4120,15 @@ edit fails the build rather than silently overwriting one page with another.
 :CUSTOM_ID: asset-sync
 :END:
 
-HTML refers to assets by relative paths, such as =resources/foo.css=, which
-resolve both locally and at =alhassy.com/resources/=. So =blog--sync-assets=
-tangles [[https://github.com/alhassy/alhassy.github.io/blob/master/__style.org][=__style.org=]] into it, then copies it whole into =public/=.
+A file is served from the root, as our articles are: =resources/foo.png= is =alhassy.com/foo.png=, since directories are
+for us alone.  So an article may keep its images beside itself, say in =emacs/=, and link to them as usual.  We surface
++ every file in =resources/=, save the Org and vendored ones; and
++ any other file of the blog, but only if a page links to it, lest our scraps go public.
 
+Our sources, and previews, name files by where they are; only once all pages are made does =blog--surface-files= rewrite
+the URLs in them.  Hence, as with articles, file names must be unique: a clash is an error.
+
+The old URLs, =alhassy.com/resources/foo.png=, work still, since other sites and repos use them: we copy =resources/= as is, too.
 #+begin_src emacs-lisp
 (defun blog--sync-assets ()
   "Tangles __style.org's CSS, then copies resources/ and CNAME into `blog-publish-directory', so it's deployable as is."
@@ -4104,7 +4136,65 @@ tangles [[https://github.com/alhassy/alhassy.github.io/blob/master/__style.org][
   (let ((dist (file-name-as-directory (expand-file-name blog-publish-directory))))
     (copy-directory (expand-file-name "resources" blog-posts-directory) (concat dist "resources") t t t)
     ;; GitHub Pages reads our domain from the deployed copy.
-    (copy-file (expand-file-name "CNAME" blog-posts-directory) (concat dist "CNAME") t)))
+    (copy-file (expand-file-name "CNAME" blog-posts-directory) (concat dist "CNAME") t))
+  (blog--surface-files))
+
+(defun blog--surface-files ()
+  "Copies our files to the root of `blog-publish-directory', and has its pages refer to them there; an error if names clash."
+  (let* ((root (file-name-as-directory (expand-file-name blog-posts-directory)))
+         (dist (file-name-as-directory (expand-file-name blog-publish-directory)))
+         (pages (directory-files dist t "\\.html\\'"))
+         (made (append (directory-files dist nil "\\.\\(?:html\\|xml\\)\\'")
+                       (cl-loop for file in (blog--org-files)
+                                when (equal (blog--file-keyword file "pdf") "t") collect (concat (f-base file) ".pdf"))))
+         (surfaced (make-hash-table :test #'equal))) ;; Name ↦ the file of ours having it.
+    (cl-labels ((surface (file)
+                  (let* ((name (f-filename file))
+                         (other (if (member name made) "a page we generate" (gethash name surfaced))))
+                    (unless (equal other file)
+                      (when other (user-error "Both %s and %s would be %s/%s; rename one" file other blog-url name))
+                      (puthash name file surfaced)
+                      (copy-file file (concat dist name) t)
+                      (when (equal (file-name-extension name) "css")
+                        (rewrite (concat dist name) "url([\"']?" "[\"')]" (file-name-directory file))))
+                    name))
+                (rewrite (page before after base)
+                  (with-temp-buffer
+                    (insert-file-contents page)
+                    (while (re-search-forward before nil t)
+                      (let* ((start (point))
+                             (end (when (re-search-forward after nil t) (match-beginning 0))))
+                        (when (and end
+                                   ;; Skip code that a page merely shows, whose < is &lt;.
+                                   (or (not (equal (file-name-extension page) "html"))
+                                       (save-excursion (goto-char start) (re-search-backward "[<>]" nil t) (looking-at "<"))))
+                          (when-let ((file (blog--local-file (buffer-substring start end) base)))
+                            (let ((absolute? (string-prefix-p blog-url (buffer-substring start end))))
+                              (save-excursion
+                                (goto-char start)
+                                (delete-region start (+ start (skip-chars-forward "^?#\"')")))
+                                (insert (if absolute? (blog--url) "") (url-hexify-string (surface file)))))))))
+                    (when (buffer-modified-p) (write-region nil nil page nil 'silent)))))
+      (mapc #'surface (directory-files-recursively (concat root "resources") "\\`[^.]" nil
+                                                   (lambda (dir) (not (equal (f-filename dir) "redirects")))))
+      (dolist (page pages)
+        (rewrite page "[ \n:]\\(?:src\\|href\\|content\\|data\\|poster\\)=[\"']" "[\"']" root)))))
+
+(defun blog--local-file (url base)
+  "Returns the file of ours, in a subdirectory of the blog, that URL is, relative to BASE; nil for pages and other sites."
+  (let* ((root (file-name-as-directory (expand-file-name blog-posts-directory)))
+         (ours? (string-prefix-p (blog--url) url))
+         (path (url-unhex-string (car (split-string (if ours? (string-remove-prefix (blog--url) url) url) "[?#]"))))
+         ;; The site is flat, so browsers drop any leading ../
+         (path (decode-coding-string (replace-regexp-in-string "\\`\\(?:\\.\\.?/\\)+" "" path) 'utf-8))
+         (file (expand-file-name path (if ours? root base))))
+    (and (s-contains? "/" (file-relative-name file root)) ;; Files at the blog's root, such as resume.pdf, are as named.
+         (not (string-match-p "\\`\\(?:/\\|[a-z][a-z0-9+.-]*:\\)" path))
+         (not (member (file-name-extension file) '("org" "html")))
+         (file-in-directory-p file root)
+         (not (file-in-directory-p file (expand-file-name blog-publish-directory)))
+         (file-regular-p file)
+         file)))
 #+end_src
 
 
