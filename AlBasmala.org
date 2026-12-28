@@ -1466,6 +1466,12 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should (string-match-p "<abbr class=\"tooltip\"[^>]*>Salam<template>\\(.\\|\n\\)*Peace be upon you" html))
     (should-not (s-contains? "title=" html))))
 
+(ert-deftest blog-resume-pdf-is-one-page ()
+  "Checks that the published resume.pdf, which its page calls “1-page”, is a single page."
+  (let ((pdf (expand-file-name "resume.pdf" blog-publish-directory)))
+    (skip-unless (and (file-exists-p pdf) (executable-find "pdfinfo")))
+    (should (string-match-p "^Pages: +1$" (shell-command-to-string (concat "pdfinfo " (shell-quote-argument pdf)))))))
+
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
   (blog--refresh-posts)
@@ -3762,6 +3768,25 @@ see §[[Deployment via CI]].
 =blog--publish-single-subtree= turns each heading into a synthetic temp file and exports it just as a
 standalone article; see §[[#how-the-export-pipeline-connects-the-two-styles][How the export pipeline connects the two styles]].
 
+*** blog--publish-pdf: an article's PDF, beside its page              :details:
+:PROPERTIES:
+:CUSTOM_ID: blog-publish-pdf-an-articles-pdf-beside-its-page
+:END:
+
+A standalone article with =#+pdf: t= is published as a PDF too: =resume.org= ↦ =resume.html= and =resume.pdf=.  So the PDF
+is never committed, nor stale.  The article's =#+latex_class:= and such say how it looks; whatever LaTeX packages it
+loads must be among those of §[[#ci-workflow-githubworkflowsciyml][our CI workflow]].
+#+begin_src emacs-lisp
+(defun blog--publish-pdf (file)
+  "Typesets the current buffer, that of article FILE, as a PDF in `blog-publish-directory'; an error if LaTeX makes none."
+  ;; LaTeX runs beside FILE, so its images and classes resolve; only the PDF is moved to the site.
+  (let* ((default-directory (file-name-directory (expand-file-name file)))
+         (org-latex-pdf-process (make-list 2 "pdflatex -interaction nonstopmode -output-directory %o %f"))
+         (tex (org-export-to-file 'latex (concat (f-base file) ".tex"))))
+    (rename-file (expand-file-name (org-latex-compile tex))
+                 (expand-file-name (concat (f-base file) ".pdf") blog-publish-directory) t)))
+#+end_src
+
 *** blog-publish-all: CI entry point                                :details:
 :PROPERTIES:
 :CUSTOM_ID: blog-publish-all-ci-entry-point
@@ -3839,7 +3864,8 @@ Dispatches on #+article_style: per file:
             ;; Export directly to public/<base>.html so that #+export_file_name:
             ;; entries pointing at ~/blog/ (valid locally, absent on CI) never
             ;; become the output destination.
-            (org-export-to-file 'blog target)))))
+            (org-export-to-file 'blog target)
+            (when (equal (blog--file-keyword nil "pdf") "t") (blog--publish-pdf f))))))
     (blog-make-index-page)
     (blog--make-rss-feed)
     (blog--sync-assets)))
@@ -4166,9 +4192,9 @@ jobs:
           sudo apt-get install -y wordnet
           wn tooltip -over -synsn | head -3
 
-      # A smartdiagram typesets with pdflatex.  tlmgr resolves no dependencies, so we list what a smartdiagram's
+      # A smartdiagram typesets with pdflatex, as does an article with #+pdf: t, whose packages follow xcolor.  tlmgr resolves no dependencies, so we list what a smartdiagram's
       # standalone document loads; cached, a minimal TeX Live costs seconds rather than texlive-full's gigabytes.
-      - name: Install a minimal TeX Live, for smartdiagrams
+      - name: Install a minimal TeX Live, for smartdiagrams and PDFs
         uses: TeX-Live/setup-texlive-action@v4
         with:
           packages: |
@@ -4182,6 +4208,18 @@ jobs:
             etoolbox
             varwidth
             xcolor
+            clearsans
+            enumitem
+            fontaxes
+            ifmtarg
+            lm
+            marvosym
+            mweights
+            newunicodechar
+            parskip
+            ragged2e
+            stmaryrd
+            textpos
 
       # A key unique to each run never hits exactly, so the newest elpa-…-* cache is restored
       # (restore-keys) and, after the upgrade below, saved anew.  A fixed key would hit forever and
