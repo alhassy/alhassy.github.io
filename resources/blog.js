@@ -34,7 +34,7 @@ document.querySelectorAll('.tooltip[title]').forEach(useTooltipBox);
 
 // Packs a newspaper's cards like bricks, giving each as many 1px rows as it is tall; see __style.org.
 (function () {
-  var page = document.querySelector('.newspaper'), gap = 26;
+  var page = document.querySelector('.newspaper:not(.read-next *)'), gap = 26;
   if (!page || !window.ResizeObserver) return;
   page.classList.add('packed');
   var watch = new ResizeObserver(function (entries) {

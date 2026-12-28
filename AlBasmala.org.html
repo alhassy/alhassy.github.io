@@ -1166,6 +1166,17 @@ the site, yet turns the run red ---and so we hear of the regression.
       <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">MathJax 3's extensions are all in lower case; e.g., =amscd=, not MathJax 2's AMScd.
 </span>      (<span style="color: #a626a4;">let</span> ((case-fold-search nil)) (should-not (re-search-forward <span style="color: #50a14f;">"\\\\require{[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">}]*[A-Z]"</span> nil t))))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-read-next-shows-terse-cards</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that an article ends with a card per suggestion, none being itself, sans dates and tags."</span>
+  (blog--refresh-posts)
+  (<span style="color: #a626a4;">let*</span> ((post  (seq-find (<span style="color: #a626a4;">lambda</span> (p) (<span style="color: #a626a4;">and</span> (@tag-list p) (not (blog--page-p p)))) (blog--listed-posts)))
+         (html  (blog--read-next-html post))
+         (cards (mapcar #'cadr (s-match-strings-all <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">\"]*</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\"&gt;"</span> html))))
+    (should (equal cards (mapcar #'@url (blog--read-next post))))
+    (should (&lt;= 1 (length cards) 3))
+    (should-not (member (@url post) cards))
+    (should-not (string-match-p <span style="color: #50a14f;">"card-meta</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">tag-link"</span> html))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-has-no-tweet-badges</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that a page shows no &#8220;tweet this&#8221; badge, though its source, perhaps from another repo, has one."</span>
   (<span style="color: #a626a4;">with-temp-buffer</span>
@@ -2725,9 +2736,11 @@ A shared tag scores 1/n, where n articles carry it; so sharing `</span><span sty
     (seq-take (seq-uniq (append related picks)) 3)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--read-next-html</span> (post)
-  <span style="color: #50a14f; font-style: italic;">"Returns the &#8220;Read next&#8221; box closing POST, or the empty string when there's nothing to suggest."</span>
+  <span style="color: #50a14f; font-style: italic;">"Returns the &#8220;Read next&#8221; row of cards closing POST, or the empty string when there's nothing to suggest."</span>
   (<span style="color: #a626a4;">if-let</span> ((posts (blog--read-next post)))
-      (concat <span style="color: #50a14f;">"&lt;nav class=\"read-next\"&gt;&lt;strong&gt;Read next&lt;/strong&gt;\n"</span> (blog--links-list posts) <span style="color: #50a14f;">"&lt;/nav&gt;\n"</span>)
+      <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Cards, as on the home page, since readers know those for other articles; lest these seem part of this one.
+</span>      (concat <span style="color: #50a14f;">"&lt;nav class=\"read-next\"&gt;&lt;strong&gt;Read next&lt;/strong&gt;\n&lt;div class=\"newspaper\"&gt;\n"</span>
+              (mapconcat (<span style="color: #a626a4;">lambda</span> (p) (blog--card p nil nil 'terse)) posts <span style="color: #50a14f;">""</span>) <span style="color: #50a14f;">"&lt;/div&gt;\n&lt;/nav&gt;\n"</span>)
     <span style="color: #50a14f;">""</span>))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--links-list</span> (posts)
@@ -3381,8 +3394,9 @@ its title, date, description, and tags; and an image only when the article chose
   (<span style="color: #a626a4;">when-let</span> ((tag (car (rassoc (<span style="color: #a626a4;">or</span> (@slug post) (@file post)) blog-series))))
     (seq-filter (<span style="color: #a626a4;">lambda</span> (p) (<span style="color: #a626a4;">and</span> (not (eq p post)) (member tag (mapcar #'blog--tag-slug (@tag-list p))))) posts)))
 
-(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--card</span> (post <span style="color: #c18401;">&amp;optional</span> rest tucked)
-  <span style="color: #50a14f; font-style: italic;">"Returns the HTML card of POST, linking to the REST of its series; hidden, until a filter finds it, when TUCKED."</span>
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--card</span> (post <span style="color: #c18401;">&amp;optional</span> rest tucked terse)
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML card of POST, linking to the REST of its series; hidden, until a filter finds it, when TUCKED.
+A TERSE card has neither date nor tags."</span>
   (<span style="color: #a626a4;">let</span> ((title (blog--title-html (@title post)))
         (tags  (mapcar #'blog--tag-slug (@tag-list post)))
         (blurb (blog--blurb post))
@@ -3395,9 +3409,10 @@ its title, date, description, and tags; and an image only when the article chose
      <span style="color: #50a14f;">"&lt;div&gt;\n"</span>
      (format <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"%s\"&gt;%s&lt;/a&gt;&lt;/h2&gt;\n"</span> (@url post) title)
      (<span style="color: #a626a4;">if</span> blurb (format <span style="color: #50a14f;">"&lt;p&gt;%s&lt;/p&gt;\n"</span> blurb) <span style="color: #50a14f;">""</span>)
-     (format <span style="color: #50a14f;">"&lt;p class=\"card-meta\"&gt;&lt;time&gt;%s&lt;/time&gt;%s&lt;/p&gt;\n"</span>
-             (blog--pretty-date post)
-             (mapconcat (<span style="color: #a626a4;">lambda</span> (tag) (concat <span style="color: #50a14f;">" "</span> (blog--tag-link tag))) tags <span style="color: #50a14f;">""</span>))
+     (<span style="color: #a626a4;">if</span> terse <span style="color: #50a14f;">""</span>
+       (format <span style="color: #50a14f;">"&lt;p class=\"card-meta\"&gt;&lt;time&gt;%s&lt;/time&gt;%s&lt;/p&gt;\n"</span>
+               (blog--pretty-date post)
+               (mapconcat (<span style="color: #a626a4;">lambda</span> (tag) (concat <span style="color: #50a14f;">" "</span> (blog--tag-link tag))) tags <span style="color: #50a14f;">""</span>)))
      (<span style="color: #a626a4;">if</span> rest (format <span style="color: #50a14f;">"&lt;p class=\"card-series\"&gt;&lt;a href=\"%s\"&gt;&#128218; %d more articles in this series&lt;/a&gt;&lt;/p&gt;\n"</span>
                       (blog--url <span style="color: #50a14f;">"tag-"</span> (car (rassoc (<span style="color: #a626a4;">or</span> (@slug post) (@file post)) blog-series)) <span style="color: #50a14f;">".html"</span>) (length rest))
        <span style="color: #50a14f;">""</span>)
