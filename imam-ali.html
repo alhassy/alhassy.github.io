@@ -1,0 +1,2091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imam Ali: A Jeopardy Game</title>
+<style>
+:root {
+  --jeopardy-font-family: 'Arial Black', 'Impact', sans-serif;
+  --jeopardy-bg: #060ce9;
+  --jeopardy-bg-dark: #040880;
+  --jeopardy-bg-answered: #0a0a7a;
+  --jeopardy-bg-empty: #040a9a;
+  --jeopardy-accent: #ffd700;
+  --jeopardy-text: #ffffff;
+  --jeopardy-modal-btn-bg: #1a1aff;
+  --jeopardy-modal-btn-hover: #3333ff;
+  --jeopardy-border: #ffffff;
+}
+.grid-cell:focus { outline: 4px solid #ffffff; outline-offset: -4px; box-shadow: inset 0 0 0 4px #ffffff, 0 0 12px 4px rgba(255,255,255,0.6); }
+/* ox-jeopardy.css --- Visual styling for ox-jeopardy HTML boards
+ *
+ * Copyright (C) 2026 Musa Al-hassy <alhassy@gmail.com>
+ * URL: https://github.com/alhassy/ox-jeopardy
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This file is read by ox-jeopardy.el at byte-compile time and inlined
+ * verbatim into every exported HTML board ---making each board completely
+ * self-contained, with no CDN calls, no external stylesheets, no server.
+ *
+ * Before this body, the exporter prepends two generated blocks:
+ *
+ *   :root { ... }          — theme palette (all --jeopardy-* custom props)
+ *                            plus --jeopardy-font-family.  Overridden at
+ *                            runtime by applyTheme() in ox-jeopardy.js.
+ *
+ *   .grid-cell:focus { }   — board-specific focus ring, derived from the
+ *                            active theme's accent colour.
+ *
+ * Layout overview (top → bottom):
+ *
+ *   #game-header     title bar (game name + theme toggle)
+ *   #game-preamble   optional prose below the title
+ *   .grid            the Jeopardy board (categories + clue cells)
+ *   #teams           scoreboard footer (team tiles + control buttons)
+ *
+ * All colours are threaded through CSS custom properties so that
+ * applyTheme() can swap the entire palette in one DOM write per variable.
+ * No colour literals appear outside the generated :root block. */
+
+/* ── Reset ─────────────────────────────────────────────────────────────── */
+
+/* Make every element include padding and border in its declared size
+   (the default box-sizing:"content-box" is notoriously counterintuitive).
+   Also wipe browser-default margins and padding everywhere. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Full-height page using the active theme's background and text colours. */
+html,
+body {
+  height: 100%;
+  font-family: var(--jeopardy-font-family);
+  background: var(--jeopardy-bg);
+  color: var(--jeopardy-text);
+}
+
+/* ── Grid ───────────────────────────────────────────────────────────────── */
+
+/* #gameplay is the outermost container: a vertical stack that fills the
+   full viewport height.  Its children (header, preamble, grid, footer)
+   divide the space between them. */
+#gameplay {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* .grid fills whatever vertical space the header and footer leave behind.
+   It is itself a vertical stack of rows. */
+.grid {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  border: 3px solid var(--jeopardy-border);
+}
+
+/* Each row is a horizontal flex container.  All rows share vertical space
+   equally (flex: 1), separated by horizontal borders. */
+.grid-row {
+  display: flex;
+  flex: 1;
+  border-bottom: 3px solid var(--jeopardy-border);
+}
+.grid-row:last-child {
+  border-bottom: none;
+}
+
+/* Each cell fills its column equally (flex: 1) and centres its content.
+   overflow:clip (not hidden) keeps very long clue text from breaking the
+   layout while leaving the injected :focus ring unclipped ---overflow:hidden
+   would also clip an inset box-shadow focus ring on Chrome/Safari, silently
+   breaking keyboard navigation (WCAG 2.4.7).  clip is supported in all
+   evergreen browsers; it differs from hidden in that it does not create a
+   new scroll container, so no focus-ring side-effects. */
+.grid-cell {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 3px solid var(--jeopardy-border);
+  cursor: pointer;
+  position: relative;
+  text-align: center;
+  overflow: clip;
+}
+.grid-cell:last-child {
+  border-right: none;
+}
+
+/* Category header row ── */
+
+/* The top row shows category names: no pointer cursor (not clickable). */
+.grid-row-cats .grid-cell {
+  background: var(--jeopardy-bg);
+  cursor: default;
+}
+.cat-cell {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 6px;
+  line-height: 1.2;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+/* clamp(min, preferred, max) scales the font with the viewport width (vw)
+   but never goes below 1 rem or above 2 rem.  2.6vw fits a long two-word
+   title on two lines without ever splitting mid-word. */
+.cell-inner.cat-cell {
+  font-size: clamp(1rem, 2.6vw, 2rem);
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+  max-width: 100%;
+}
+
+/* Point-value cells ── */
+
+/* Full-size flex cell so the point number is perfectly centred. */
+.cell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cell.points {
+  background: var(--jeopardy-bg);
+}
+
+/* The point number itself: large, gold-coloured, with a drop shadow for
+   legibility on dark backgrounds. */
+.cell-inner {
+  font-size: clamp(1rem, 3vw, 2.8rem);
+  color: var(--jeopardy-accent);
+  font-weight: 900;
+  text-shadow: 2px 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Answered / empty cells ── */
+
+/* .answered-card = already answered.  We keep cursor:pointer so hosts can
+   reopen a cell to re-read the clue, but we dim the point number. */
+.grid-cell.answered-card {
+  cursor: pointer;
+}
+.grid-cell.answered-card .cell-inner {
+  color: rgba(255, 255, 255, 0.25);
+  text-shadow: none;
+}
+
+/* .empty cells are structural placeholders (no clue assigned to them). */
+.grid-cell.empty {
+  cursor: default;
+  background: var(--jeopardy-bg-empty);
+}
+
+/* Small italic note shown at the top of the modal when the cell was already
+   answered before this reopening. */
+.already-answered-banner {
+  text-align: center;
+  opacity: 0.6;
+  font-style: italic;
+  margin-bottom: 0.5em;
+}
+
+/* The clue (.front.answer) and response (.back.question) divs live inside
+   each .grid-cell but are invisible on the board.  showModal() clones them
+   into the modal overlay and toggles display there. */
+.front.answer,
+.back.question {
+  display: none;
+}
+
+/* ── Modal ──────────────────────────────────────────────────────────────── */
+
+/* Full-screen overlay, layered above the board (z-index 100).
+   Starts hidden (display:none); showModal() flips it to display:flex.
+   No transition declared: toggling via display is non-interpolatable, so
+   any transition: transform/opacity here is permanently dead code. */
+/* #options shares the same full-screen fixed-position scaffold, just with a
+   dark backdrop and a higher z-index (200) for the menu dialog on top. */
+.modal-wrapper,
+#options {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.modal-wrapper {
+  background: var(--jeopardy-bg);
+  border: 3px solid var(--jeopardy-border);
+  flex-direction: column;
+  z-index: 100;
+}
+#options {
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 200;
+}
+.modal-wrapper.expanded {
+  display: flex;
+}
+#options.visible {
+  display: flex;
+}
+
+/* Slim top bar with "Home" and "Reveal Response" buttons + the clue title. */
+#modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--jeopardy-bg-dark);
+  padding: 8px 16px;
+  border-bottom: 2px solid var(--jeopardy-border);
+  flex-shrink: 0;
+}
+#modal-header button,
+#modal-header [role="button"] {
+  background: var(--jeopardy-modal-btn-bg);
+  border: 2px solid var(--jeopardy-border);
+  color: var(--jeopardy-text);
+  cursor: pointer;
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  border-radius: 4px;
+  user-select: none;
+}
+#modal-header button:hover,
+#modal-header [role="button"]:hover {
+  background: var(--jeopardy-modal-btn-hover);
+}
+
+/* Title text: "Category for NNN" — centred between the two buttons. */
+#question-title {
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  flex: 1;
+  padding: 0 12px;
+}
+
+/* Scrollable body area that holds the clue (and later the response). */
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Inner content area: constrained to 900 px so very wide screens don't
+   produce uncomfortably long text lines. */
+.modal-inner {
+  padding: 24px;
+  width: 100%;
+  max-width: 900px;
+  font-size: clamp(1rem, 2.5vw, 2rem);
+  line-height: 1.5;
+  text-align: center;
+}
+.modal-inner p {
+  margin: 0.5em 0;
+}
+
+/* Response (.question) shown in the accent colour, separated by a rule.
+   The separator uses --jeopardy-border (set per-theme) so it stays visible
+   on both dark and light themes.  The old rgba(255,255,255,0.3) literal
+   was invisible against light backgrounds. */
+.modal-inner .question {
+  color: var(--jeopardy-accent);
+  margin-top: 1.5em;
+  border-top: 2px solid var(--jeopardy-border);
+  padding-top: 1em;
+}
+
+/* ── Game header (title bar) ─────────────────────────────────────────────── */
+
+/* Slim bar across the top: the game title centred, theme-toggle to the right. */
+#game-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--jeopardy-bg-dark);
+  border-bottom: 3px solid var(--jeopardy-border);
+  padding: 6px 16px;
+  flex-shrink: 0;
+}
+
+/* Shared typographic style: both the board title and the print-view title
+   use the same bold-uppercased-letter-spaced treatment. */
+#game-header h1,
+#print-view h1 {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#game-header h1 {
+  font-size: clamp(1rem, 3vw, 2rem);
+  color: var(--jeopardy-accent);
+  text-shadow: 2px 2px 6px rgba(0, 0, 0, 0.8);
+  margin: 0;
+}
+
+/* ── Preamble prose (below title bar, above grid) ────────────────────────── */
+
+/* Optional introductory text block.  Only present if the Org document
+   has prose before the first category heading. */
+#game-preamble {
+  background: var(--jeopardy-bg-dark);
+  border-bottom: 2px solid var(--jeopardy-border);
+  padding: 8px 20px;
+  flex-shrink: 0;
+  font-size: clamp(0.75rem, 1.5vw, 1rem);
+  line-height: 1.5;
+  color: var(--jeopardy-text);
+  text-align: center;
+}
+#game-preamble p {
+  margin: 0.25em 0;
+}
+
+/* ── Teams footer ────────────────────────────────────────────────────────── */
+
+/* Horizontal strip at the bottom: team tiles + control buttons. */
+#teams {
+  display: flex;
+  align-items: stretch;
+  background: var(--jeopardy-bg-dark);
+  border-top: 3px solid var(--jeopardy-border);
+  padding: 4px 8px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* One tile per team: name above score above +/- buttons. */
+.team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--jeopardy-bg);
+  border: 2px solid var(--jeopardy-border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  min-width: 80px;
+  position: relative;
+}
+/* Team name is editable in-place (contenteditable); focus shows a dashed ring. */
+.team .name {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+  cursor: text;
+}
+.team .name:focus {
+  outline: 1px dashed rgba(255, 255, 255, 0.6);
+  border-radius: 2px;
+}
+
+/* Score: large, gold, also editable directly. */
+.team .points {
+  font-size: 1.1rem;
+  font-weight: 900;
+  color: var(--jeopardy-accent);
+  text-align: center;
+  outline: none;
+  min-width: 2ch;
+}
+
+/* +/- (or ↑/↓ when the team is active) buttons side by side. */
+.team .pointer {
+  display: flex;
+  gap: 6px;
+}
+.team .pointer span {
+  cursor: pointer;
+  font-size: 1.1rem;
+  background: none;
+  border: none;
+  color: var(--jeopardy-text);
+  padding: 0 4px;
+  user-select: none;
+}
+
+/* "Menu", "Hide ▾", "Share", and theme-toggle buttons in the footer share
+   the same pill style. */
+.menu-picker,
+.hide-footer-btn,
+.share-btn,
+.theme-toggle-btn {
+  background: var(--jeopardy-bg-dark);
+  border: 2px solid var(--jeopardy-border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: var(--jeopardy-text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
+}
+.menu-picker,
+.hide-footer-btn,
+.share-btn {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.theme-toggle-btn {
+  font-size: 1.1rem;
+}
+.hide-footer-btn {
+  margin-left: 8px;
+}
+.share-btn:hover,
+.theme-toggle-btn:hover {
+  background: var(--jeopardy-modal-btn-hover);
+}
+
+/* Optional prose note rendered to the right of all team tiles. */
+#game-footer-note {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--jeopardy-text);
+  padding: 2px 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+  max-width: 30%;
+}
+#game-footer-note p {
+  margin: 0;
+}
+
+/* Collapsed footer: hide every child except the "Show ▴" button, which
+   becomes a slim tab the host can click to bring the footer back. */
+#teams.collapsed {
+  padding: 0;
+  border-top: 2px solid rgba(255, 255, 255, 0.4);
+}
+#teams.collapsed > *:not(.hide-footer-btn) {
+  display: none !important;
+}
+#teams.collapsed .hide-footer-btn {
+  margin: 0 0 0 auto;
+  padding: 2px 8px;
+  font-size: 0.7rem;
+}
+
+/* ── Options / menu dialog ──────────────────────────────────────────────── */
+
+/* Centred card inside the backdrop. */
+.modal {
+  background: var(--jeopardy-bg);
+  border: 3px solid var(--jeopardy-border);
+  border-radius: 8px;
+  padding: 32px;
+  text-align: center;
+  min-width: 300px;
+}
+.modal h1 {
+  font-size: 1.8rem;
+  margin-bottom: 20px;
+}
+
+/* Team-count dropdown and action buttons. */
+#team-chooser {
+  font-size: 1rem;
+  padding: 6px;
+  border-radius: 4px;
+}
+#submit {
+  margin-left: 8px;
+  padding: 7px 20px;
+  font-size: 1rem;
+  font-weight: 700;
+  background: var(--jeopardy-accent);
+  color: #000;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#re-init {
+  margin-left: 8px;
+  padding: 7px 16px;
+  font-size: 1rem;
+  background: #333;
+  color: #fff;
+  border: 1px solid #fff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* Print button row ── */
+
+/* Lives below the team-chooser row inside the menu dialog. */
+#print-btn-wrapper {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+#print-btn {
+  padding: 6px 18px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  background: var(--jeopardy-modal-btn-bg);
+  color: var(--jeopardy-text);
+  border: 2px solid var(--jeopardy-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+#print-btn:hover {
+  background: var(--jeopardy-modal-btn-hover);
+}
+#print-with-answers-label {
+  font-size: 0.85rem;
+  color: var(--jeopardy-text);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+/* accent-color tints the native checkbox chrome to the theme's gold/accent
+   so it's visible on dark backgrounds; without it the UA-default checkbox
+   can vanish against a dark modal background. */
+#print-with-answers {
+  cursor: pointer;
+  accent-color: var(--jeopardy-accent);
+}
+
+/* Keyboard shortcut hint chips shown in button labels (e.g. ⬜ Space).
+   We use --jeopardy-border for the outline and a faint tint of the accent
+   colour for the fill so both survive light and dark themes.  The old
+   rgba(255,255,255,0.15/0.4) literals were invisible on light backgrounds. */
+kbd {
+  background: color-mix(in srgb, var(--jeopardy-accent) 12%, transparent);
+  border: 1px solid var(--jeopardy-border);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 0.8em;
+}
+
+/* ── Print view ─────────────────────────────────────────────────────────── */
+
+/* #print-view is invisible on screen at all times.  The @media print block
+   below flips this: it hides the interactive board (#gameplay, #options)
+   and reveals #print-view instead, so the browser prints the table layout
+   rather than a screenshot of the game board. */
+#print-view {
+  display: none;
+}
+
+#print-view h1 {
+  font-size: 1.4rem;
+  text-align: center;
+  margin-bottom: 0.6em;
+  color: var(--jeopardy-accent);
+}
+
+/* color: inherit here instead of var(--jeopardy-text) so the @media print
+   block's `#print-view { color: #000 }` (specificity 1-0-0) wins over this
+   rule (specificity 1-1-1) on paper.  On screen it still inherits correctly
+   from the theme via html/body. */
+#print-view p.print-preamble {
+  font-size: 0.85rem;
+  text-align: center;
+  margin-bottom: 1em;
+  color: inherit;
+}
+
+/* One <div class="print-category"> per category, kept together on the page
+   (break-inside:avoid tells the browser not to split a section across pages). */
+.print-category {
+  margin-bottom: 1.6em;
+  break-inside: avoid;
+}
+
+.print-category h2 {
+  font-size: 1rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 4px 8px;
+  background: var(--jeopardy-bg-dark);
+  color: var(--jeopardy-accent);
+  border: 2px solid var(--jeopardy-border);
+  border-bottom: none;
+}
+
+/* Table inside each category section: [points | clue | response?] rows. */
+.print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.print-table th,
+.print-table td {
+  border: 1px solid var(--jeopardy-border);
+  padding: 5px 8px;
+  vertical-align: top;
+}
+/* Point-value header cell — narrow, centred. */
+.print-table th {
+  background: var(--jeopardy-bg-dark);
+  color: var(--jeopardy-text);
+  font-weight: 700;
+  text-align: center;
+  width: 3.5em;
+}
+.print-table td.print-clue {
+  color: var(--jeopardy-text);
+}
+/* Response in accent colour + italics to visually distinguish from clue. */
+.print-table td.print-response {
+  color: var(--jeopardy-accent);
+  font-style: italic;
+}
+
+/* When the browser prints: hide the game, show the print layout,
+   and switch to black-on-white so the page looks good on paper. */
+@media print {
+  #gameplay,
+  #options {
+    display: none !important;
+  }
+  #print-view {
+    display: block !important;
+    background: #fff;
+    color: #000;
+    padding: 1cm;
+    font-family: sans-serif;
+  }
+  #print-view h1,
+  .print-category h2 {
+    color: #000;
+    background: #eee;
+  }
+  .print-category h2 {
+    border-color: #999;
+  }
+  .print-table th,
+  .print-table td {
+    border-color: #999;
+  }
+  .print-table th {
+    background: #eee;
+    color: #000;
+  }
+  .print-table td.print-clue {
+    color: #000;
+  }
+  .print-table td.print-response {
+    color: #555;
+  }
+}
+
+/* Local Variables:                                                   */
+/* format-all-formatters: (("CSS" prettier))                         */
+/* eval: (add-hook 'before-save-hook #'format-all-buffer nil t)      */
+/* End:                                                               */
+
+</style>
+</head>
+<body>
+<div id="gameplay">
+  <div id="game-header"><h1 id="game-title"></h1></div>
+  <div id="game-preamble"><p>
+A trivia game on the life, titles, and legacy of Imam Ali (peace be upon him).
+</p>
+</div>
+
+  <div class="grid grid-play" style="height:100vh;" role="table" aria-label="Game Board">
+    <div class="grid-row grid-row-cats" role="row">
+      <div class="grid-cell" data-row="0">
+        <div class="cell"><div class="cell-inner cat-cell" role="columnheader">Titles</div></div>
+      </div>
+      <div class="grid-cell" data-row="0">
+        <div class="cell"><div class="cell-inner cat-cell" role="columnheader">Events</div></div>
+      </div>
+      <div class="grid-cell" data-row="0">
+        <div class="cell"><div class="cell-inner cat-cell" role="columnheader">Timeline</div></div>
+      </div>
+      <div class="grid-cell" data-row="0">
+        <div class="cell"><div class="cell-inner cat-cell" role="columnheader">Duas</div></div>
+      </div>
+    </div>
+    <div class="grid-row grid-row-questions grid-first-row" role="row">
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-1-0" tabindex="0"
+               aria-label="100" data-row="1" data-col="0">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">100</div>
+              <div class="front answer" tabindex="0">List 3 of his titles.</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-1-1">
+<ol class="org-ol">
+<li><b>Amir al-Mu'minin</b> &#x2014;the Commander of the Faithful</li>
+<li>Qasim al-Nar wa l-Janna &#x2014;the divider of Heaven and Hell</li>
+<li>al-Faruq &#x2014;the divider of truth from falsehood</li>
+<li>al-Siddiq al-Akbar &#x2014;the greatest saint</li>
+<li>Ya'sub al-Din wa l-Muslimin &#x2014;the leader, and warden, of the believers</li>
+<li>Amir al-Barara &#x2014;the leader of the innocent</li>
+<li>Qatil al-Fajara &#x2014;the killer of immorality</li>
+<li>Sayyid al-'Arab, Kashshaf al-Kurab</li>
+<li>al-Anza' al-Batin, al-Sirat al-Mustaqim, al-Naba al-'Azim</li>
+</ol>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-1-1" tabindex="0"
+               aria-label="100" data-row="1" data-col="1">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">100</div>
+              <div class="front answer" tabindex="0">What is the event of Ghadir Khumm?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-2-1">
+<ul class="org-ul">
+<li>During his final pilgrimage, 10 AH, the Prophet stopped his caravan at the pond of Khumm.</li>
+<li>He raised Ali's arm and said, <i>Whosoever I am his master, this Ali is his master.</i>
+Then he said, <i>He is the successor of the Messenger of Allah.</i></li>
+</ul>
+
+<p>
+<a href="https://quran.com/5/3">Quran 5:3</a>, the Completion of Faith: “This day those who disbelieve have despaired of your religion. So fear them not, but
+fear Me! This day I have perfected for you your religion, and completed My blessing upon you, and have approved for you
+as religion, submission [to God] (Islam).”
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-1-2" tabindex="0"
+               aria-label="100" data-row="1" data-col="2">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">100</div>
+              <div class="front answer" tabindex="0">Where was Imam Ali born?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-3-1">
+<p>
+<b>Inside the Holy Kaaba.</b>
+</p>
+
+<p>
+The Prophet named him <i>Ali</i>, “the exalted one”.
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-1-3" tabindex="0"
+               aria-label="100" data-row="1" data-col="3">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">100</div>
+              <div class="front answer" tabindex="0">Dua Kumayl: What do you know about it?<br>دعاء کميل</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-4-1">
+<ol class="org-ol">
+<li>Imam Ali taught this dua to Kumayl ibn Ziyad.</li>
+<li>It contains great and noble messages for knowing God, and requests for forgiveness of sins.</li>
+<li>It is recited on the eves of Friday.</li>
+</ol>
+</div>
+</div>
+            </div>
+          </div>
+    </div>
+    <div class="grid-row grid-row-questions" role="row">
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-2-0" tabindex="0"
+               aria-label="200" data-row="2" data-col="0">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">200</div>
+              <div class="front answer" tabindex="0">List 3 of his teknonyms, كُنيَة.</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-1-2">
+<ol class="org-ol">
+<li>Abu l-Hasan &#x2014;the father of Hasan</li>
+<li>Abu l-Husayn &#x2014;the father of Husayn</li>
+<li>Abu l-Sibtayn &#x2014;the father of the grandsons [of the Prophet]</li>
+<li>Abu l-Rayhanatayn &#x2014;the father of the two basil plants</li>
+<li><b>Abu Turab</b> &#x2014;the father of dust</li>
+<li>Abu l-A'imma &#x2014;the father of the Imams</li>
+</ol>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-2-1" tabindex="0"
+               aria-label="200" data-row="2" data-col="1">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">200</div>
+              <div class="front answer" tabindex="0">What is Da'wat al-'Ashira, “Inviting Kinsfolk”?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-2-2">
+<p>
+The Prophet invited people to Islam privately for 3 years, then God told him to invite his relatives.
+</p>
+
+<ul class="org-ul">
+<li>He invited his relatives, the Banu Hashim clan, to a banquet.</li>
+<li>He announced his prophethood and asked, three times, who would join him.</li>
+<li><b>Only Ali responded to the calls.</b></li>
+</ul>
+
+<p>
+The Prophet said, <i>This [Ali] is my wazir, my successor, and my vicegerent; listen to him and obey his commands.</i>
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-2-2" tabindex="0"
+               aria-label="200" data-row="2" data-col="2">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">200</div>
+              <div class="front answer" tabindex="0">Who raised Imam Ali?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-3-2">
+<ul class="org-ul">
+<li>At the age of 5, <b>the Prophet</b> took him into his house to raise him.</li>
+<li>At the age of 9, the Prophet announced his prophethood and Ali was the first male to accept Islam; the second person,
+after Khadija, the Prophet's wife.</li>
+</ul>
+
+<p>
+<i>Ali and the Quran ‘grew up’ together as ‘twins’ in the house of Muhammad.</i>
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-2-3" tabindex="0"
+               aria-label="200" data-row="2" data-col="3">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">200</div>
+              <div class="front answer" tabindex="0">The “Call on Ali” supplication: What do you know about it?<br>دعاء ناد عليّ</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-4-2">
+<p>
+Call Ali, who is the manifestor of wonders; <br />
+thou shall surely find him a helper in your difficulties. <br />
+All grief and sorrows will disappear, <br />
+by Thy tremendousness, O Lord; by thy apostleship, O Muhammad; <br />
+by thy granted power and authority, O Ali, O Ali, O Ali!
+</p>
+
+<p>
+It is said that the supplication was heard by the Prophet, during the Battle of Uhud, from the hidden world.
+<a href="https://www.youtube.com/watch?v=sRd1ZtSgLaI">Listen to it!</a>
+</p>
+</div>
+</div>
+            </div>
+          </div>
+    </div>
+    <div class="grid-row grid-row-questions" role="row">
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-3-0" tabindex="0"
+               aria-label="300" data-row="3" data-col="0">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">300</div>
+              <div class="front answer" tabindex="0">Which of Imam Ali's titles relate him to the Prophet?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-1-3">
+<ul class="org-ul">
+<li><b>Nafs al-Rasul</b>, Akh al-Rasul, Zawj al-Batul, Sayf Allah al-Maslul: the soul of the Prophet, the brother of the
+Prophet, the husband of the Pure [Fatima], the drawn sword of God.</li>
+<li><b>Bab al-Madina</b>, the door of the city. The Prophet said: <i>I am the city of knowledge, and Ali is its gate.</i></li>
+<li><b>Shabih Harun</b>, the likeness of Prophet Aaron. The Prophet said: <i>Ali is to me like Aaron is to Moses, except he is not
+a prophet.</i></li>
+</ul>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-3-1" tabindex="0"
+               aria-label="300" data-row="3" data-col="1">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">300</div>
+              <div class="front answer" tabindex="0">How did Imam Ali save Prophet Muhammad during the migration to Medina?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-2-3">
+<p>
+In 1 AH, during the <i>hijrah</i>, Ali risked his life by <b>sleeping in Muhammad's bed</b> to impersonate him, thwarting an
+assassination plot on the Prophet.
+</p>
+
+<p>
+He risked his life further by staying in Mecca to return to its owners the property that was entrusted to the Prophet.
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-3-2" tabindex="0"
+               aria-label="300" data-row="3" data-col="2">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">300</div>
+              <div class="front answer" tabindex="0">Who burned the door of Imam Ali's home?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-3-3">
+<ul class="org-ul">
+<li>The Prophet died in 11 AH.</li>
+<li>As Ali prepared his body for burial, Abu Bakr obtained political power at the Saqifah building in Medina.</li>
+<li>Abu Bakr ordered Umar ibn al-Khattab to obtain allegiance from Ali.</li>
+<li><b>Umar and his supporters</b> went to Ali's house then burned the main door, thereby crushing Fatimah between the door and
+the wall. This caused Fatimah's unborn child, Muhsin, to die; and caused her death shortly after.</li>
+</ul>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-3-3" tabindex="0"
+               aria-label="300" data-row="3" data-col="3">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">300</div>
+              <div class="front answer" tabindex="0">The al-Mashlul supplication: What do you know about it?<br>دُعاء المَشلول</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-4-3">
+<ol class="org-ol">
+<li><i>Mashlul</i> (مشلول) means a person a part of whose body has been paralysed.</li>
+<li>It is also known as “the supplication of the youth stricken for his sin”.</li>
+<li>Imam Ali taught it to a young man whose hand was paralysed due to a curse of his father, and said that anyone who
+recites it whole-heartedly, his request will be answered.</li>
+</ol>
+</div>
+</div>
+            </div>
+          </div>
+    </div>
+    <div class="grid-row grid-row-questions" role="row">
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-4-0" tabindex="0"
+               aria-label="400" data-row="4" data-col="0">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">400</div>
+              <div class="front answer" tabindex="0">What's the story of “al-Anza' al-Batin”?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-1-4">
+<p>
+The Prophet said Imam Ali is <i>free from polytheism and full of knowledge</i>.
+</p>
+
+<p>
+Later, people who hate Imam Ali misled non-Arabic speakers, and explained that it means “the fat bald one”.
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-4-1" tabindex="0"
+               aria-label="400" data-row="4" data-col="1">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">400</div>
+              <div class="front answer" tabindex="0">Where did the term “Ahl al-Bayt”, the Family of the Household [of the Prophet], come from?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-2-4">
+<p>
+In 10 AH, a group of Christians disputed with the Prophet about Isa ibn Maryam, Jesus.
+</p>
+
+<ul class="org-ul">
+<li>Like prophet Jesus, prophet Adam also had no father; moreover, he also had no mother.</li>
+<li>They were commanded, <a href="https://quran.com/3/61">Quran 3:61</a>, to perform <i>mubahalah</i>: each group should ask God to destroy the liars.</li>
+</ul>
+
+<p>
+Quran 3:61 mentions <i>our sons, our women, and ourselves</i>, in reference to who the Prophet took with him: Hassan and
+Hussein, Fatimah, and Ali. The Prophet with this group are referred to as the <b>Ahl al-Bayt</b>, <a href="https://quran.com/33/33">Quran 33:33</a>.
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-4-2" tabindex="0"
+               aria-label="400" data-row="4" data-col="2">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">400</div>
+              <div class="front answer" tabindex="0">How did Imam Ali die?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-3-4">
+<ul class="org-ul">
+<li>Attacked while praying in the <b>Great Mosque of Kufa</b>; martyred two days later, 21 Ramadan, 40 AH.</li>
+<li>Aged 59 years old.</li>
+<li>Buried in the Imam Ali Mosque, Najaf, Iraq.</li>
+</ul>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-4-3" tabindex="0"
+               aria-label="400" data-row="4" data-col="3">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">400</div>
+              <div class="front answer" tabindex="0">Recite something from Nahj al-Balagha.</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-4-4">
+<p>
+It is a book of letters, sermons, and hadiths attributed to Imam Ali.
+</p>
+
+<ul class="org-ul">
+<li><b>Be steadfast in your religion:</b> “Mountains may move from their position but you should not move from yours. Grit your
+teeth. Lend to Allah your head. Plant your feet firmly on the ground.” [Said in the Battle of Jamal]</li>
+<li><b>People will always complain:</b> “If I speak out they would call me greedy towards power but if I keep quiet they would say
+I was afraid of death.”</li>
+</ul>
+</div>
+</div>
+            </div>
+          </div>
+    </div>
+    <div class="grid-row grid-row-questions grid-last-row" role="row">
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-5-0" tabindex="0"
+               aria-label="500" data-row="5" data-col="0">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">500</div>
+              <div class="front answer" tabindex="0">What's the story of “Abu Turab”, the father of dust?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-1-5">
+<p>
+The Prophet gave Imam Ali this title, saying:
+</p>
+<ul class="org-ul">
+<li>[Ali] is the owner of the earth and God's representative among people.</li>
+<li>The earth continues to exist and remain calm because of his presence.</li>
+<li>In the Hereafter, the non-believer sees the position and the reward of the followers of Ali and says: “I wish I were
+of the dusty”; and this is what <a href="https://quran.com/78/40">Quran 78:40</a> reads: “and the faithless will say ‘I wish I were dust’”.</li>
+</ul>
+
+<p>
+The Umayyads later used this title as an insult.
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-5-1" tabindex="0"
+               aria-label="500" data-row="5" data-col="1">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">500</div>
+              <div class="front answer" tabindex="0">List any notable thing that happened in the battles that Imam Ali was part of.</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-2-5">
+<ul class="org-ul">
+<li>He took part in all of the battles, except Tabuk, and was the flag bearer for the Prophet.</li>
+<li>3 AH: When the Muslims fled at <b>Uhud</b>, Ali was the one to protect the Prophet.
+<i>There is no youth like Ali, and no sword like Zulfiqar.</i></li>
+<li>5 AH: At the battle of the trench, <b>al-Khandaq</b>, Ali defeated a legendary fighter and the Prophet said:
+<i>Ali's strike on Amr ibn Abd al-Wud is greater than the worship of both mankind and jinn until the Day of Judgement.</i></li>
+</ul>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-5-2" tabindex="0"
+               aria-label="500" data-row="5" data-col="2">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">500</div>
+              <div class="front answer" tabindex="0">How did the accursed Muawiya remember Imam Ali in the Friday prayers?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-3-5">
+<p>
+When Muawiya took power, producing a dynasty, the “Umayyad Caliphate”, they ordered the <b>cursing of Ali</b> in the Friday
+prayers for the next 60 years.
+</p>
+
+<p>
+The Prophet called Imam Ali “al-Anza' al-Batin”, which means “free of polytheism and full of knowledge”. To insult Imam
+Ali, the Arabic was explained as “the fat bald one”.
+</p>
+</div>
+</div>
+            </div>
+          </div>
+          <div class="cell-group grid-cell"
+               role="cell" id="cell-5-3" tabindex="0"
+               aria-label="500" data-row="5" data-col="3">
+            <div class="cell points">
+              <div class="cell-inner" data-category="">500</div>
+              <div class="front answer" tabindex="0">Where is Imam Ali in the Quran?</div>
+              <div class="back question" tabindex="0"><div class="outline-text-3" id="text-4-5">
+<ul class="org-ul">
+<li><a href="https://quran.com/2/207">2:207</a>, the Overnight Stay: he risked his life so the Prophet could travel.</li>
+<li><a href="https://quran.com/3/61">3:61</a>, Mubahala, or “Mutual Cursing”: he is called the Prophet's “self”.</li>
+<li><a href="https://quran.com/5/3">5:3</a> and <a href="https://quran.com/5/67">5:67</a>, the Completion of Faith: the Prophet declares him as his successor at Ghadir Khumm.</li>
+<li><a href="https://quran.com/5/55">5:55</a>, the verse of Wilaya: he was praying and gave his ring to a beggar.</li>
+<li><a href="https://quran.com/33/33">33:33</a>, the verse of Purification, concerns the status of the Ahl al-Bayt.</li>
+<li><a href="https://quran.com/42/23">42:23</a>, the verse of Mawadda, or Affection, concerns the love for the Ahl al-Bayt.</li>
+<li><a href="https://quran.com/76/5-22">76:5–22</a> concerns the Ahl al-Bayt giving food away.</li>
+</ul>
+</div>
+</div>
+            </div>
+          </div>
+    </div>
+  </div>
+
+  <!-- Modal overlay -->
+  <div id="question-modal" class="modal-wrapper" role="dialog" aria-modal="true" aria-label="Clue">
+    <div id="modal-header">
+      <div id="continue-button" role="button" tabindex="0" aria-label="Home (Escape)">Home <kbd>ESC</kbd></div>
+      <div id="question-title"></div>
+      <div id="answer-button" role="button" tabindex="0" aria-label="Reveal Response (Spacebar)">Reveal Response <kbd>Space</kbd></div>
+    </div>
+    <div class="modal-body">
+      <div class="modal-inner"></div>
+    </div>
+  </div>
+
+  <!-- Teams bar -->
+  <div id="teams" style="display:none">
+    <a class="menu-picker" href="#" role="button" aria-label="Menu">Menu</a>
+    <div id="teams-inner" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+    <div id="game-footer-note"><div class="outline-text-2" id="text-5">
+<p>
+Game by <a href="https://alhassy.com">Musa Al-hassy</a> · Made with <a href="https://github.com/alhassy/ox-jeopardy">ox-jeopardy</a>.
+</p>
+</div>
+</div>
+    <button class="theme-toggle-btn" id="theme-toggle" aria-label="Cycle colour theme" title="Cycle colour theme">&#x2B50;</button>
+    <button class="hide-footer-btn" id="hide-footer" aria-label="Hide footer">Hide &#x25be;</button>
+  </div>
+
+</div><!-- #gameplay -->
+
+<!-- Start / options menu -->
+<div id="options">
+  <div class="modal">
+    <h1 id="menu-title"></h1>
+    <div id="team-chooser-wrapper">
+      <select id="team-chooser"></select>
+      <input type="button" id="submit" value="Start">
+      <span id="reset-all"><input type="button" id="re-init" value="Reset"></span>
+    </div>
+    <div id="print-btn-wrapper">
+      <button id="print-btn" title="Print a reference sheet with all clues and responses">&#x1F5A8; Print</button>
+      <label id="print-with-answers-label"><input type="checkbox" id="print-with-answers"> With answers</label>
+    </div>
+  </div>
+</div>
+
+<!-- Print-view: hidden on screen, revealed by window.print() -->
+<div id="print-view"></div>
+<script>
+
+// ox-jeopardy — generated by ox-jeopardy.el
+var GAME_ID = "imam-ali--a-jeopardy-game-787638";
+var GAME_TITLE = "Imam Ali: A Jeopardy Game";
+var DEFAULT_TEAMS = 3;
+var MAX_TEAMS = 6;
+var THEMES = {
+  "classic": {
+    "bg": "#060ce9",
+    "bg-dark": "#040880",
+    "bg-answered": "#0a0a7a",
+    "bg-empty": "#040a9a",
+    "accent": "#ffd700",
+    "text": "#ffffff",
+    "modal-btn-bg": "#1a1aff",
+    "modal-btn-hover": "#3333ff",
+    "border": "#ffffff"
+  },
+  "dark": {
+    "bg": "#0d0d0d",
+    "bg-dark": "#1a1a1a",
+    "bg-answered": "#2a2a2a",
+    "bg-empty": "#111111",
+    "accent": "#ffa500",
+    "text": "#ffffff",
+    "modal-btn-bg": "#333333",
+    "modal-btn-hover": "#555555",
+    "border": "#888888"
+  },
+  "light": {
+    "bg": "#f0f0f0",
+    "bg-dark": "#d0d8e8",
+    "bg-answered": "#c8c8c8",
+    "bg-empty": "#e0e0e0",
+    "accent": "#003087",
+    "text": "#111111",
+    "modal-btn-bg": "#003087",
+    "modal-btn-hover": "#0044bb",
+    "border": "#003087"
+  }
+};
+var CYCLE_THEMES = ["classic","dark","light"];
+var THEME_ICONS = {
+  "classic": "⭐",
+  "dark": "🌙",
+  "light": "☀️"
+};
+var current_theme = "classic";
+var current_cell = null;
+var modal_open = false;
+/**
+ * ox-jeopardy.js --- Client-side logic for ox-jeopardy HTML boards           *
+ *                                                                              *
+ * Copyright (C) 2026 Musa Al-hassy <alhassy@gmail.com>                        *
+ * URL: https://github.com/alhassy/ox-jeopardy                                 *
+ * SPDX-License-Identifier: GPL-3.0-or-later                                   *
+ *                                                                              *
+ * This file is read by ox-jeopardy.el at byte-compile time and inlined        *
+ * verbatim into every exported HTML board ---making each board completely      *
+ * self-contained, with no CDN calls, no external scripts, no server.          *
+ *                                                                              *
+ * Before this body runs, the exporter prepends a small block of runtime       *
+ * constants that parameterise the game:                                        *
+ *                                                                              *
+ *   GAME_ID       — stable hash of the board (used as a localStorage key)     *
+ *   GAME_TITLE    — title string from the Org #+TITLE keyword                 *
+ *   DEFAULT_TEAMS — initial team count shown in the start menu                *
+ *   MAX_TEAMS     — upper bound on team count (drives the selector)           *
+ *   THEMES        — object mapping theme names → CSS-variable palettes        *
+ *   CYCLE_THEMES  — ordered array of theme names for the toggle button        *
+ *   THEME_ICONS   — emoji icon per theme name                                 *
+ *   current_theme — the theme active at page load (before localStorage)       *
+ *                                                                              *
+ * Architecture at a glance:                                                    *
+ *                                                                              *
+ *   Boot         DOMContentLoaded → showMenu()                                *
+ *   Start/resume startGame()      → buildTeams(), restore answered-cards     *
+ *   Cell click   showModal()      → revealAnswer() → saveState()              *
+ *   Teams        activateTeam() + arrow keys → adjustPoints()                 *
+ *   Persistence  saveState() / loadState() via localStorage                   *
+ *   Themes       applyTheme() / cycleTheme() / loadTheme()                   *
+ */
+
+/** ── Utilities ─────────────────────────────────────────────────────────────── */
+
+/**
+ * @param {string}            sel   CSS selector
+ * @param {Element|Document=} root  search root (defaults to document)
+ * @returns {Element|null}
+ */
+function at(sel, root) {
+  return (root || document).querySelector(sel);
+}
+
+/**
+ * @param {string}            sel   CSS selector
+ * @param {Element|Document=} root  search root (defaults to document)
+ * @returns {NodeList}
+ */
+function atEvery(sel, root) {
+  return (root || document).querySelectorAll(sel);
+}
+
+/**
+ * Event-delegation shorthand.  Attaches one listener per event to the whole
+ * document; when an event fires, checks whether e.target (or an ancestor)
+ * matches `sel` and, if so, calls fn with `this` bound to that element.
+ *
+ * @param {string}   events  space-separated event names ("click keyup …")
+ * @param {string}   sel     CSS selector to match against
+ * @param {function(Event):void} fn  handler; `this` is the matched element
+ */
+function on(events, sel, fn) {
+  events.split(" ").forEach((ev) => {
+    document.addEventListener(ev, function (e) {
+      // `function` required: fn.call(el, e) sets `this`
+      const el = e.target && e.target.closest(sel);
+      if (el) fn.call(el, e);
+    });
+  });
+}
+
+/**
+ * ── State persistence ─────────────────────────────────────────────────────────
+ *
+ * The game state (team names, scores, which cells are already answered) is saved *
+ * to the browser's localStorage under the key "jeopardy-<GAME_ID>".  Refreshing  *
+ * the page or reopening the tab resumes exactly where you left off, no server.   *
+ */
+
+/**
+ * Snapshot the current board into localStorage.
+ * Reads every .team tile for its name/points, and every answered
+ * (.answered-card) cell for its id, then serialises the lot as JSON.
+ */
+function saveState() {
+  try {
+    const teams = [];
+    atEvery("#teams .team").forEach((t) => {
+      teams.push({
+        name: t.querySelector(".name").textContent,
+        points: t.querySelector(".points").textContent,
+      });
+    });
+    const answeredCards = {};
+    atEvery(".grid-row-questions .answered-card").forEach((el) => {
+      answeredCards[el.id] = true;
+    });
+    localStorage.setItem(
+      "jeopardy-" + GAME_ID,
+      JSON.stringify({ teams, answeredCards }),
+    );
+  } catch (e) {}
+}
+
+/**
+ * @returns {{teams: Array<{name:string, points:string}>, answeredCards: Object<string,true>}|null}
+ *   Saved state, or null if nothing is stored yet or the JSON is corrupt.
+ */
+function loadState() {
+  try {
+    const raw = localStorage.getItem("jeopardy-" + GAME_ID);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Wipe the saved state so the next startGame() starts fresh. */
+function clearState() {
+  try {
+    localStorage.removeItem("jeopardy-" + GAME_ID);
+  } catch (e) {}
+}
+
+/**
+ * ── Theme switching ───────────────────────────────────────────────────────────
+ *
+ * A "theme" is a named bag of colour values (the THEMES constant).  CSS custom   *
+ * properties (--jeopardy-bg, --jeopardy-accent, …) are written to the root       *
+ * <html> element; every rule in the CSS reads those variables, so the entire      *
+ * page recolours in one DOM pass.                                                 *
+ */
+
+/**
+ * Apply the named palette by writing each colour to a CSS custom property.
+ * Also updates the toggle-button emoji and persists the choice to localStorage.
+ *
+ * @param {string} name  key into the THEMES constant; no-op if unknown
+ */
+function applyTheme(name) {
+  const palette = THEMES[name];
+  if (!palette) return;
+  const root = document.documentElement;
+  Object.keys(palette).forEach((k) =>
+    root.style.setProperty("--jeopardy-" + k, palette[k]),
+  );
+  current_theme = name;
+  const btn = document.getElementById("theme-toggle");
+  if (btn) btn.textContent = THEME_ICONS[name] || "🎨";
+  try {
+    localStorage.setItem("jeopardy-theme-" + GAME_ID, name);
+  } catch (e) {}
+}
+
+/** Advance to the next theme in CYCLE_THEMES, wrapping around at the end. */
+function cycleTheme() {
+  if (!CYCLE_THEMES.length) return;
+  const idx = CYCLE_THEMES.indexOf(current_theme);
+  applyTheme(CYCLE_THEMES[(idx + 1) % CYCLE_THEMES.length]);
+}
+
+/** On boot: restore whichever theme the user last chose, if any. */
+function loadTheme() {
+  try {
+    const saved = localStorage.getItem("jeopardy-theme-" + GAME_ID);
+    if (saved && THEMES[saved]) {
+      applyTheme(saved);
+    }
+  } catch (e) {}
+}
+
+/**
+ * ── Team management ───────────────────────────────────────────────────────────
+ *
+ * Teams live in the #teams footer as .team tiles.  Each tile holds an editable   *
+ * name, an editable score, and + / - buttons.  Clicking a tile (but not its      *
+ * name or buttons) "activates" it: the + / - become ↑ / ↓, and arrow keys on    *
+ * the board then add or subtract the current question's point value.             *
+ */
+
+/**
+ * Rebuild the #teams-inner container with n fresh tiles.
+ * If `restore` is a saved-state object, pre-fill names and scores from it;
+ * otherwise default to "Team 1 … Team n" with 0 points each.
+ *
+ * @param {number}                                                    n        number of team tiles to create
+ * @param {{teams: Array<{name:string, points:string}>}|null} restore saved state to restore from, or null
+ */
+function buildTeams(n, restore) {
+  const container = at("#teams-inner");
+  if (!container) return;
+  container.innerHTML = "";
+  for (let i = 0; i < n; i++) {
+    const div = document.createElement("div");
+    div.className = "team";
+    const name =
+      restore && restore.teams[i] ? restore.teams[i].name : "Team " + (i + 1);
+    const points = restore && restore.teams[i] ? restore.teams[i].points : "0";
+    div.innerHTML =
+      '<div class="name" contenteditable="true" role="textbox">' +
+      name +
+      "</div>" +
+      '<div class="points" contenteditable="true" role="textbox">' +
+      points +
+      "</div>" +
+      '<div class="pointer">' +
+      '<span class="plus" tabindex="0" role="button" aria-label="Add points">+</span>' +
+      '<span class="minus" tabindex="0" role="button" aria-label="Subtract points">-</span>' +
+      "</div>";
+    container.appendChild(div);
+  }
+}
+
+/**
+ * ── Runtime state ─────────────────────────────────────────────────────────────
+ *
+ * Three variables gate keyboard behaviour:
+ *
+ *   active_team ≠ null        ↑ / ↓ score the selected team; ESC clears it.
+ *   modal_open = true         Space reveals / closes the clue overlay;
+ *   + current_cell ≠ null     ESC also closes.
+ *   + answer_revealed         (Space closes on second press, after reveal.)
+ *
+ *   (neither above)           Arrow keys navigate the grid; Enter / Space
+ *                             opens the focused cell.
+ *
+ * Modal transitions: GRID → MODAL via showModal() (cell click or Enter/Space);
+ *                    MODAL → GRID via hideModal() (ESC or second Space).
+ *
+ * NOTE: all four vars are intentionally `var`, not `let`.  The Node test
+ * suite runs this file via vm.runInNewContext(), which exposes only
+ * `var`-declared top-level names as sandbox properties.  `let` / `const`
+ * are block-scoped to the script and invisible from outside ---changing
+ * them would silently break the entire test suite without any syntax error.
+ */
+
+/** @type {boolean}      True while the clue modal is visible. */
+var modal_open = false;
+
+/** @type {Element|null} The grid cell whose clue is currently shown. */
+var current_cell = null;
+
+/** @type {Element|null} The team tile currently selected for scoring. */
+var active_team = null;
+
+/** @type {boolean}      True after the response has been revealed; Space
+ *  then closes the modal instead of re-triggering reveal. */
+var answer_revealed = false;
+
+/**
+ * Original #answer-button innerHTML and aria-label, captured at boot.
+ * showModal() restores these each time a fresh clue opens, so the button
+ * always reads "Reveal Response ⬜ Space" on first show.
+ *
+ * @type {string}
+ */
+var _answerBtnOriginalHTML = "";
+var _answerBtnOriginalAriaLabel = "";
+
+/**
+ * Mark team tile t as active: highlight it and swap + / - to ↑ / ↓.
+ * If another team was already active, deactivates it first.
+ *
+ * @param {Element} t  a .team tile element
+ */
+function activateTeam(t) {
+  if (active_team) deactivateTeam();
+  active_team = t;
+  t.classList.add("active-team");
+  t.querySelector(".plus").textContent = "↑";
+  t.querySelector(".minus").textContent = "↓";
+}
+
+/** Restore the previously active team tile to its resting state. */
+function deactivateTeam() {
+  if (!active_team) return;
+  active_team.classList.remove("active-team");
+  active_team.querySelector(".plus").textContent = "+";
+  active_team.querySelector(".minus").textContent = "-";
+  active_team = null;
+}
+
+/**
+ * Add delta (positive or negative) to team's displayed score.
+ * Alerts and bails if the score field isn't a valid integer.
+ * Persists state after every change so a refresh doesn't lose scores.
+ *
+ * @param {Element} team   a .team tile element
+ * @param {number}  delta  points to add (negative to subtract)
+ */
+function adjustPoints(team, delta) {
+  const el = team.querySelector(".points");
+  const v = parseInt(el.textContent, 10);
+  if (isNaN(v)) {
+    alert("Score is not a number - please fix it first.");
+    return;
+  }
+  el.textContent = v + delta;
+  saveState();
+}
+
+/**
+ * @returns {number}  point value of the clue currently open in the modal,
+ *   falling back to the first clue on the board, or 0 if the board is empty.
+ *   Used by adjustPoints so ↑ / ↓ always award the right amount.
+ */
+function currentPointValue() {
+  const el =
+    at(".active-question .cell-inner") || at(".grid-row-questions .cell-inner");
+  return el ? parseInt(el.textContent, 10) : 0;
+}
+
+/**
+ * ── Modal ─────────────────────────────────────────────────────────────────────
+ *
+ * When the player selects a clue, the question modal slides over the board.  It   *
+ * shows the "answer" (the clue read aloud in Jeopardy) first; pressing Space      *
+ * reveals the "question" (what contestants must phrase their reply as).  The       *
+ * modal is a full-screen overlay ---#question-modal--- with display:none while    *
+ * closed.                                                                         *
+ */
+
+/**
+ * Open the modal for the given grid cell.
+ *
+ * Copies the clue and response HTML into the modal (clones, so the originals
+ * stay in the DOM), sets the title to "Category for NNN", marks the cell
+ * .active-question, and focuses the continue button.
+ * If the cell was already answered (.answered-card), prepends a small
+ * "already answered" banner.
+ *
+ * @param {Element} cell  a .grid-cell element from .grid-row-questions
+ */
+function showModal(cell) {
+  atEvery(".active-question").forEach((el) =>
+    el.classList.remove("active-question"),
+  );
+  cell.classList.add("active-question");
+  const already = cell.classList.contains("answered-card");
+
+  const col = parseInt(cell.getAttribute("data-col"), 10);
+  const points = cell.querySelector(".cell-inner")?.textContent ?? "";
+  const cats = atEvery(".grid-row-cats .cat-cell");
+  const category = cats[col] ? cats[col].textContent : "";
+  const titleEl = at("#question-title");
+  if (titleEl) titleEl.textContent = category + " for " + points;
+
+  const answer = cell.querySelector(".answer")?.cloneNode(true);
+  const question = cell.querySelector(".question")?.cloneNode(true);
+  if (answer) answer.style.display = "block";
+  if (question) question.style.display = "none"; // hidden until Space is pressed
+  const inner = at("#question-modal .modal-inner");
+  if (!inner) return;
+  inner.innerHTML = "";
+  if (already) {
+    const banner = document.createElement("p");
+    banner.className = "already-answered-banner";
+    banner.textContent = "(Already answered)";
+    inner.appendChild(banner);
+  }
+  if (answer) inner.appendChild(answer);
+  if (question) inner.appendChild(question);
+
+  const modal = at("#question-modal");
+  if (!modal) return;
+  modal.style.display = "flex";
+  modal_open = true;
+  answer_revealed = false;
+  current_cell = cell;
+
+  // Reset the answer-button to its original reveal-label in case a previous
+  // clue left it showing the home-label.
+  const ansBtn = at("#answer-button");
+  if (ansBtn && _answerBtnOriginalHTML) {
+    ansBtn.innerHTML = _answerBtnOriginalHTML;
+    ansBtn.setAttribute("aria-label", _answerBtnOriginalAriaLabel);
+  }
+
+  at("#continue-button")?.focus();
+}
+
+/**
+ * Show the hidden response (.question) and mark the cell answered (.answered-card).
+ * Idempotent: calling it twice does nothing the second time.
+ * Also swaps the "Reveal Response" button to mirror "Home / ESC" so the
+ * modal footer makes sense after the reveal.
+ */
+function revealAnswer() {
+  const q = at("#question-modal .question");
+  if (!q || q.style.display === "block") return;
+  q.style.display = "block";
+  answer_revealed = true;
+  if (current_cell) {
+    current_cell.classList.add("answered-card");
+    current_cell.setAttribute("aria-label", "Answered");
+    saveState();
+  }
+  // Swap #answer-button to mirror #continue-button: Space now closes the
+  // modal (same as ESC), and the label makes that clear to the user.
+  const contBtn = at("#continue-button");
+  const ansBtn = at("#answer-button");
+  if (contBtn && ansBtn) {
+    ansBtn.innerHTML = contBtn.innerHTML;
+    ansBtn.setAttribute("aria-label", contBtn.getAttribute("aria-label") || "");
+  }
+}
+
+/** Close the modal and return focus to the cell that opened it. */
+function hideModal() {
+  const modal = at("#question-modal");
+  if (modal) modal.style.display = "none";
+  modal_open = false;
+  if (current_cell) {
+    current_cell.focus();
+  }
+}
+
+/**
+ * ── Keyboard handler ─────────────────────────────────────────────────────────
+ * Dispatches by mode ---see the "Runtime state" block above for the full spec.  *
+ */
+
+document.addEventListener("keydown", (e) => {
+  const ESC = 27,
+    SPACE = 32,
+    ENTER = 13;
+  const LEFT = 37,
+    UP = 38,
+    RIGHT = 39,
+    DOWN = 40;
+  // Use activeElement as the canonical source of truth — e.target on a
+  // document-level listener is the focused element, but activeElement is
+  // unambiguous even when the event bubbles up from a child.
+  const focused = document.activeElement;
+  const on_cell =
+    focused && focused.closest(".grid-row-questions .grid-cell") != null;
+  const the_cell = on_cell && focused.closest(".grid-cell");
+  const clickable = the_cell && !the_cell.classList.contains("empty");
+
+  if (active_team) {
+    if (e.keyCode === UP) {
+      e.preventDefault();
+      adjustPoints(active_team, currentPointValue());
+      deactivateTeam();
+    }
+    if (e.keyCode === DOWN) {
+      e.preventDefault();
+      adjustPoints(active_team, -currentPointValue());
+      deactivateTeam();
+    }
+    if (e.keyCode === ESC) {
+      e.preventDefault();
+      deactivateTeam();
+    }
+  } else if (modal_open) {
+    if (e.keyCode === ESC) {
+      e.preventDefault();
+      hideModal();
+    }
+    if (e.keyCode === SPACE) {
+      e.preventDefault();
+      answer_revealed ? hideModal() : revealAnswer();
+    }
+  } else if (on_cell) {
+    if ((e.keyCode === ENTER || e.keyCode === SPACE) && clickable) {
+      e.preventDefault();
+      showModal(the_cell);
+    }
+    if (e.keyCode === LEFT && focused.previousElementSibling) {
+      e.preventDefault();
+      focused.previousElementSibling.focus();
+    }
+    if (e.keyCode === RIGHT && focused.nextElementSibling) {
+      e.preventDefault();
+      focused.nextElementSibling.focus();
+    }
+    if (e.keyCode === UP) {
+      e.preventDefault();
+      const col = Array.from(focused.parentElement.children).indexOf(focused);
+      const prev = focused.parentElement.previousElementSibling;
+      // Skip the category-header row (its cells have no tabindex and cannot
+      // receive focus — calling .focus() on them silently drops focus to body,
+      // breaking subsequent Enter/Space presses).
+      if (
+        prev &&
+        prev.classList.contains("grid-row-questions") &&
+        prev.children[col]
+      ) {
+        prev.children[col].focus();
+      }
+    }
+    if (e.keyCode === DOWN) {
+      e.preventDefault();
+      const col = Array.from(focused.parentElement.children).indexOf(focused);
+      const next = focused.parentElement.nextElementSibling;
+      if (
+        next &&
+        next.classList.contains("grid-row-questions") &&
+        next.children[col]
+      ) {
+        next.children[col].focus();
+      }
+    }
+  }
+});
+
+/**
+ * ── Click handlers ────────────────────────────────────────────────────────────
+ *
+ * All clicks are wired with the `on()` delegation helper above, so we never need  *
+ * to locate individual elements: the right handler fires whenever anything         *
+ * matching the selector is clicked anywhere in the page.                          *
+ */
+
+/** Open the modal when a non-empty clue cell is clicked. */
+on("click", ".grid-row-questions .grid-cell:not(.empty)", function (e) {
+  showModal(this);
+});
+
+/** Continue button (top-left of modal) closes the modal. */
+on("click", "#continue-button", () => hideModal());
+on("keyup", "#continue-button", (e) => {
+  if (e.keyCode === 13) hideModal();
+});
+
+/**
+ * Answer button (top-right of modal) reveals the response (first press)
+ * or closes the modal (second press, after the label has been swapped).
+ */
+on("click", "#answer-button", () => {
+  answer_revealed ? hideModal() : revealAnswer();
+});
+on("keyup", "#answer-button", (e) => {
+  if (e.keyCode === 13) {
+    answer_revealed ? hideModal() : revealAnswer();
+  }
+});
+
+/**
+ * Clicking a team tile (but not on its name or +/- buttons) toggles it
+ * active/inactive for point adjustment.
+ */
+on("click", ".team", function (e) {
+  if (e.target.closest(".name")) return;
+  if (!e.target.closest(".plus") && !e.target.closest(".minus")) {
+    if (active_team === this) {
+      deactivateTeam();
+    } else {
+      activateTeam(this);
+    }
+  }
+});
+
+/** Double-clicking a team's name selects all the text so it can be retyped. */
+on("dblclick", ".team .name", function (e) {
+  e.stopPropagation();
+  this.focus();
+  const range = document.createRange();
+  range.selectNodeContents(this);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+});
+
+/** Enter inside a team-name field commits the edit (removes focus). */
+on("keydown", ".team .name", function (e) {
+  if (e.keyCode === 13) {
+    e.preventDefault();
+    this.blur();
+  }
+});
+
+/** Prevent mousedown on +/- from stealing focus from the board. */
+on("mousedown", ".plus, .minus", function (e) {
+  e.preventDefault();
+});
+
+/** + / - award or deduct the current question's point value. */
+on("click", ".plus", function (e) {
+  e.stopPropagation();
+  adjustPoints(this.closest(".team"), currentPointValue());
+});
+on("click", ".minus", function (e) {
+  e.stopPropagation();
+  adjustPoints(this.closest(".team"), -currentPointValue());
+});
+
+/** Auto-save whenever a team name or score is edited by hand. */
+on("input blur", "#teams .name, #teams .points", () => saveState());
+
+/** Menu / theme / footer-hide / share / reset / print buttons. */
+on("click", ".menu-picker", (e) => {
+  e.preventDefault();
+  showMenu();
+});
+on("click", "#theme-toggle", (e) => {
+  e.preventDefault();
+  cycleTheme();
+});
+
+/**
+ * Share button: use the Web Share API when available (mobile / modern
+ * desktop), otherwise fall back to copying the page URL to the clipboard.
+ * The button label is updated briefly to confirm the action.
+ */
+on("click", "#share-btn", function (e) {
+  e.preventDefault();
+  const btn = this;
+  const url = location.href;
+  const confirm = (label) => {
+    const old = btn.innerHTML;
+    btn.innerHTML = label;
+    setTimeout(() => {
+      btn.innerHTML = old;
+    }, 2000);
+  };
+  if (navigator.share) {
+    navigator.share({ title: GAME_TITLE, url }).catch(() => {});
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(
+      () => confirm("&#x2714; Copied!"),
+      () => confirm("&#x2716; Failed"),
+    );
+  } else {
+    confirm("&#x2716; Not supported");
+  }
+});
+
+/** Toggle the teams footer between full and collapsed (slim tab only). */
+on("click", "#hide-footer", function (e) {
+  e.preventDefault();
+  const teams = at("#teams");
+  if (!teams) return;
+  const collapsed = teams.classList.toggle("collapsed");
+  this.textContent = collapsed ? "Show ▴" : "Hide ▾";
+  this.setAttribute("aria-label", collapsed ? "Show footer" : "Hide footer");
+});
+
+/** Confirm before wiping scores and restarting. */
+on("click", "#re-init", (e) => {
+  e.preventDefault();
+  if (confirm("Reset all scores and start a new game?")) {
+    clearState();
+    startGame(true);
+  }
+});
+on("click", "#submit", () => startGame(false));
+on("click", "#print-btn", (e) => {
+  e.preventDefault();
+  printGame();
+});
+
+/**
+ * ── Print view ────────────────────────────────────────────────────────────────
+ *
+ * Builds a printer-friendly table layout (hidden on screen) and then calls        *
+ * window.print().  The @media print CSS block in ox-jeopardy.css hides the        *
+ * interactive board and reveals #print-view only during printing.                 *
+ */
+
+/**
+ * Populate #print-view with one table per category.
+ * Each table row is [points | clue | response?].  When withAnswers is false,
+ * the response column is omitted, giving contestants a blank-answer sheet.
+ *
+ * @param {boolean} withAnswers  include the response column when true
+ */
+function buildPrintView(withAnswers) {
+  const container = at("#print-view");
+  if (!container) return;
+  container.innerHTML = "";
+
+  // Title
+  const h1 = document.createElement("h1");
+  h1.textContent = GAME_TITLE;
+  container.appendChild(h1);
+
+  // Preamble prose (if present on the board)
+  const preamble = at("#game-preamble");
+  if (preamble) {
+    const p = document.createElement("p");
+    p.className = "print-preamble";
+    p.innerHTML = preamble.innerHTML;
+    container.appendChild(p);
+  }
+
+  // One section per category: heading + table of [pts | clue | response?]
+  const cats = atEvery(".grid-row-cats .cat-cell");
+  const rows = atEvery(".grid-row-questions");
+  for (let c = 0; c < cats.length; c++) {
+    const section = document.createElement("div");
+    section.className = "print-category";
+
+    const h2 = document.createElement("h2");
+    h2.textContent = cats[c].textContent;
+    section.appendChild(h2);
+
+    const table = document.createElement("table");
+    table.className = "print-table";
+
+    for (let r = 0; r < rows.length; r++) {
+      const cell = rows[r].children[c];
+      if (!cell || cell.classList.contains("empty")) continue;
+
+      const pts = cell.querySelector(".cell-inner");
+      const answer = cell.querySelector(".answer");
+      const question = cell.querySelector(".question");
+      const tr = document.createElement("tr");
+
+      const thPts = document.createElement("th");
+      thPts.textContent = pts ? pts.textContent : "";
+      tr.appendChild(thPts);
+
+      const tdClue = document.createElement("td");
+      tdClue.className = "print-clue";
+      tdClue.innerHTML = answer ? answer.innerHTML : "";
+      tr.appendChild(tdClue);
+
+      if (withAnswers) {
+        const tdResp = document.createElement("td");
+        tdResp.className = "print-response";
+        tdResp.innerHTML = question ? question.innerHTML : "";
+        tr.appendChild(tdResp);
+      }
+
+      table.appendChild(tr);
+    }
+
+    section.appendChild(table);
+    container.appendChild(section);
+  }
+}
+
+/**
+ * Read the "with answers?" checkbox, rebuild #print-view, then open the
+ * browser's print dialog.
+ */
+function printGame() {
+  const cb = at("#print-with-answers");
+  buildPrintView(cb ? cb.checked : true);
+  window.print();
+}
+
+/**
+ * ── Menu / start ─────────────────────────────────────────────────────────────
+ *
+ * The start/resume menu (#options) is a full-screen overlay that appears on load  *
+ * and whenever the "Menu" button is clicked.  It lets the host pick a team count, *
+ * continue a saved game, or reset.                                                *
+ */
+
+/**
+ * Show the menu overlay and update its buttons to reflect saved state.
+ * If a saved game exists: label = "Continue" + show the Reset button.
+ * If not: label = "Start" + hide the Reset button.
+ */
+function showMenu() {
+  at("#options").classList.add("visible");
+  at("#team-chooser").focus();
+  const old = loadState();
+  if (old) {
+    at("#submit").value = "Continue";
+    at("#re-init").style.display = "";
+    at("#team-chooser").value = Math.min(old.teams.length, MAX_TEAMS);
+  } else {
+    at("#submit").value = "Start";
+    at("#re-init").style.display = "none";
+  }
+}
+
+/**
+ * Hide the menu and launch or resume a game.
+ *
+ * @param {boolean} clear
+ *   true  → ignore saved state, wipe .answered-card marks, fresh start.
+ *   false → restore team names/scores and re-mark answered cells.
+ */
+function startGame(clear) {
+  at("#options").classList.remove("visible");
+  const n = parseInt(at("#team-chooser").value, 10) || 0;
+  const old = clear ? null : loadState();
+  buildTeams(n, old);
+  const teamsBar = at("#teams");
+  if (teamsBar) teamsBar.style.display = "flex";
+
+  if (old && !clear) {
+    // Re-apply .answered-card to every cell id recorded in the saved state.
+    for (const id in old.answeredCards) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add("answered-card");
+        el.setAttribute("aria-label", "Answered");
+      }
+    }
+  } else if (clear) {
+    // Wipe all .answered-card marks and restore point-value aria-labels.
+    atEvery(".answered-card").forEach((el) => {
+      el.classList.remove("answered-card");
+      const pts = el.querySelector(".cell-inner");
+      el.setAttribute("aria-label", pts ? pts.textContent : "");
+    });
+  }
+
+  // Put keyboard focus on the first selectable cell so the host can navigate
+  // immediately without reaching for the mouse.
+  const first = at(".grid-first-row .grid-cell:not(.empty)");
+  if (first) first.focus();
+}
+
+/**
+ * ── Boot ─────────────────────────────────────────────────────────────────────
+ *
+ * Everything runs after the DOM is ready (DOMContentLoaded).  We set the page     *
+ * title, restore the last-used theme, populate the team-count dropdown, and open  *
+ * the start menu.                                                                  *
+ */
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.title = GAME_TITLE;
+  loadTheme();
+  at("#game-title") && (at("#game-title").textContent = GAME_TITLE);
+  at("#menu-title") && (at("#menu-title").textContent = GAME_TITLE);
+
+  // Stash the answer-button's initial HTML and aria-label so showModal() can
+  // restore them each time a fresh clue opens.
+  const ansBtn = at("#answer-button");
+  if (ansBtn) {
+    _answerBtnOriginalHTML = ansBtn.innerHTML;
+    _answerBtnOriginalAriaLabel = ansBtn.getAttribute("aria-label") || "";
+  }
+
+  // Populate the team-count selector: "No teams", "1 team", "2 teams", …
+  const chooser = at("#team-chooser");
+  chooser.innerHTML = '<option value="0">No teams</option>';
+  for (let i = 1; i <= MAX_TEAMS; i++) {
+    const opt = document.createElement("option");
+    opt.value = i;
+    opt.textContent = i + (i === 1 ? " team" : " teams");
+    if (i === DEFAULT_TEAMS) opt.selected = true;
+    chooser.appendChild(opt);
+  }
+
+  showMenu();
+});
+
+// Local Variables:
+// format-all-formatters: (("JavaScript" prettier))
+// eval: (add-hook 'before-save-hook #'format-all-buffer nil t)
+// End:
+
+</script>
+</body>
+</html>
