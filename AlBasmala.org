@@ -30,10 +30,10 @@ Here are some notable features of my blog.
 + A floating, yet unobtrusive, table of contents ---§[[floating-toc]]
   # + Headings are clickable links with the resulting anchors being Github-like ---§[[ensuring-useful-html-anchors]] and §[[clickable-headlines]]
 + Articles have images and abstracts, shown as cards on the index ---§[[Images]], §[[Index]]
-+ Each article links its colourised Org source and its Github history, right under its image ---§[[footers]]
++ Each article links its colourised Org source and its Github history, at its end ---§[[footers]]
 + Article titles may contain arbitrary ~@@html: ...@@~ /yet/ still render nicely in both the frame tab and page title,
   thanks to =blog--title-text= and =blog--title-html= ---§[[#org-linkblog-using-my-blog-styles-anywhere][the header]].
-+ A reading-time clock that adjusts as you scroll ---§[[footers]]
++ Each article says how long it takes to read, beside its date and tags ---§[[footers]]
 + Style inline code and tables ---§[[curvy-blocks]]
 + Unfurling links ---§[[unfurling]]
 
@@ -75,7 +75,7 @@ Behind the scenes, a save and a push travel as follows.
   .org file
      │
      ▼  (C-x C-s, after-save-hook)
-  org-export-to-file 'blog    ← header, tags, image, badges, abstract, footer
+  org-export-to-file 'blog    ← header, date, tags, image, abstract, footer
      │
      ▼
   blog--show-preview          ← xwidget side-by-side
@@ -98,7 +98,7 @@ The rest of this article follows one article along that journey:
 2. §[[#writing-articles][Writing articles]] ---=my/blogging-mode=, its live preview, and helpers for
    new articles and images.
 3. §[[#post-alists][From Org files to post-alists]] ---how every =.org= file becomes metadata.
-4. §[[#exporting-an-article][Exporting an article]] ---the =blog= backend: header, badges, footer.
+4. §[[#exporting-an-article][Exporting an article]] ---the =blog= backend: header, date, tags, footer.
 5. §[[#look-and-feel][Look and Feel]] ---the CSS and JS every page loads.
 6. §[[#index-tags-and-rss][Index, tag pages, and RSS]] ---the pages built from all articles at once.
 7. §[[#publishing][Publishing]] ---=blog-publish-all= and CI's deploy to =gh-pages=.
@@ -537,8 +537,8 @@ and CI installs the package itself.)
 
 Finally, a redirected article on GitHub opens with a banner inviting readers to star the
 repo or discuss it in its issues ---at the top, where it's seen, rather than after a long
-read, where it's missed.  Its History badge points at the repo's log for the file, not at
-=projects.org='s, and its Source badge colourises the vendored file, not the five-line
+read, where it's missed.  Its history link points at the repo's log for the file, not at
+=projects.org='s, and its source link colourises the vendored file, not the five-line
 heading.
 
 *** A REDIRECT to a container
@@ -1122,6 +1122,21 @@ the site, yet turns the run red ---and so we hear of the regression.
     (dolist (tag (@tag-list post))
       (dolist (html (list (blog--card post) (@tags post) (blog--tags-html)))
         (should (s-contains? (blog--tag-link tag) html))))))
+
+(ert-deftest blog-meta-line-is-terse ()
+  "Checks that an article opens with its date, reading time, and at most 5 tags; that its end has them all; and pages have none."
+  (blog--refresh-posts)
+  (cl-flet ((post (tags) `(("title" . "T") ("date" . "2023-09-08 Fri") ("tags" . ,tags) ("url" . "https://x.org") ("history" . "h")
+                           ("htmlized_source_url" . "https://x.org.org.html")))
+            (tags-in (html) (s-count-matches "class=\"tag-link\"" html)))
+    (pcase-dolist (`(,tags ,shown ,more) '(("" 0 nil) ("a b" 2 nil) ("a b c d e" 5 nil) ("a b c d e f g" 4 "+3")))
+      (let ((line (blog--meta-line (post tags) 12)))
+        (should (s-contains? "<time>8 Sep 2023</time> · 12 min read" line))
+        (should (= shown (tags-in line)))
+        (should (equal more (cadr (s-match ">\\(\\+[0-9]+\\)</a>" line))))
+        (should (= (length (split-string tags)) (tags-in (blog--article-links (post tags) "x.org"))))))
+    (dolist (page (blog--find-posts (mapcar #'car blog-pages)))
+      (should (equal "" (blog--meta-line page 12))))))
 
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
@@ -1737,7 +1752,7 @@ Example use: (blog--info \"~/blog/HeytingAlgebra.org\")
 
 For container sub-articles, the temp file may carry synthetic keywords:
   #+history_url:         ---overrides the auto-computed GitHub history URL
-  #+htmlized_source_url: ---URL for the per-article colourised source badge
+  #+htmlized_source_url: ---URL for the per-article colourised source
 These are ignored for ordinary standalone files (regex yields nil, fallback applies)."
   (let ((case-fold-search t))
     (with-temp-buffer
@@ -1785,7 +1800,7 @@ These are ignored for ordinary standalone files (regex yields nil, fallback appl
 :END:
 
 Since "accessor" begins with 'a', and '@' looks like one, every accessor starts with '@';
-=@history=, =@tags=, and =@image= also render their value as HTML, for the index page.
+=@tags= and =@image= also render their value as HTML, for the index page.
 
 #+begin_src emacs-lisp
 ;; Convenient accessor methods: Given a JSON hashmap, get the specified key values.
@@ -1847,22 +1862,8 @@ feeds show tags as text; so they want `blog--title-text'."
 
 ;; For container sub-articles, the synthetic #+htmlized_source_url: keyword
 ;; carries the URL of the per-article colourised source view.
-;; Returns nil for ordinary standalone articles (blog--footer falls back to blog--htmlize-file).
+;; Returns nil for ordinary standalone articles (blog--article-links falls back to blog--htmlize-file).
 (defun @htmlized_source_url  (json) (map-elt json "htmlized_source_url"))
-#+end_src
-
-*** @history: Get an HTML badge that points to the Github history of a given file name, in my blog :details:
-:PROPERTIES:
-:CUSTOM_ID: history-get-an-html-badge-that-points-to-the-github-history-of-a-given-file-name-in-my-blog
-:END:
-#+begin_src emacs-lisp
-(defun @history (json)
-  "Get an HTML badge that points to the Github history of a given file name, in my blog."
-  (concat
-   "<a class=\"tooltip\" title=\"See the various edits to this article over time\" href=\""
-   (map-elt json "history")
-   "\"><img src=\"" (blog--url "resources/badge-history.svg") "\"></a>"))
-
 #+end_src
 
 *** @tags: Get an HTML listing of tags associated with the given file :details:
@@ -1871,7 +1872,7 @@ feeds show tags as text; so they want `blog--title-text'."
 :END:
 
 Org forbids dashes in tags, so we write =:programming_language:= and readers see
-=programming-language=, on the badge and in =tag-programming-language.html=; =blog--tag-slug=
+=programming-language=, on the page and in =tag-programming-language.html=; =blog--tag-slug=
 does the conversion.
 
 #+begin_src emacs-lisp
@@ -1894,14 +1895,12 @@ with dashes for display and URLs so the reader sees kebab-case everywhere:
     (format "<a class=\"tag-link\" href=\"%s\">%s</a>" (blog--url "tag-" slug ".html") slug)))
 
 (defun @tags (json)
-  "Returns the HTML links to the pages of the tags of the article JSON, preceded by one to the page of all tags.
+  "Returns the HTML links to the pages of the tags of the article JSON, or the empty string when it has none.
 
 Example use:  (@tags (seq-elt blog-posts 0))"
-  (format "<span class=\"article-tags\"><a href=\"%s\" title=\"All tags\"> %s </a>%s</span>"
-          (blog--url "tags.html")
-          ;; GitHub's “tag” OctoIcon; org-special-block-extras axed its octoicon: link.
-          "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 15 16\" width=\"15\" height=\"16\"><path fill-rule=\"evenodd\" d=\"M7.73 1.73C7.26 1.26 6.62 1 5.96 1H3.5C2.13 1 1 2.13 1 3.5v2.47c0 .66.27 1.3.73 1.77l6.06 6.06c.39.39 1.02.39 1.41 0l4.59-4.59a.996.996 0 000-1.41L7.73 1.73zM2.38 7.09c-.31-.3-.47-.7-.47-1.13V3.5c0-.88.72-1.59 1.59-1.59h2.47c.42 0 .83.16 1.13.47l6.14 6.13-4.73 4.73-6.13-6.15zM3.01 3h2v2H3V3h.01z\"></path></svg>"
-          (s-join " " (mapcar #'blog--tag-link (@tag-list json)))))
+  (if-let ((tags (@tag-list json)))
+      (format "<div id=\"article-tags\">%s</div>" (s-join " " (mapcar #'blog--tag-link tags)))
+    ""))
 #+end_src
 
 *** @image                                                          :details:
@@ -2303,7 +2302,7 @@ Of a day's posts, a container's last headings come first."
               (blog--listed-posts)))
 
 (defun blog--rebuild-preamble ()
-  "Regenerates `blog-page-preamble', the menu, from `blog-topics' and `blog-pages'."
+  "Regenerates `blog-page-preamble', the menu, from `blog-topics' and `blog-pages', then a link to all tags."
   (setq blog-page-preamble
         (concat
          "<div class=\"header\">\n"
@@ -2314,6 +2313,8 @@ Of a day's posts, a container's last headings come first."
          "  <br/>\n"
          (mapconcat (-lambda ((slug . name)) (format "  <a href=\"%s\">%s</a>\n" (blog--url slug) (xml-escape-string name)))
                     blog-pages "")
+         ;; Generated, so it's no file that __index.org's “Pages” could name.
+         "  <a href=\"" (blog--url "tags") "\">Tags</a>\n"
          "</div>")))
 
 (defun blog--refresh-posts ()
@@ -2380,9 +2381,9 @@ like =PathCat= is a long-published URL."
 
 The pieces that turn an Org file into a blog page:
 + =my/blogging-mode= ---kbd:C-x_C-s previews /any/ Org file, blog or not, with the blog's CSS/JS stack.
-+ The =blog= export backend ---wraps each article in header, tags, image, badges, and footer.
-+ Badges and footer ---Source and History badges under the article image, since nobody scrolls to
-  the bottom; the reading time below them, and the license at the end.
++ The =blog= export backend ---wraps each article in header, date, tags, image, and footer.
++ Meta line and footer ---beneath the title, just what helps us decide whether to read on: the date, reading time, and
+  a few tags.  What we want only once we've read it ---all tags, the source, its history, and a coffee--- is at the end.
 
 
 ** blog--header-html: the site nav, styles, and title atop every article :details:
@@ -2393,7 +2394,7 @@ The pieces that turn an Org file into a blog page:
 Every article opens with the site nav, our CSS/JS stack, and a fancy title; =blog--inner-template= emits
 them.  To style /any/ Org file this way, blog or not, just kbd:M-x_my/blogging-mode ---there's no
 per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alhassy.com/resources/=
----so we need internet--- and the History badge dangles.
+---so we need internet--- and the history link dangles.
 #+begin_src emacs-lisp :exports code
 (defun blog--header-html (post)
   "POST ↦ the site nav, CSS/JS stack, and fancy title that open every article."
@@ -2403,15 +2404,15 @@ per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alha
    (format "<br><center><h1 class=\"post-title\">%s</h1></center>" (blog--title-html (@title post)))))
 #+end_src
 
-** The =blog= export backend: header, tags, image, badges, and footer :details:
+** The =blog= export backend: header, date, tags, image, and footer :details:
 :PROPERTIES:
-:CUSTOM_ID: blog-style-setup-a-function-to-insert-org-linkblog-into-a-buffer
+:CUSTOM_ID: the-blog-export-backend-header-date-tags-image-and-footer
 :END:
 
 Every article is exported with =blog=, a backend derived from =html= that overrides two things:
 + =:options-alist= ---a 2-level TOC, no drawers, no Org title nor postamble, captions below tables, and
   clickable headlines; an article's own =#+options:= still win.
-+ =inner-template= ---header, tags, image, and badges; then Org's usual body; then “Read next” and the footer.
++ =inner-template= ---header, date, tags, and image; then Org's usual body; then “Read next” and the footer.
 
 Its parent, =blog-page=, exports the index and tag pages with just the
 §[[#ensuring-useful-html-anchors][stable anchors]], so no random =orgXXXXXXX= id appears anywhere on the site.
@@ -2500,7 +2501,7 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
       (org-html-link link desc info))))
 
 (defun blog--inner-template (contents info)
-  "(CONTENTS, INFO) ↦ header ⊕ tags ⊕ image ⊕ badges ⊕ reading time ⊕ Org's own body (TOC titled Ξ) ⊕ read next ⊕ footer."
+  "(CONTENTS, INFO) ↦ header ⊕ date, reading time, and tags ⊕ image ⊕ Org's own body (TOC titled Ξ) ⊕ read next ⊕ footer."
   (let* ((file (plist-get info :input-file))
          (post (blog--info file)))
     (concat
@@ -2509,15 +2510,13 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
        (concat "<center><p style=\"background:#fff3cd;border:1px dashed #b58900;padding:0.5em;"
                "max-width:40em;\">🚧 <b>Draft</b> &mdash;unlisted while I think it over; "
                "please don't share it just yet.</p></center>"))
-     "<center>" (@tags post) "</center>"
+     (blog--meta-line post (blog--reading-minutes contents))
      (@image post (blog--url "resources/"))
-     (blog--badges-bar post file)
-     (format "<center><small>%d min read</small></center>" (blog--reading-minutes contents))
      (replace-regexp-in-string "<h\\([0-9]\\)>Table of Contents</h\\1>"
                                (lambda (h) (s-replace "Table of Contents" (blog--toc-title) h))
                                (org-html-inner-template contents info) t t)
      (blog--read-next-html post)
-     (blog--footer file))))
+     (blog--footer post file))))
 
 (defun blog--stable-headline-ids (tree _backend info)
   "Give each headline lacking a :CUSTOM_ID: the slug `blog--ensure-useful-section-anchors' would stamp.
@@ -2597,29 +2596,34 @@ A top-level section ends at the next top-level heading, so plain regex suffices 
 <<footers>>
 
 #+begin_src emacs-lisp -n
-(defun blog--badges-bar (post post-file-name)
-  "Return the Source/History/BuyMeACoffee badge cluster for POST.
+(defun blog--pretty-date (post)
+  "Returns the day POST was last modified, as readers see it; e.g., 8 Sep 2023."
+  (string-trim (format-time-string "%e %b %Y" (date-to-time (@date post)))))
 
-POST is the metadata alist from `blog--info'; POST-FILE-NAME is the article's
-filesystem path (used only when we need to htmlize a standalone article's
-source for the Source badge).
+(defun blog--article-url (post)
+  "Returns POST's URL, even when it's a container's article, which is exported from a temp file; so its source knows its URL."
+  (if-let ((source (@htmlized_source_url post))) (string-remove-suffix ".org.html" source) (@url post)))
 
-Surfaced directly under the article image in `blog--inner-template' so readers
-see the source/history/support links up top ---nobody scrolls to the bottom."
-  (let ((source-badge
-         (if-let (url (@htmlized_source_url post))
-             ;; Container sub-article: source htmlized separately to <slug>.org.html.
-             (blog--source-badge url)
-           ;; Standalone: htmlize and return badge.
-           (blog--htmlize-file post-file-name))))
-    (concat
-     "<center>"
-     source-badge
-     "&ensp;"
-     (@history post)
-     "&ensp;"
-     (format "<a href=\"%s\"><img src=\"%s\"></a>" blog-support (blog--url "resources/badge-buy-me-a-coffee.svg"))
-     "</center>")))
+(defun blog--meta-line (post minutes)
+  "Returns the HTML line beneath POST's title: its date, the MINUTES to read it, and a few tags; empty for a menu's page."
+  ;; Pages such as “About” are visited by name, not browsed; so when they were written, and of what, matters little.
+  (if (member (blog--article-url post) (mapcar #'@url (blog--find-posts (mapcar #'car blog-pages))))
+      ""
+    (let* ((tags (@tag-list post))
+           ;; Four tags at most, lest they swamp the line; yet a lone “+1” takes as much room as the tag it hides.
+           (few  (if (> (length tags) 5) (seq-take tags 4) tags))
+           (rest (- (length tags) (length few))))
+      (format "<p class=\"article-meta\"><time>%s</time> · %d min read%s%s</p>\n" (blog--pretty-date post) minutes
+              (if few (concat " · " (s-join " " (mapcar #'blog--tag-link few))) "")
+              (if (> rest 0) (format " <a href=\"#article-tags\" title=\"All of this article's tags\">+%d</a>" rest) "")))))
+
+(defun blog--article-links (post post-file-name)
+  "Returns the HTML closing POST, whose source is POST-FILE-NAME: its tags, then links to its source, history, and my support."
+  (format "<div class=\"article-links\">%s<a href=\"%s\">Org source</a> · <a href=\"%s\">Edit history</a> · <a href=\"%s\">Buy me a coffee</a></div>\n"
+          (@tags post)
+          ;; A container's article has its source htmlized separately, to <slug>.org.html.
+          (or (@htmlized_source_url post) (blog--htmlize-file post-file-name))
+          (map-elt post "history") blog-support))
 
 (defun blog--find-posts (slugs)
   "Returns the listed posts with the given SLUGS, in that order, omitting any that don't exist."
@@ -2631,8 +2635,7 @@ see the source/history/support links up top ---nobody scrolls to the bottom."
 
 A shared tag scores 1/n, where n articles carry it; so sharing `category-theory' says more than sharing `emacs'."
   (let* ((by-tag (blog--posts-by-tag))
-         ;; A container's article is exported from a temp file, so its source badge is what knows its URL.
-         (self   (if-let ((source (@htmlized_source_url post))) (string-remove-suffix ".org.html" source) (@url post)))
+         (self   (blog--article-url post))
          (others (seq-remove (lambda (p) (or (blog--page-p p) (equal self (@url p)))) (blog--listed-posts)))
          (score  (lambda (p) (apply #'+ 0 (mapcar (lambda (tag) (/ 1.0 (length (gethash tag by-tag '(nil)))))
                                                   (seq-intersection (@tag-list post) (@tag-list p))))))
@@ -2662,18 +2665,13 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
     (unless (member description (list nil "" blog-default-description))
       (string-replace "---" "&mdash;" (xml-escape-string description)))))
 
-(defun blog--footer (post-file-name)
-  "Return the closing HTML appended to every post.
-
-Just the emacs/org credit, license, and site status:
-the Source/History/BuyMeACoffee badges have been hoisted up to sit
-directly under the article image (see `blog--badges-bar').  For container
-sub-articles, #+htmlized_source_url: and #+history_url: are carried on
-the temp buffer by `blog--info'."
+(defun blog--footer (post post-file-name)
+  "Returns the HTML closing the article POST, whose source is POST-FILE-NAME: its links, a credit, license, and site status."
   (concat
    "<hr>"
+   (blog--article-links post post-file-name)
    "<center>"
-   "<strong> Generated by Emacs and Org-mode (•̀ᴗ•́)و </strong>"
+   "<strong> <a href=\"" (blog--url "AlBasmala") "\">Generated by Emacs and Org-mode</a> (•̀ᴗ•́)و </strong>"
    (blog--license)
    (blog--site-status)
    "</center>"))
@@ -2717,9 +2715,9 @@ every source view, and every exported =#+begin_src= block, the same look we get 
     (global-org-modern-mode 1)))
 #+end_src
 
-** blog--htmlize-file: Generate an htmlized version of a given source file; return an HTML badge linking to the colourised file :details:
+** blog--htmlize-file: Generate an htmlized version of a given source file; return its URL :details:
 :PROPERTIES:
-:CUSTOM_ID: blog-htmlize-file-generate-an-htmlized-version-of-a-given-source-file-return-an-html-badge-linking-to-the-colourised-file
+:CUSTOM_ID: blog-htmlize-file-generate-an-htmlized-version-of-a-given-source-file-return-its-url
 :END:
 
 Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs shows it, with the
@@ -2733,11 +2731,6 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
 ;; Faces like (:background white) name colours by symbol, which htmlize's string-match chokes on.
 (advice-add 'htmlize-color-to-rgb :filter-args
             (lambda (args) (cons (if (and (car args) (symbolp (car args))) (symbol-name (car args)) (car args)) (cdr args))))
-
-(defun blog--source-badge (url)
-  "URL ↦ the “Source” badge linking to an article's colourised Org source."
-  (concat "<a class=\"tooltip\" title=\"See the colourised Org source of this article; i.e., what I typed to get this nice webpage\" href=\""
-          url "\"><img src=\"" (blog--url "resources/badge-source.svg") "\"></a>"))
 
 (defvar blog--previewing nil
   "Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time.")
@@ -2802,7 +2795,7 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
         (kill-buffer)))))
 
 (defun blog--htmlize-file (file-name)
-  "FILE-NAME ↦ the Source badge for it, having written its colourised source to public/BASE.org.html."
+  "Returns the relative URL of FILE-NAME's colourised source, having written it to public/BASE.org.html."
   (unless blog--previewing ;; Previews skip the colourised source; so too its throwaway org-mode buffer.
    (let ((org-hide-block-startup nil))
     (with-temp-buffer
@@ -2812,7 +2805,7 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
       (org-mode)
       (let ((buffer-file-name file-name))
         (blog--htmlize-to (f-base file-name))))))
-  (blog--source-badge (concat (f-base file-name) ".org.html")))
+  (concat (f-base file-name) ".org.html"))
 #+end_src
 
 ** blog--license: who wrote the blog, and how it's licensed :details:
@@ -2859,7 +2852,7 @@ for 10 minutes since GitHub allows 60 questions an hour.  With no answer, there'
 :CUSTOM_ID: blog-reading-minutes-how-long-an-article-takes-to-read
 :END:
 
-Below its badges, an article says, e.g., /12 min read/.  We count its words when it's exported, so readers download
+Beneath its title, an article says, e.g., /12 min read/.  We count its words when it's exported, so readers download
 no clock, nor any JavaScript for one.  Only prose counts.  We skim code listings, or study them, but seldom read them
 at the pace of prose; tooltips stay hidden until asked for; footnotes are asides; and the source of a diagram or a
 formula isn't what we see.
@@ -3323,7 +3316,7 @@ its title, date, description, and tags; and an image only when the article chose
      (format "<h2><a href=\"%s\">%s</a></h2>\n" (@url post) title)
      (if blurb (format "<p>%s</p>\n" blurb) "")
      (format "<p class=\"card-meta\"><time>%s</time>%s</p>\n"
-             (string-trim (format-time-string "%e %b %Y" (date-to-time (@date post))))
+             (blog--pretty-date post)
              (mapconcat (lambda (tag) (concat " " (blog--tag-link tag))) tags ""))
      (if rest (format "<p class=\"card-series\"><a href=\"%s\">📚 %d more articles in this series</a></p>\n"
                       (blog--url "tag-" (car (rassoc (or (@slug post) (@file post)) blog-series)) ".html") (length rest))
@@ -3679,7 +3672,7 @@ So =blog--publish-single-subtree= turns the heading into a /synthetic temp file/
 1. =blog--info-subtree= reads the heading's metadata.
 2. The temp file gets the matching file-level keywords ---=#+title:=, =#+filetags:=,
    =#+fileimage:=, =#+description:=--- plus =#+history_url:= and =#+htmlized_source_url:=,
-   pointing the badges at the container's git log and the per-article colourised source.
+   pointing the closing links at the container's git log and the per-article colourised source.
 3. The subtree body is pasted in and promoted a level; e.g., =** Abstract :ignore:= ↦
    =* Abstract :ignore:=, just where =blog--style-setup= looks for it.
 4. We export with the =blog= backend, as for any standalone post.
@@ -4091,7 +4084,7 @@ Every block in this file leans on a handful of packages, so =AlBasmala.el= loads
 stub atop this file tangles the block below, via the noweb reference =<<albasmala-dependencies>>=, right after
 the =lexical-binding= cookie.
 + =dash=, =f=, =s= ---list, file, and string utilities.
-+ =htmlize= ---colourises Org source for each article's Source badge; §[[#colourised-source-one-consistent-theme][one consistent theme]].
++ =htmlize= ---colourises Org source for each article; §[[#colourised-source-one-consistent-theme][one consistent theme]].
 + =org-special-block-extras= ---=org-defblock=, =org-deflink=, and =org-deftag=.  We insist on MELPA's
   copy, over any local development version, and on one recent enough to have =org-deftag=.
 + =xml=, =lf=, =ox-extra= ---escaping RSS text, =lf-assert= checks, and the =:ignore:= tag that axes a
