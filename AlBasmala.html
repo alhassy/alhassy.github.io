@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2026-12-28 Mon 15:36 -->
+<!-- 2026-12-28 Mon 15:40 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AlBasmala: How this blog works</title>
@@ -626,9 +626,9 @@ disabled.
 
 Key             Binding
 -------------------------------------------------------------------------------
-C-RET		#&lt;interpreted-function 85D&gt;
+C-RET		#&lt;interpreted-function BCD&gt;
 
-C-x C-s		#&lt;interpreted-function D0D&gt;
+C-x C-s		#&lt;interpreted-function F00&gt;
 
 C-c i i		blog-insert-image
 C-c i s		blog-insert-screenshot</pre></template></abbr> to get live WYSIWYG in an adjacent buffer after every
@@ -2551,6 +2551,25 @@ the site, yet turns the run red &#x2014;and so we hear of the regression.
             (<span style="color: #a626a4;">push</span> (format <span style="color: #50a14f;">"%s:%d: %s"</span> file (line-number-at-pos) (match-string 0)) offenders)))))
     (should-not offenders)))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-agda-blocks-colour-agda-keywords</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that an Agda block's own keywords are coloured, yet not within a comment nor a longer name."</span>
+  (skip-unless (locate-library <span style="color: #50a14f;">"haskell-mode"</span>))
+  (<span style="color: #a626a4;">cl-flet</span> ((keywords (code)
+              (<span style="color: #a626a4;">with-temp-buffer</span>
+                (insert code)
+                (blog-agda-mode)
+                (font-lock-ensure)
+                (goto-char (point-min))
+                (<span style="color: #a626a4;">cl-loop</span> for match = (text-property-search-forward 'face 'font-lock-keyword-face #'equal)
+                         while match
+                         collect (buffer-substring-no-properties (prop-match-beginning match) (prop-match-end match))))))
+    (<span style="color: #a626a4;">pcase-dolist</span> (`(,code . ,expected) '((<span style="color: #50a14f;">"open import Data.Nat using (&#8469;)"</span>        . (<span style="color: #50a14f;">"open"</span> <span style="color: #50a14f;">"import"</span> <span style="color: #50a14f;">"using"</span>))
+                                          (<span style="color: #50a14f;">"record R : Set&#8321; where\n  field\n    x : A"</span> . (<span style="color: #50a14f;">"record"</span> <span style="color: #50a14f;">"where"</span> <span style="color: #50a14f;">"field"</span>))
+                                          (<span style="color: #50a14f;">"private\n  postulate P : Set"</span>           . (<span style="color: #50a14f;">"private"</span> <span style="color: #50a14f;">"postulate"</span>))
+                                          (<span style="color: #50a14f;">"f = g -- the field is private"</span>          . nil)
+                                          (<span style="color: #50a14f;">"field-of = my-record"</span>                   . nil)))
+      (should (equal expected (keywords code))))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-src-blocks-are-coloured</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that CI has the major mode of each language we show code in, lest its blocks be published plain, sans colour."</span>
   (skip-unless (getenv <span style="color: #50a14f;">"CI"</span>)) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Our own Emacs need not have them all.
@@ -4285,6 +4304,31 @@ Each <code>.org.html</code> page is htmlize's <code>inline-css</code> rendering:
 </span>(advice-add 'htmlize-color-to-rgb <span style="color: #e44649;">:filter-args</span>
             (<span style="color: #a626a4;">lambda</span> (args) (cons (<span style="color: #a626a4;">if</span> (<span style="color: #a626a4;">and</span> (car args) (symbolp (car args))) (symbol-name (car args)) (car args)) (cdr args))))
 
+<span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">&#8220;agda&#8221; src blocks: Haskell's colours, plus Agda's own keywords.  We avoid agda2-mode since it colours by running Agda itself.
+</span>(<span style="color: #a626a4;">define-derived-mode</span> <span style="color: #0184bc;">blog-agda-mode</span> haskell-mode <span style="color: #50a14f;">"Agda"</span>
+  <span style="color: #50a14f; font-style: italic;">"Major mode colouring Agda in src blocks: Haskell's colours, plus the keywords that Haskell lacks."</span>
+  (font-lock-add-keywords nil '((blog--agda-keyword-search 1 font-lock-keyword-face t)) 'append))
+
+(<span style="color: #a626a4;">defconst</span> <span style="color: #8b4513;">blog--agda-keyword-regexp</span>
+  (<span style="color: #a626a4;">rx</span> (<span style="color: #a626a4;">or</span> bol (any <span style="color: #50a14f;">" (){};"</span>)) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Agda's names may contain nearly anything, as in &#8220;open-import&#8221;; so only these end one.
+</span>      (group (<span style="color: #a626a4;">or</span> <span style="color: #50a14f;">"abstract"</span> <span style="color: #50a14f;">"codata"</span> <span style="color: #50a14f;">"coinductive"</span> <span style="color: #50a14f;">"constructor"</span> <span style="color: #50a14f;">"data"</span> <span style="color: #50a14f;">"do"</span> <span style="color: #50a14f;">"eta-equality"</span> <span style="color: #50a14f;">"field"</span> <span style="color: #50a14f;">"forall"</span> <span style="color: #50a14f;">"hiding"</span>
+                 <span style="color: #50a14f;">"import"</span> <span style="color: #50a14f;">"in"</span> <span style="color: #50a14f;">"inductive"</span> <span style="color: #50a14f;">"infix"</span> <span style="color: #50a14f;">"infixl"</span> <span style="color: #50a14f;">"infixr"</span> <span style="color: #50a14f;">"instance"</span> <span style="color: #50a14f;">"interleaved"</span> <span style="color: #50a14f;">"let"</span> <span style="color: #50a14f;">"macro"</span> <span style="color: #50a14f;">"module"</span>
+                 <span style="color: #50a14f;">"mutual"</span> <span style="color: #50a14f;">"no-eta-equality"</span> <span style="color: #50a14f;">"opaque"</span> <span style="color: #50a14f;">"open"</span> <span style="color: #50a14f;">"overlap"</span> <span style="color: #50a14f;">"pattern"</span> <span style="color: #50a14f;">"postulate"</span> <span style="color: #50a14f;">"primitive"</span> <span style="color: #50a14f;">"private"</span>
+                 <span style="color: #50a14f;">"public"</span> <span style="color: #50a14f;">"quote"</span> <span style="color: #50a14f;">"quoteTerm"</span> <span style="color: #50a14f;">"record"</span> <span style="color: #50a14f;">"renaming"</span> <span style="color: #50a14f;">"rewrite"</span> <span style="color: #50a14f;">"syntax"</span> <span style="color: #50a14f;">"tactic"</span> <span style="color: #50a14f;">"unfolding"</span> <span style="color: #50a14f;">"unquote"</span>
+                 <span style="color: #50a14f;">"unquoteDecl"</span> <span style="color: #50a14f;">"unquoteDef"</span> <span style="color: #50a14f;">"using"</span> <span style="color: #50a14f;">"variable"</span> <span style="color: #50a14f;">"where"</span> <span style="color: #50a14f;">"with"</span> <span style="color: #50a14f;">"&#8704;"</span> <span style="color: #50a14f;">"&#955;"</span>))
+      (<span style="color: #a626a4;">or</span> eol (any <span style="color: #50a14f;">" (){};"</span>)))
+  <span style="color: #50a14f; font-style: italic;">"Matches a keyword of Agda, as its first group, along with the delimiters about it."</span>)
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--agda-keyword-search</span> (limit)
+  <span style="color: #50a14f; font-style: italic;">"Returns non-nil, having moved past it, when there's an Agda keyword before LIMIT, outside of comments and strings."</span>
+  (<span style="color: #a626a4;">let</span> (found (case-fold-search nil))
+    (<span style="color: #a626a4;">while</span> (<span style="color: #a626a4;">and</span> (not found) (re-search-forward blog--agda-keyword-regexp limit t))
+      (goto-char (match-end 1)) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">One space may both end a keyword and precede another, as in &#8220;open import&#8221;.
+</span>      (<span style="color: #a626a4;">setq</span> found (not (<span style="color: #a626a4;">save-match-data</span> (nth 8 (syntax-ppss (match-beginning 1)))))))
+    found))
+
+(add-to-list 'org-src-lang-modes '(<span style="color: #50a14f;">"agda"</span> . blog-agda))
+
 (<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog--previewing</span> nil
   <span style="color: #50a14f; font-style: italic;">"Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time."</span>)
 
@@ -4783,6 +4827,8 @@ They are frequent, so they do without the double rule that opens a card.
  }
  <span style="color: #a0a1a7; font-weight: bold;">/* </span><span style="color: #a0a1a7;">Yet a block's own &lt;code&gt;, which newer Orgs emit, wears the block's paper, not that blush.</span><span style="color: #a0a1a7; font-weight: bold;"> */</span>
  <span style="color: #0184bc;">pre code</span> { <span style="color: #a626a4;">background</span>: none <span style="color: #e44649;">!important</span>; <span style="color: #a626a4;">color</span>: inherit <span style="color: #e44649;">!important</span>; <span style="color: #a626a4;">padding</span>: 0 <span style="color: #e44649;">!important</span>; <span style="color: #a626a4;">border</span>: none <span style="color: #e44649;">!important</span>; <span style="color: #a626a4;">font-size</span>: inherit <span style="color: #e44649;">!important</span>; }
+ <span style="color: #a0a1a7; font-weight: bold;">/* </span><span style="color: #a0a1a7;">The label upon hovering a block; Org has one for most languages, but none for Agda.</span><span style="color: #a0a1a7; font-weight: bold;"> */</span>
+ <span style="color: #0184bc;">pre.src-agda:before</span> { <span style="color: #a626a4;">content</span>: <span style="color: #50a14f;">'Agda'</span>; }
 </pre>
 </div>
 </div>
