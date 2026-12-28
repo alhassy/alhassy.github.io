@@ -281,27 +281,43 @@ body {
   padding: 0 12px;
 }
 
-/* Scrollable body area that holds the clue (and later the response). */
+/* Scrollable body area that holds the clue (and later the response).
+   We centre by the child's auto margins, not align-items: the latter pushes the
+   top of an overly tall child above the scroll area, where it can't be reached. */
 .modal-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
-/* Inner content area: constrained to 900 px so very wide screens don't
-   produce uncomfortably long text lines. */
+/* Inner content area: constrained to 1100 px so very wide screens don't
+   produce uncomfortably long text lines.  fitModal() shrinks its font as needed. */
 .modal-inner {
+  margin: auto;
   padding: 24px;
   width: 100%;
-  max-width: 900px;
+  max-width: 1100px;
   font-size: clamp(1rem, 2.5vw, 2rem);
   line-height: 1.5;
   text-align: center;
 }
 .modal-inner p {
   margin: 0.5em 0;
+}
+/* A list is centred as a block, yet its items line up on the left. */
+.modal-inner ul,
+.modal-inner ol {
+  display: table;
+  margin: 0.5em auto;
+  padding-left: 1.5em;
+  text-align: left;
+}
+.modal-inner li + li {
+  margin-top: 0.25em;
+}
+.modal-inner li p {
+  margin: 0;
 }
 
 /* Response (.question) shown in the accent colour, separated by a rule.
@@ -1636,6 +1652,25 @@ function currentPointValue() {
  * closed.                                                                         *
  */
 
+/** Smallest font size, in pixels, to which fitModal() shrinks a clue; beyond that, the modal scrolls. */
+const MIN_CLUE_FONT = 16;
+
+/** Shrink the open clue's font until its text fits the screen, if need be. */
+function fitModal() {
+  const inner = at("#question-modal .modal-inner");
+  const body = inner && inner.parentElement;
+  if (!body) return;
+  inner.style.fontSize = ""; // back to the stylesheet's size
+  let size = parseFloat(getComputedStyle(inner).fontSize);
+  while (body.scrollHeight > body.clientHeight && size > MIN_CLUE_FONT) {
+    size -= 1;
+    inner.style.fontSize = size + "px";
+  }
+  body.scrollTop = 0;
+}
+
+window.addEventListener("resize", () => modal_open && fitModal());
+
 /**
  * Open the modal for the given grid cell.
  *
@@ -1692,6 +1727,7 @@ function showModal(cell) {
     ansBtn.setAttribute("aria-label", _answerBtnOriginalAriaLabel);
   }
 
+  fitModal();
   at("#continue-button")?.focus();
 }
 
@@ -1705,6 +1741,7 @@ function revealAnswer() {
   const q = at("#question-modal .question");
   if (!q || q.style.display === "block") return;
   q.style.display = "block";
+  fitModal();
   answer_revealed = true;
   if (current_cell) {
     current_cell.classList.add("answered-card");
