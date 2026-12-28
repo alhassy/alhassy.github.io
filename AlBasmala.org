@@ -1148,15 +1148,25 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should-not (string-match-p "twitter" html))
       (should (string-match-p "Hello\\(?:.\\|\n\\)*img.shields.io/badge/a-b-green\\(?:.\\|\n\\)*World" html)))))
 
-(ert-deftest blog-front-page-leads-with-start-here ()
-  "Checks that the home page's columns hold every listed article's card once, the first “Start here” article's foremost."
+(ert-deftest blog-lists-of-articles-are-newspapers ()
+  "Checks that the home, topic, and tag pages each show all their cards in one newspaper, a “Start here” article foremost."
   (blog--refresh-posts)
-  (let* ((posts (blog--listed-posts))
-         (html  (blog--front-page posts))
-         (urls  (mapcar #'cadr (s-match-strings-all "<h2><a href=\"\\([^\"]*\\)\">" html))))
-    (should (= 1 (s-count-matches "<div class=\"front-page\">" html)))
-    (should (equal (car urls) (@url (car (blog--find-posts blog-start-here)))))
-    (should (equal (sort (copy-sequence urls) #'string<) (sort (mapcar #'@url posts) #'string<)))))
+  (let ((start-here (blog--find-posts blog-start-here)) pages)
+    ;; What `blog-make-index-page' would write, sans the slow export.
+    (cl-letf (((symbol-function 'blog--export-page) (lambda (file _title body &rest _) (push (cons file body) pages))))
+      (blog-make-index-page))
+    (cl-flet ((check (file posts)
+                (let* ((html (cdr (assoc file pages)))
+                       (urls (mapcar #'cadr (s-match-strings-all "<h2><a href=\"\\([^\"]*\\)\">"
+                                                                 (cadr (s-split "<div class=\"newspaper\">" html)))))
+                       (lead (or (seq-find (lambda (p) (memq p posts)) start-here) (car posts))))
+                  (should (= 1 (s-count-matches "<div class=\"newspaper\">" html)))
+                  (should (equal (car urls) (@url lead)))
+                  (should (equal (sort urls #'string<) (sort (mapcar #'@url posts) #'string<))))))
+      (check "index.html" (blog--listed-posts))
+      (dolist (topic blog-topics) (check (concat (cadr topic) ".html") (blog--topic-posts topic)))
+      (let ((by-tag (blog--posts-by-tag)))
+        (dolist (tag blog-tags) (check (concat "tag-" (blog--tag-slug tag) ".html") (gethash tag by-tag)))))))
 
 (ert-deftest blog-every-article-has-a-topic ()
   "Checks that every listed article is reachable from the menu, by a topic or by its own link."
@@ -3292,6 +3302,7 @@ its title, date, description, and tags; and an image only when the article chose
 - /Topics/ each name the tags they gather, and the menu links to their pages.
 - /Series/ take one card.  By way of example, a dozen articles document org-special-block-extras, so
   =blog-series= has the home and topic pages show the lead article alone, linking to the rest.
+- /Every list of articles/ ---home, topic, tag, and drafts pages alike--- is a newspaper, by =blog--cards=.
 - /Filtering/ happens in the browser, by =resources/blog.js=: each card carries its searchable text.  A series' tucked-away articles are
   on the page too, merely hidden, so a filter finds them.
 
@@ -3329,22 +3340,21 @@ its title, date, description, and tags; and an image only when the article chose
      "</article>\n")))
 
 (defun blog--cards (posts &optional collapse)
-  "Returns the HTML of a filter box and a card per post in POSTS; when COLLAPSE, a series shows its lead alone."
-  (let* ((rests  (when collapse (mapcar (lambda (p) (cons p (blog--series-rest p posts))) posts)))
+  "Returns the HTML of a filter box, then POSTS' cards as a newspaper's columns; when COLLAPSE, a series shows its lead alone.
+
+The earliest of `blog-start-here' among POSTS comes first, or else the newest of POSTS."
+  ;; Not always the newest, lest a typo's fix makes an old article the headline.
+  (let* ((lead   (seq-find (lambda (p) (memq p posts)) (blog--find-posts blog-start-here)))
+         (posts  (if lead (cons lead (remq lead posts)) posts))
+         (rests  (when collapse (mapcar (lambda (p) (cons p (blog--series-rest p posts))) posts)))
          (tucked (mapcan (lambda (it) (copy-sequence (cdr it))) rests)))
     (concat
      (format "<p class=\"card-filter\"><input type=\"search\" id=\"card-filter\" aria-label=\"Filter articles\" placeholder=\"%s\"></p>\n"
              (format "🔍 Filter %d articles by title or tag" (length posts)))
      "<p id=\"card-filter-none\" hidden>No article matches.</p>\n"
-     (mapconcat (lambda (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts ""))))
-
-(defun blog--front-page (posts)
-  "Returns the HTML of POSTS' cards as a newspaper's columns, led by the first article of `blog-start-here'."
-  ;; Not by the newest, lest a typo's fix makes an old article the headline.
-  (let* ((lead  (car (blog--find-posts blog-start-here)))
-         (posts (if (memq lead posts) (cons lead (remq lead posts)) posts)))
-    (replace-regexp-in-string "<article\\(?:.\\|\n\\)*\\'" (lambda (cards) (format "<div class=\"front-page\">\n%s</div>\n" cards))
-                              (blog--cards posts 'collapse) t t)))
+     "<div class=\"newspaper\">\n"
+     (mapconcat (lambda (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts "")
+     "</div>\n")))
 
 (defun blog--start-here ()
   "Returns the HTML of the home page's opening: `blog-introduction', then `blog-start-here'."
@@ -3398,7 +3408,7 @@ The caller kills the buffer when done."
 (defun blog--export-home-page ()
   "Exports index.html."
   (blog--export-page "index.html" blog-title
-                     (concat (blog--start-here) (blog--front-page (blog--listed-posts)))
+                     (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
                      :rss "rss.xml"))
 
 (defun blog-make-index-page ()

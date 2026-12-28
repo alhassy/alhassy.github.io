@@ -32,9 +32,9 @@ document.querySelectorAll('.tooltip[title]').forEach(useTooltipBox);
   window.addEventListener('pageshow', filter); // The back button restores the box's text.
 })();
 
-// Packs the front page's cards like bricks, giving each as many 1px rows as it is tall; see __style.org.
+// Packs a newspaper's cards like bricks, giving each as many 1px rows as it is tall; see __style.org.
 (function () {
-  var page = document.querySelector('.front-page'), gap = 26;
+  var page = document.querySelector('.newspaper'), gap = 26;
   if (!page || !window.ResizeObserver) return;
   page.classList.add('packed');
   var watch = new ResizeObserver(function (entries) {
