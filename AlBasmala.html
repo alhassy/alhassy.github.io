@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2026-12-28 Mon 04:52 -->
+<!-- 2026-12-28 Mon 04:59 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>AlBasmala: How this blog works</title>
@@ -226,10 +226,7 @@
   async
   src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
 </script>
-<style>
-  /* Inline maths stands apart from its prose; see org-math-inline-padding. */
-  mjx-container:not([display="true"]) { padding: 0 0.2778em; }
-</style>
+
 <style>
 /* tooltips.css ---The look of tooltips.js: tooltipster's Punk theme, a dark box over a pink rule. */
 
@@ -349,7 +346,10 @@ document.addEventListener('DOMContentLoaded', () => {
   addEventListener('resize', () => owner && place(owner));
 });
 </script>
-
+<style>
+  /* Inline maths stands apart from its prose; see org-math-inline-padding. */
+  mjx-container:not([display="true"]) { padding: 0 0.2778em; }
+</style>
           <style>
           /* From: https://endlessparentheses.com/public/css/endless.css */
           /* See also: https://meta.superuser.com/questions/4788/css-for-the-new-kbd-style */
@@ -599,9 +599,9 @@ disabled.
 
 Key             Binding
 -------------------------------------------------------------------------------
-C-RET		#&lt;interpreted-function CE4&gt;
+C-RET		#&lt;interpreted-function FF7&gt;
 
-C-x C-s		#&lt;interpreted-function 587&gt;
+C-x C-s		#&lt;interpreted-function 4B6&gt;
 
 C-c i i		blog-insert-image
 C-c i s		blog-insert-screenshot</pre></template></abbr> to get live WYSIWYG in an adjacent buffer after every
@@ -2626,6 +2626,17 @@ the site, yet turns the run red &#x2014;and so we hear of the regression.
               (<span style="color: #a626a4;">push</span> (format <span style="color: #50a14f;">"%s:%d: use the property :BACKGROUND-COLOR: for %s"</span> file (line-number-at-pos) end) offenders))))))
     (should-not offenders)))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-tooltips-work-on-every-page</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that every page loads tooltips.js, even one with no tooltip in its prose, and that `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">tip:</span><span style="color: #50a14f; font-style: italic;">' relies on it, not on title=."</span>
+  (<span style="color: #a626a4;">with-temp-buffer</span>
+    (insert <span style="color: #50a14f;">"#+begin_export html\nHello\n#+end_export\n"</span>)
+    (org-mode)
+    (org-special-block-extras-mode 1)
+    (should (= 1 (s-count-matches <span style="color: #50a14f;">"// tooltips\\.js ---"</span> (org-export-as 'blog-page)))))
+  (<span style="color: #a626a4;">let</span> ((html (org-export-string-as <span style="color: #50a14f;">"[[tip:Peace ---be upon you][Salam]]"</span> 'blog-page t '(<span style="color: #e44649;">:with-toc</span> nil))))
+    (should (string-match-p <span style="color: #50a14f;">"&lt;abbr class=\"tooltip\"[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;Salam&lt;template&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*Peace .*be upon you"</span> html))
+    (should-not (s-contains? <span style="color: #50a14f;">"title="</span> html))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-read-next-suggests-three-others</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that each article suggests three distinct articles, none being itself."</span>
   (blog--refresh-posts)
@@ -4020,8 +4031,14 @@ That global aside, <kbd style="">C-c C-e h h</kbd> on an unrelated Org file is u
 <pre class="src src-emacs-lisp"><span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Every page on the site ---index and tag pages included--- gets stable, human-named anchors.
 </span>(org-export-define-derived-backend 'blog-page 'html
   <span style="color: #e44649;">:options-alist</span> '((<span style="color: #e44649;">:html-prefer-user-labels</span> nil nil t))
-  <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-parse-tree</span> . blog--stable-headline-ids)
+  <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-parse-tree</span> blog--stable-headline-ids blog--load-tooltips)
                    (<span style="color: #e44649;">:filter-final-output</span> blog--no-random-ids blog--mirrored-images-online)))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--load-tooltips</span> (tree _backend _info)
+  <span style="color: #50a14f; font-style: italic;">"Returns TREE, having asked for tooltips.js in this page's &lt;head&gt;."</span>
+  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">org-special-block-extras loads it only for its own tooltips; yet ours are elsewhere too, as on an article's image.
+</span>  (org-html-head-require 'org--tooltip-html-head)
+  tree)
 
 <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Never export a broken link; e.g., a `</span><span style="color: #a0a1a7; font-weight: bold; text-decoration: underline;">doc:</span><span style="color: #a0a1a7;">' link to nothing errors rather than shipping an empty tooltip.
 </span>(<span style="color: #a626a4;">setq</span> org-export-with-broken-links nil)
@@ -4543,7 +4560,7 @@ article, in a source block that runs on export: <code>:exports both :results non
 </p>
 
 <p>
-<code>[[tip:⟨explanation⟩][⟨text⟩]]</code> shows the text with a dotted underline, and its plain-text explanation on hover; e.g.,
+<code>[[tip:⟨explanation⟩][⟨text⟩]]</code> shows the text with a dotted underline, and its explanation, itself Org, on hover; e.g.,
 the greeting opening the home page.
 </p>
 
@@ -4552,7 +4569,7 @@ the greeting opening the home page.
 <div class="org-src-container">
 <pre class="src src-emacs-lisp">(<span style="color: #a626a4;">org-deflink</span> tip (label <span style="color: #c18401;">&amp;optional</span> description)
  <span style="color: #50a14f;">"Show the description, with the label as its tooltip."</span>
- (format <span style="color: #50a14f;">"&lt;abbr title=\"%s\"&gt;%s&lt;/abbr&gt;"</span> (string-replace <span style="color: #50a14f;">"---"</span> <span style="color: #50a14f;">"&amp;mdash;"</span> (xml-escape-string label)) (<span style="color: #a626a4;">or</span> description label)))
+ (org--html-tooltip label (<span style="color: #a626a4;">or</span> description label)))
 </pre>
 </div>
 </div>
@@ -5120,7 +5137,6 @@ Hence, we can style the table of contents by writing rules that target those
 <span style="color: #0184bc;">.card-filter input</span> { <span style="color: #a626a4;">width</span>: 100%; <span style="color: #a626a4;">box-sizing</span>: border-box; <span style="color: #a626a4;">padding</span>: 0.6em 1em; <span style="color: #a626a4;">font-size</span>: 1em;
                      <span style="color: #a626a4;">border</span>: 1px solid <span style="color: #000000; background-color: #bbb;">#bbb</span>; <span style="color: #a626a4;">border-radius</span>: 10px; }
 <span style="color: #0184bc;">.introduction</span> { <span style="color: #a626a4;">font-size</span>: 1.15em; }
-<span style="color: #0184bc;">abbr[title]</span> { <span style="color: #a626a4;">text-decoration</span>: underline dotted; <span style="color: #a626a4;">cursor</span>: help; }
 <span style="color: #0184bc;">.start-here, .read-next</span> { <span style="color: #a626a4;">background</span>: <span style="color: #000000; background-color: #e3f3e6;">#e3f3e6</span>; <span style="color: #a626a4;">border-radius</span>: 12px; <span style="color: #a626a4;">padding</span>: 0.8em 1.2em; <span style="color: #a626a4;">margin</span>: 1em 0; }
 <span style="color: #0184bc;">.start-here li, .read-next li</span> { <span style="color: #a626a4;">margin</span>: 0.4em 0; }
 <span style="color: #0184bc;">.page-title</span> { <span style="color: #a626a4;">text-align</span>: center; }
