@@ -1,0 +1,691 @@
+#+title: An Appetiser for Fibrations and Opfibrations
+#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+#+modified: 2026-12-28 Mon
+#+filetags: category-theory types program-derivation
+#+fileimage: fibrations.png 350 200
+#+description: Fibrations are categories that vary over a category, with substitution built-in. We start from the
+#+description: preimages of a function, colour our way through pullbacks, and calculate with one little bracket.
+
+#+property: header-args:image :centered t
+#+html_head: <style> img.osbe-image { zoom: 1.6; } </style>
+#+latex_header: \usepackage{tikz-cd}
+#+latex_header: \usetikzlibrary{decorations.pathmorphing}
+#+latex_header: \colorlet{green}{green!60!black}
+#+latex_header: \definecolor{purple}{RGB}{140,40,210}
+#+latex_header: \def\PB{ \arrow[dr, phantom, "\lrcorner", very near start] }
+
+# The \def's below are known to every formula of the page.
+#+begin_math
+\def\E{\mathbb{E}}
+\def\B{\mathbb{B}}
+\def\C{\mathbb{C}}
+\def\Id{\mathsf{Id}}
+\def\Set{\mathcal{S}et}
+\def\raise#1#2#3{\langle #1;\, #2 \rangle_{#3}}
+\def\re#1{#1^{\ast}}
+\def\lift#1#2{\overline{#1}_{#2}}
+#+end_math
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+To know a shape, study its shadows. A functor $p : \E → \B$ casts each complicated thing of $\E$ onto a simpler thing of
+$\B$: a group onto its set, a term onto its type, a vector space onto its field. A /fibration/ is a functor whose shadows can
+be put to work: whenever we change the shadow, there is a best way to change the thing itself. An /opfibration/ is the
+same idea, run forwards.
+
+We need only functions, functors, and patience for coloured arrows. The plan:
+1. The preimages of a function, and why they deserve the name /fibre/.
+2. Pullbacks: preimages, joins, and substitution are one construction.
+3. Cartesian arrows and fibrations: pullbacks whose corners live in two different categories.
+4. A bracket, $\raise{w}{g}{f}$, whose one law proves everything else.
+5. Opfibrations, by turning the arrows around.
+
+* Fibres: undoing what cannot be undone
+:PROPERTIES:
+:CUSTOM_ID: fibres-undoing-what-cannot-be-undone
+:END:
+
+Functions transform data, and usually, usefully, lose information along the way. Most have no inverse; the next
+best thing is to consider /all/ inputs that could have led to a given output.
+
+Given $f : X → Y$ and $y : Y$, the *fibre over $y$* is $X_y = \{x \mid f\, x = y\}$. By way of example, $x ↦ x \bmod m$ has $m$
+fibres: think $m$ stalks on a grassy garden.
+
+The fibres of $f$ partition $X$ into a collection indexed by $Y$, with $f$ telling us the index of each element. That is, *a function is
+a dependent type, viewed from the side*:
+
+| Function              | The family of its fibres  |
+|-----------------------+---------------------------|
+| =isEven : ℕ → 𝔹=      | Parity-indexed numbers    |
+| =length : List → ℕ=   | Length-indexed lists      |
+| =typeof : Term → Type= | Intrinsically typed terms |
+| =freeVars : Term → 𝒫 Var= | Terms-in-context      |
+
+The botany is more than a pun. Let us draw a family $A_i, A_j, A_k, …$ of disjoint sets above its index set $I$, with
+$p : A → I$ sending each element of the union $A$ to the index it came from:
+
+#+begin_image latex
+\def\germs#1{\color{green}$\substack{ {\color{black} #1} \\  \\ \;\bullet \\ \!\bullet \\ \bullet \\ \!\bullet}$}
+\def\stalks#1#2#3{
+  \filldraw[color=green!60, fill=green!5, very thick](#1,0) ellipse (.25cm and 0.5cm);
+  \node at (#1,0.25) {\germs{#2}};
+  \draw[ultra thick, color=green, ->] (#1, -0.5) -- (#1,-2);
+  \node at (#1, -2.18)  {$#3$};
+}
+-----
+\begin{tikzpicture}
+\filldraw[color=green!60, fill=green!5, very thick](-0.25,-2) ellipse (1.25cm and 0.5cm);
+\stalks{-1}{A_i}{i}
+\stalks{-0.25}{A_j}{j}
+\stalks{0.5}{A_k}{k}
+\node at (-1.75, 0) {$A\;$\Bigg\{ };
+\node at (-1.7, -2) {$I$};
+\draw[ultra thick, ->] (-1.8, -0.2) to [out=-150] (-1.7,-1.7);
+\node at (-2.3, -0.9) {$p$};
+\node[anchor=west] at (1, 0.55) {\color{gray}\small Fibres, or stalks};
+\node[anchor=west] at (1, 0) {\color{gray}\small Germs};
+\node[anchor=west] at (1, -1) {\color{gray}\small Projection};
+\node[anchor=west] at (1.2, -2) {\color{gray}\small Indices, or the base space};
+\end{tikzpicture}
+#+end_image
+
+This is a /bundle/ of sets over $I$; Goldblatt likens it to a bunch of asparagus spears. We recover each stalk as a fibre:
+$A_i = p^{-1}(i)$. So families of sets over $I$ and functions into $I$ are the same thing, up to isomorphism; and this article is
+what happens when “sets” becomes “categories”.
+
+** Fibres are “group by” clauses
+:PROPERTIES:
+:CUSTOM_ID: fibres-are-group-by-clauses
+:END:
+
+Programmers use fibres every day; they just call them /groups/. In JavaScript, say, for a function =f= and a list =xs=:
+
+#+begin_src js :eval never
+groupBy(f, xs)[y]  // The elements of xs whose f-value is y; i.e., the fibre over y!
+#+end_src
+
+In similar spirit, =SELECT country, SUM(price) FROM sales GROUP BY country= takes the fibres of =country=, then crunches each down
+to a number. So the clause =GROUP BY f= is our asparagus, and =SUM= is how we cook it.
+
+** TODO Elaborate on “group by”, using my personal notes          :noexport:
+:PROPERTIES:
+:CUSTOM_ID: elaborate-on-group-by-using-my-personal-notes
+:END:
+
+Search my old notes for “GROUP BY and ORDER BY Aggregates” (SQL) and “Groupings” (JavaScript). Ideas:
++ =GROUP BY f, g= takes the fibres of the pairing ⟨f, g⟩: group by year, /then/ by month.
++ =HAVING= filters whole fibres, whereas =WHERE= filters elements, before any fibres are formed.
++ An aggregate is a function out of each fibre; so =SELECT f, AGG(…) … GROUP BY f= is a function on the image of =f=.
++ =GROUP BY= never yields empty groups, yet a fibre may be empty; hence those pesky missing rows, and outer joins.
++ Relate it to =JOIN=, which is the pullback in the next section.
+
+* Pullbacks: solutions to equations
+:PROPERTIES:
+:CUSTOM_ID: pullbacks-solutions-to-equations
+:END:
+
+An element $y : Y$ is a map $y : 1 → Y$ from a singleton. The fibre $X_y$ sits in $X$, by some inclusion $s_y$; and it is the
+/best/ collection all of whose elements have index $y$. “Best” is the business of a pullback:
+
+#+begin_image latex
+\begin{tikzcd}
+    X_y \PB \arrow[r, "s_y"] \arrow[d, "!"{left}] & X \arrow[d, "f"]
+\\  1       \arrow[r, "y"{below}]  & Y
+\end{tikzcd}
+#+end_image
+
+Rather than one particular $y$, we may let it vary along any function $g : Z → Y$, which gives the pullback in general:
+
+#+begin_image latex
+\def\fst{\mathsf{fst}}
+\def\snd{\mathsf{snd}}
+-----
+\begin{tikzcd}
+    X \times_Y Z \PB \arrow[r, dashed, "\fst"] \arrow[d, "\snd"{left}, dashed] & X \arrow[d, "f"]
+\\  Z       \arrow[r, "g"{below}]  & Y
+\end{tikzcd}
+#+end_image
+
+For sets, $X \times_Y Z = \{(x, z) \mid f\, x = g\, z\}$. *A pullback is the set of solutions to the equation $f\,x = g\,z$, in two
+unknowns.* It is also called the /fibre product/, as it is a product taken fibre-wise: the pairs of index $y$ are exactly
+$X_y × Z_y$.
+
+In any category, the pullback is an object with two projections, and a pairing operation defined whenever $f ∘ k = g ∘ l$:
+
+#+begin_math
+h = \langle k, l \rangle \quad≡\quad \mathsf{fst} ∘ h = k \;\;∧\;\; \mathsf{snd} ∘ h = l   blue:<<Pullback>>
+#+end_math
+
+Keep an eye on this shape: “$h$ is a bracket ≡ $h$ satisfies two equations”. We shall meet it again, in disguise.
+
+** Where we have already seen pullbacks
+:PROPERTIES:
+:CUSTOM_ID: where-we-have-already-seen-pullbacks
+:END:
+
++ *Preimages.* When $g$ is the inclusion of a subset $C ⊆ Y$, the pullback is $f^{-1}(C)$: we pull $C$ back along $f$.
++ *Intersections.* When $f$ and $g$ are both inclusions, the pullback is $X ∩ Z$.
++ *Products.* When $Y$ is a singleton, every pair is a solution.
++ *Joins.* The query =SELECT * FROM A, B WHERE A.x = B.y= is a pullback; as is ~[(a, b) | a <- as, b <- bs, f a == g b]~.
++ *Relational composition.* A /span/ $X ← S → Y$ is a relation that remembers /how/ its elements are related. We compose spans
+  by joining them in the middle, then reading off the thick outer edges:
+
+#+begin_image latex
+\begin{tikzcd}
+     & & {\color{blue} S \times_Y T} \dlar[dashed, blue, very thick] \drar[dashed, very thick, blue] & &
+\\   & S \dlar["f"{above left}, very thick] \drar["g"] & & T \dlar["h"{above left}] \drar["k", very thick] &
+\\ X & & Y & & Z
+\end{tikzcd}
+#+end_image
+
+A property $𝒫$ of arrows is /pullback stable/ when it survives the trip: if $f$ has it, so does the arrow $f'$ opposite $f$.
+
+#+begin_image latex
+\begin{tikzcd}
+  A \PB \rar["f'", ""{name=ONE, below}] \dar["g'"{left}] & B \dar["g"]
+\\ C \rar["f"{name=TWO}] & D
+\ar[from=TWO, to=ONE, Rightarrow, "\mathcal{P}"{right}]
+\end{tikzcd}
+#+end_image
+
+By way of example, being injective is pullback stable: the preimage of a subset is a subset.
+
+* Substitution is pullback
+:PROPERTIES:
+:CUSTOM_ID: substitution-is-pullback
+:END:
+
+Suppose we have a family $(Y_j)_{j ∈ J}$, given as a function $ψ : Y → J$. Given $u : I → J$, we may /re-index/: the new family has
+$Y_{u(i)}$ at index $i$. Programmers call this substituting $u(i)$ for $j$. Which function $ϕ : X → I$ has those fibres? The pullback
+of $ψ$ along $u$, which we write $\re{u}(ψ)$:
+
+#+begin_image latex
+\begin{tikzcd}
+    X \PB \arrow[r, dashed, "f"] \arrow[d, "\phi = u^*(\psi)"{left}, dashed] & Y \arrow[d, "\psi"]
+\\  I       \arrow[r, "u"{below}]  & J
+\end{tikzcd}
+#+end_image
+
+Let us check the fibre over some $i ∈ I$:
+#+begin_math
+\phi^{-1}(i)
+={ definition of the pullback $X$ }
+\{ (i', y) \mid u(i') = \psi(y) \;∧\; i' = i \}
+≅{ $i'$ is determined }
+\{ y \mid \psi(y) = u(i) \}
+={ definition of fibres }
+Y_{u(i)}
+#+end_math
+
+Three substitutions worth knowing by name:
++ Evaluation :: Along an element $j : 1 → J$, we obtain the one fibre $Y_j$. If $Y → J$ is the predicate “is even” on ℕ, then
+  substituting 5 yields the empty set: there is no proof that 5 is even.
++ Weakening :: Along a projection $I × J → I$, we obtain the family that ignores its extra index.
++ Contraction :: Along a diagonal $J → J × J$, a doubly-indexed family $Y_{j, j'}$ becomes $Y_{j, j}$.
+
+Now for the observation that starts the whole subject. The square above is itself an /arrow/ from $ϕ$ to $ψ$, in the category whose
+objects are families and whose arrows are commuting squares. The pullback property says it is the *best* arrow into $ψ$
+above $u$: any other arrow into $ψ$, in blue, whose bottom $v$ factors through $u$, say via $w$, itself factors through our green
+arrow, by a unique red one.
+
+#+begin_image latex
+\begin{tikzcd}
+    Z  \dar[squiggly, "\chi"{name=P, left}] \arrow[rr, bend left, squiggly, "g", blue] \rar[dashed, "h", red] & X \dar["\phi"{name=Q}] \rar[green, "f"] \PB \arrow[red, from=P, to=Q] & Y \dar["\psi"{name=R, left}] \arrow[green, from=Q, to=R]
+\\ K \rar[squiggly, "w", red] \arrow[rr, bend right, "v"{below}, blue]   & I \rar[green, "u"] & J
+\end{tikzcd}
+#+end_image
+
+Nothing here needs families in particular, only a way to say “above”. So let us say that.
+
+* Fibrations
+:PROPERTIES:
+:CUSTOM_ID: fibrations
+:END:
+
+Let $p : \E → \B$ be a functor. We say $X$ is /above/ $I$ when $p\,X = I$, and likewise for arrows.
++ The *fibre* $\E_I$ is the category of all objects above $I$, and all arrows above $\Id_I$; such arrows are called *vertical*.
++ An arrow $f : X → Y$ is *Cartesian* when it is the best arrow above $p\,f$ with target $Y$: for every $g : Z → Y$ and every $w$ with
+  $p\, g = p\, f ∘ w$, there is a unique $h : Z → X$ above $w$ with $f ∘ h = g$.
++ The functor $p$ is a *fibration* when every $u : I → p\,Y$ has a Cartesian arrow above it, with target $Y$; one calls it a /lifting/ of
+  $u$.
+
+In colour: *$p$ is a fibration precisely when, for any green, there is a purple above it, such that for any blue, there is a unique red.*
+
+#+begin_image latex
+\begin{tikzcd}
+    {\color{blue} Z}  \dar[squiggly, blue, "p"{name=P, left}]
+                      \arrow[rr, bend left, "g", blue]
+                      \rar[dashed, "h"{name=HH}, red]
+    & {\color{purple} X} \dar[squiggly, purple, "p"{name=Q}] \rar[purple, "f"{name=A}] \PB
+    & {\color{green} Y} \dar[squiggly, green, "p"{name=R, left}]
+\\
+   {\color{blue} K} \rar[blue, "w"{name=WW}]
+                    \arrow[rr, bend right, "p\,g"{below}, blue]
+   & {\color{green} I} \rar[green, "u"{name=B}]
+   & {\color{green} J}
+\end{tikzcd}
+#+end_image
+
+This looks just like a pullback, yet the top row lives in $\E$ and the bottom row in $\B$. *A Cartesian arrow is a heterogeneous
+pullback, and a fibration is a functor that always admits them.* So it is reasonable to write $X$ as $I ×_J Y$, though
+$\re{u}(Y)$ is more common.
+
+Drawing the two categories apart may help:
+
+#+begin_image latex
+\begin{tikzcd}
+    Z \drar[red, dashed, "h"] \arrow[drr, blue, bend left, "g"]  &  \arrow[d, phantom, "\mathbb{E}"]  &
+\\     & X \rar["f", green] &  Y
+\\  pZ \drar[blue, "w"] \arrow[drr, blue, bend left, "p\, g \,=\, u \circ w"] & \arrow[d, phantom, "\mathbb{B}"]  &
+\\     & I \rar["u", green] & J
+\end{tikzcd}
+#+end_image
+
+#+begin_details Why ask for $w$, rather than only consider arrows above $u$ itself?
+Taking $w = \Id$ gives the notion of a /weakly/ Cartesian arrow. Then $p$ is a fibration precisely when every $u$ has weakly
+Cartesian liftings, /and/ weakly Cartesian arrows are closed under composition. Building composition in, by considering $w$, is
+simpler; and it keeps the pullback in sight.
+#+end_details
+
+* One bracket to prove them all
+:PROPERTIES:
+:CUSTOM_ID: one-bracket-to-prove-them-all
+:END:
+
+“There is a unique $h$ such that …” is awkward to calculate with. So let us name that $h$: when $f$ is Cartesian and
+$p\,g = p\,f ∘ w$, we write $\raise{w}{g}{f}$ for it, and call it /the raise of $w$/. It glues together two arrows that live in different
+categories. This is the style of Maarten Fokkinga, whose [[http://maartenfokkinga.github.io/utwente/mmf92b.pdf][gentle introduction to category theory]] gives each “unique arrow” a name, characterises
+it by one equivalence, then /calculates/. Here is ours:
+
+#+begin_math
+h = \raise{w}{g}{f} \quad≡\quad p\, h = w \;\;∧\;\; f ∘ h = g   red:<<Char>>
+#+end_math
+
+Compare with [[Pullback]]! The usual consequences follow, each in a line or two:
+
+#+begin_math
+p\,\raise{w}{g}{f} = w \;\;&∧\;\; f ∘ \raise{w}{g}{f} = g              blue:<<Cancellation>>
+h \;&=\; \raise{p\,h}{f ∘ h}{f}                                        blue:<<Extensionality>>
+\raise{\Id}{f}{f} \;&=\; \Id                                           blue:<<Identity>>
+\raise{w}{g}{f} ∘ k \;&=\; \raise{w ∘ p\,k}{g ∘ k}{f}                  blue:<<Fusion>>
+h = h' \;\;&≡\;\; p\,h = p\,h' \;∧\; f ∘ h = f ∘ h'                    blue:<<Unique>>
+#+end_math
+
+The first two are Char with one side made trivially true; Identity is Extensionality at $h = \Id$; Unique is Extensionality,
+twice; and Fusion checks the two conditions of Char, by Cancellation. The last is how we prove two arrows equal: compare their
+shadows, then compare them after $f$.
+
+** Liftings are unique, up to a unique vertical isomorphism
+:PROPERTIES:
+:CUSTOM_ID: liftings-are-unique-up-to-a-unique-vertical-isomorphism
+:END:
+
+Let $f_1 : X_1 → Y$ and $f_2 : X_2 → Y$ be Cartesian, above the same arrow. Then $ϕ = \raise{\Id}{f_1}{f_2}$ and $ψ = \raise{\Id}{f_2}{f_1}$ are
+vertical, by Cancellation, and are inverse to each other:
+#+begin_math
+\raise{\Id}{f_1}{f_2} ∘ ψ
+={ Fusion }
+\raise{\Id ∘ p\,ψ}{f_1 ∘ ψ}{f_2}
+={ Cancellation for $ψ$, twice }
+\raise{\Id}{f_2}{f_2}
+={ Identity }
+\Id
+#+end_math
+The other composite is alike. Moreover, Char says that $ϕ$ is the /only/ vertical arrow with $f_2 ∘ ϕ = f_1$.
+
+** Isomorphisms, and Cartesian arrows above them
+:PROPERTIES:
+:CUSTOM_ID: isomorphisms-and-cartesian-arrows-above-them
+:END:
+
+*Every isomorphism $f$ is Cartesian*, with $\raise{w}{g}{f} = f^{-1} ∘ g$. Indeed, $f ∘ h = g$ has the one solution $h = f^{-1} ∘ g$; and
+it is above $w$, since $p\,(f^{-1} ∘ g) = (p\,f)^{-1} ∘ p\,f ∘ w = w$.
+
+*Every Cartesian arrow $f$ above an isomorphism is an isomorphism*, with $f^{-1} = \raise{(p\,f)^{-1}}{\Id}{f}$. One side is Cancellation; for
+the other,
+#+begin_math
+\raise{(p\,f)^{-1}}{\Id}{f} ∘ f
+={ Fusion }
+\raise{(p\,f)^{-1} ∘ p\,f}{f}{f}
+={ inverses }
+\raise{\Id}{f}{f}
+={ Identity }
+\Id
+#+end_math
+
+In particular, an arrow that is both vertical and Cartesian is an isomorphism. The two notions are complementary: *in a fibration, every
+arrow $g$ is a vertical one followed by a Cartesian one*, $g = f ∘ \raise{\Id}{g}{f}$, where $f$ lifts $p\,g$. A change to a structured
+thing is a change of its shadow, plus a change that casts no shadow.
+
+** Cartesian arrows compose, and paste
+:PROPERTIES:
+:CUSTOM_ID: cartesian-arrows-compose-and-paste
+:END:
+
+If $f_1$ and $f_2$ are Cartesian, then so is $f_2 ∘ f_1$. We need not guess its bracket; we calculate it:
+#+begin_math
+p\,h = w \;∧\; f_2 ∘ f_1 ∘ h = g
+≡{ $p$ is a functor, so the new conjunct follows from the first }
+p\,h = w \;∧\; p\,(f_1 ∘ h) = p\,f_1 ∘ w \;∧\; f_2 ∘ (f_1 ∘ h) = g
+≡{ Char for $f_2$ }
+p\,h = w \;∧\; f_1 ∘ h = \raise{p\,f_1 ∘ w}{g}{f_2}
+≡{ Char for $f_1$ }
+h = \raise{w}{\raise{p\,f_1 ∘ w}{g}{f_2}}{f_1}
+#+end_math
+
+Conversely, if $f_2$ and $f_2 ∘ f_1$ are Cartesian, then so is $f_1$. For pullback squares, this is the well-known pasting lemma.
+#+begin_details Proof
+Suppose $p\,g = p\,f_1 ∘ w$. Then,
+#+begin_math
+p\,h = w \;∧\; f_1 ∘ h = g
+≡{ Unique for $f_2$; the shadows agree by the assumption on $w$ }
+p\,h = w \;∧\; f_2 ∘ f_1 ∘ h = f_2 ∘ g
+≡{ Char for $f_2 ∘ f_1$ }
+h = \raise{w}{f_2 ∘ g}{f_2 ∘ f_1}
+#+end_math
+#+end_details
+
+** Pullbacks upstairs are pullbacks downstairs
+:PROPERTIES:
+:CUSTOM_ID: pullbacks-upstairs-are-pullbacks-downstairs
+:END:
+
+Let $p$ be a fibration, and consider a commuting square whose opposite sides $h$ and $k$ are Cartesian. It is a pullback precisely when its
+shadow is.
+
+#+begin_image latex
+\begin{tikzcd}[ampersand replacement=\&]
+   U \PB \rar["h"] \dar["g"{left}] \& X \dar["f"]
+\\ V \rar["k"{below}] \& Y
+\end{tikzcd}
+$\qquad\iff\qquad$
+\begin{tikzcd}[ampersand replacement=\&]
+   p\,U \PB \rar["p\,h"] \dar["p\,g"{left}] \& p\,X \dar["p\,f"]
+\\ p\,V \rar["p\,k"{below}] \& p\,Y
+\end{tikzcd}
+#+end_image
+
+#+begin_details Proof
+(⇐) Let $a : W → X$ and $b : W → V$ have $f ∘ a = k ∘ b$. Downstairs, there is a unique $w$ with $p\,h ∘ w = p\,a$ and $p\,g ∘ w = p\,b$.
+So the only candidate is $m = \raise{w}{a}{h}$. It remains to see that $g ∘ m = b$, by Unique for $k$: the shadows agree, by our choice of
+$w$; and $k ∘ g ∘ m = f ∘ h ∘ m = f ∘ a = k ∘ b$.
+
+(⇒) Let $a : I → p\,X$ and $b : I → p\,V$ have $p\,f ∘ a = p\,k ∘ b$. Lift $a$ to a Cartesian $\bar{a} : \re{a}(X) → X$, then form
+$\bar{b} = \raise{b}{f ∘ \bar{a}}{k}$. Upstairs, there is a unique $m$ with $h ∘ m = \bar{a}$ and $g ∘ m = \bar{b}$; so $p\,m$ is as desired. If $w$
+is another such arrow, then $\raise{w}{\bar{a}}{h}$ satisfies both equations of $m$, the second by Unique for $k$; hence it is $m$, and
+$w = p\,m$.
+#+end_details
+
+* Examples, from the silly to the sublime
+:PROPERTIES:
+:CUSTOM_ID: examples-from-the-silly-to-the-sublime
+:END:
+
+Extreme cases show what a definition is made of.
++ $\Id : \B → \B$ :: The two rows of the diagram are one row, so $f = u$ and the red arrow is $w$.
++ $\B → 1$ :: The bottom row vanishes. We need an arrow into $Y$, knowing nothing but $Y$; the only choice is $\Id_Y$. The one fibre
+  is all of $\B$: a category is a family of categories, indexed by a point.
++ $\mathsf{fst} : \B × \C → \B$ :: The lifting of $u$ at $(J, C)$ is $(u, \Id_C)$, and the raise of $w$ is $(w, \mathsf{snd}\, g)$. Every fibre is $\C$: this is
+  a constant family.
+
+** Families of objects
+:PROPERTIES:
+:CUSTOM_ID: families-of-objects
+:END:
+
+For any category $\C$, let $\mathsf{Fam}(\C)$ have as objects the families $(X_i)_{i ∈ I}$ of objects of $\C$; and as arrows
+$(X_i)_{i ∈ I} → (Y_j)_{j ∈ J}$, the pairs of a function $u : I → J$ and arrows $f_i : X_i → Y_{u(i)}$. The functor
+$\mathsf{Fam}(\C) → \Set$ that keeps only the index set is a fibration: the lifting of $u : I → J$ at $(Y_j)_{j ∈ J}$ is the family
+$(Y_{u(i)})_{i ∈ I}$, with every $f_i$ an identity. The fibre over $I$ is $\C^I$, the families indexed by $I$; and an arrow is
+Cartesian precisely when every $f_i$ is an isomorphism.
+
+** Arrows, by their targets
+:PROPERTIES:
+:CUSTOM_ID: arrows-by-their-targets
+:END:
+
+Let $\B^→$ have the arrows of $\B$ as objects, and commuting squares as arrows. For the functor $\mathsf{tgt} : \B^→ → \B$,
++ the fibre over $I$ is the slice category $\B/I$;
++ the Cartesian arrows are precisely the pullback squares; and so,
++ *$\mathsf{tgt}$ is a fibration precisely when $\B$ has all pullbacks.*
+
+This is where our green and red squares came from. For sets, families and functions into the index set are equivalent,
+$\mathsf{Fam}(\Set) ≃ \Set^→$, yet the first re-indexes by composition and the second by pullback. *Substitution is both composition and pullback,
+depending on your perspective.*
+
+** Subobjects, and a picture of truth
+:PROPERTIES:
+:CUSTOM_ID: subobjects-and-a-picture-of-truth
+:END:
+
+Injections are pullback stable, so we may restrict the previous example to them: sending a subset $A ⊆ I$ to $I$ is a fibration, whose
+fibre over $I$ is the poset of subsets of $I$, and whose re-indexing is the preimage. It is the fibration of /predicates/.
+
+Here too, substitution is also composition. A subset of $I$ is a function $I → 𝟚$, and its preimage along $u$ is that function after $u$.
+Graphs work alike, yet the graph of truth values is more interesting than $𝟚$:
+
+#+begin_image latex
+\def\YEScolor{green!60!black}
+\def\NOcolor{red!60!black}
+-----
+\begin{tikzcd}[column sep=large]
+{\color{\YEScolor}\bullet^{yes}} \ar[loop left, "yes"{\YEScolor}, \YEScolor] \ar[loop below, "no"{\NOcolor}, \NOcolor] \rar["no"{\NOcolor}, bend left, \NOcolor]
+& {\color{\NOcolor} \bullet^{no}} \lar["no"{\NOcolor}, bend left, \NOcolor] \ar[loop below, "no"{\NOcolor}, \NOcolor]
+\end{tikzcd}
+#+end_image
+
+A subgraph of $G$ is a graph map from $G$ to this one: a vertex goes to $yes$ when it is in the subgraph, and so does an edge. There are two
+loops at $yes$, since an edge may be missing though both of its ends are present.
+
+** Forgetful functors, and the general pattern
+:PROPERTIES:
+:CUSTOM_ID: forgetful-functors-and-the-general-pattern
+:END:
+
+*If 𝒬's depend on 𝒫's, and we may substitute along maps of 𝒫's, then 𝒬's are fibred over 𝒫's; and the fibre over a 𝒫 is all 𝒬's that depend
+on it.*
+
+| These …                     | … are fibred over these | by re-indexing along $u$ thus            |
+|-----------------------------+-------------------------+------------------------------------------|
+| Categories                  | Sets of objects         | $x → x'$ is $u\,x → u\,x'$               |
+| Vector spaces               | Fields                  | Restrict the scalars                     |
+| Models                      | Signatures              | Interpret a symbol as its translation is |
+| Signatures                  | Sets of types           | Rename the types                         |
+
+Fibrations thus layer structures, by making explicit what depends on what.
+
+** Groups, and monotone functions
+:PROPERTIES:
+:CUSTOM_ID: groups-and-monotone-functions
+:END:
+
+A group is a category with one object, all of whose arrows are isomorphisms; and so are Cartesian. Hence, a group homomorphism is a fibration
+precisely when each arrow has /something/ above it; i.e., when it is surjective.
+
+A poset is a category with at most one arrow between any two objects. A monotone function $p$ is a fibration precisely when, for each $z$
+and each $i ≤ p\,z$, there is some $y ≤ z$ with $p\,y = i$, such that $x ≤ y$ for every $x ≤ z$ having $p\,x ≤ i$. In short: the best
+approximation of $z$, with shadow $i$.
+
+* Choosing liftings: from fibrations to indexed categories, and back
+:PROPERTIES:
+:CUSTOM_ID: choosing-liftings-from-fibrations-to-indexed-categories-and-back
+:END:
+
+A definition says that liftings exist; it does not say which. Suppose we /choose/ one for each $u : I → J$ and each $Y$ above $J$, and write it
+$\lift{u}{Y} : \re{u}(Y) → Y$. Such a choice is a /cleavage/, and a fibration having one is /cloven/.
+
+Then each $u : I → J$ gives a functor $\re{u} : \E_J → \E_I$ between the fibres, the other way around. On a vertical arrow $f : X → Y$, it is
+the dashed arrow that completes the square, whose definition the bracket writes for us:
+
+#+begin_image latex
+\begin{tikzcd}[column sep=large]
+   u^*(X) \rar[green, "\overline{u}_X"] \dar[dashed, red, "u^*(f)"{left}] & X \dar["f"]
+\\ u^*(Y) \rar[green, "\overline{u}_Y"{below}] & Y
+\end{tikzcd}
+#+end_image
+
+#+begin_math
+\re{u}(f) \;=\; \raise{\Id}{f ∘ \lift{u}{X}}{\lift{u}{Y}}   blue:<<Reindexing>>
+#+end_math
+
+These functors have as many names as they have uses: re-indexing, substitution, relabelling, inverse image, change of base, and pullback functors.
+
+What of $\re{u}(\re{v}(Z))$ and $\re{(v ∘ u)}(Z)$? Both are the source of a Cartesian arrow into $Z$ above $v ∘ u$, so they are isomorphic, yet they
+need not be equal. Already for sets, pulling back along the identity turns $X$ into a set of /pairs/. When equality does hold, and
+likewise for identities, the cleavage is /split/. The family fibration is split, for it re-indexes by composition. On the other hand,
+consider $ℤ → ℤ_n$, for $n > 1$: a splitting would be a homomorphism $ℤ_n → ℤ$ choosing a representative of each remainder, but the only
+homomorphism is constantly 0. So this fibration has liftings, yet has no well-behaved choice of them.
+
+To summarise: a cloven fibration over $\B$ yields a family of categories $\E_I$ and functors $\re{u}$, that respect composition up to coherent
+isomorphism. This is an /indexed category/, or pseudo-functor, $\B^{op} → \mathcal{C}at$. Conversely, the *Grothendieck construction* glues such a
+family into one category over $\B$:
++ an object is a pair $(I, X)$, with $X$ in the category at $I$; and
++ an arrow $(I, X) → (J, Y)$ is a pair of $u : I → J$ and $f : X → \re{u}(Y)$.
+
+We have already proved that nothing is lost: every arrow upstairs is a vertical one followed by a lifting, so
+#+begin_math
+\E(X, Y) \;≅\; \sum_{u \,:\, p\,X → p\,Y} \E_{p\,X}(X, \re{u}(Y))
+#+end_math
+
+This is the asparagus again: a function into $I$ is a family of sets; a fibration over $\B$ is a family of categories.
+
+** Discrete fibrations: families of sets
+:PROPERTIES:
+:CUSTOM_ID: discrete-fibrations-families-of-sets
+:END:
+
+When each $u : I → p\,Y$ has exactly one arrow above it with target $Y$, no best need be chosen, and $p$ is a /discrete/ fibration: its fibres have only
+identity arrows. That is, an arrow upstairs is precisely a target upstairs with an arrow downstairs; which is, yet again, a pullback:
+
+#+begin_image latex
+\def\tgt{\mathsf{tgt}}
+\def\Mor{\mathsf{Mor}\,}
+\def\Obj{\mathsf{Obj}\,}
+-----
+\begin{tikzcd}
+   \Mor \mathbb{E} \arrow[r, "\tgt"] \arrow[d, "p"{left}] \PB & \Obj \mathbb{E} \arrow[d, "p"]
+\\ \Mor \mathbb{B} \arrow[r, "\tgt"{below}]                   & \Obj \mathbb{B}
+\end{tikzcd}
+#+end_image
+
+Discrete fibrations over $\B$ correspond to functors $\B^{op} → \Set$. By way of example, $\B/I → \B$, which keeps the source of an arrow
+into $I$, corresponds to the functor $\B(-, I)$.
+
+* Opfibrations: the same story, forwards
+:PROPERTIES:
+:CUSTOM_ID: opfibrations-the-same-story-forwards
+:END:
+
+A fibration answers: “here is a thing over $J$, and an arrow /into/ $J$; what is the best thing over its source?” Let us ask the forwards question
+instead: we have a thing $X$ over $I$, its shadow changes by $u : I → J$, so how should $X$ change?
+
+An arrow $f : X → Y$ is *opcartesian* when for every $g : X → Z$ and every $w$ with $p\,g = w ∘ p\,f$, there is a unique $h : Y → Z$ above $w$ with
+$h ∘ f = g$. The functor $p$ is an *opfibration* when every $u : p\,X → J$ has an opcartesian arrow above it, with source $X$. The slogan stands,
+word for word: *for any green, there is a purple above it, such that for any blue, there is a unique red.*
+
+#+begin_image latex
+\begin{tikzcd}
+    {\color{green} X}  \dar[squiggly, green, "p"{left}]
+                      \arrow[rr, bend left, "g", blue]
+                      \rar[purple, "f"]
+    & {\color{purple} Y} \dar[squiggly, purple, "p"] \rar[dashed, red, "h"]
+    & {\color{blue} Z} \dar[squiggly, blue, "p"]
+\\
+   {\color{green} I} \rar[green, "u"]
+                    \arrow[rr, bend right, "p\,g"{below}, blue]
+   & {\color{green} J} \rar[blue, "w"]
+   & {\color{blue} K}
+\end{tikzcd}
+#+end_image
+
+Since $p : \E → \B$ is an opfibration precisely when $p^{op} : \E^{op} → \B^{op}$ is a fibration, all of our theorems hold here, at no
+cost: opcartesian liftings are unique up to a vertical isomorphism, they compose, they paste, and every arrow is an opcartesian one
+followed by a vertical one. Choosing liftings now yields functors $u_! : \E_I → \E_J$ in the /same/ direction as $u$: we /push forward/, rather
+than pull back.
+
+** Some opfibrations
+:PROPERTIES:
+:CUSTOM_ID: some-opfibrations
+:END:
+
+| Functor                               | A fibration …               | An opfibration …                             |
+|---------------------------------------+-----------------------------+----------------------------------------------|
+| $\mathsf{fst} : \B × \C → \B$         | always                      | always                                       |
+| A group homomorphism                  | when surjective             | when surjective                              |
+| $\mathsf{src} : \B^→ → \B$            | always, by $Y ∘ u$          | when $\B$ has pushouts                       |
+| $\mathsf{tgt} : \B^→ → \B$            | when $\B$ has pullbacks     | always, by $u ∘ X$                           |
+| $\mathsf{Fam}(\C) → \Set$             | always, by $Y_{u(i)}$       | when $\C$ has sums, by $∑_{u(i) = j} X_i$    |
+
+Let us verify that $\mathsf{tgt}$ is always an opfibration. An object above $I$ is an arrow $α : A → I$. The lifting of $u : I → J$ is the
+square from $α$ to $u ∘ α$ whose top is $\Id_A$ and whose bottom is $u$. Now, let $g = (g_1, g_2)$ be a square from $α$ to some $γ$, with $g_2 = w ∘ u$:
+#+begin_math
+\mathsf{tgt}\, h = w \;∧\; h ∘ (\Id, u) = g
+≡{ squares compose component by component }
+h_2 = w \;∧\; h_1 = g_1 \;∧\; w ∘ u = g_2
+≡{ the last conjunct is our assumption }
+h = (g_1, w)
+#+end_math
+This $h$ is indeed a square, from $u ∘ α$ to $γ$, since $γ ∘ g_1 = g_2 ∘ α = w ∘ (u ∘ α)$.
+
+** Both at once: quantifiers
+:PROPERTIES:
+:CUSTOM_ID: both-at-once-quantifiers
+:END:
+
+When $p$ is both a fibration and an opfibration, called a /bifibration/, we may push and pull along the same $u : I → J$. For $X$ above $I$ and $Y$ above
+$J$:
+#+begin_math
+\E_J(u_!(X), Y)
+≅{ $X → u_!(X)$ is opcartesian above $u$ }
+\{ g : X → Y \mid p\,g = u \}
+≅{ $\re{u}(Y) → Y$ is Cartesian above $u$ }
+\E_I(X, \re{u}(Y))
+#+end_math
+
+*Pushing forward is left adjoint to pulling back.* In the fibration of subsets, $\re{u}$ is the preimage and $u_!$ is the direct image, so this reads
+$u(X) ⊆ Y \;≡\; X ⊆ u^{-1}(Y)$. When $u$ is a projection, $u_!$ is existential quantification: substitution has ∃ as its left adjoint. (It has ∀ as its right
+adjoint, but that is another story, for an article on Galois connections.)
+
+* What are they good for?
+:PROPERTIES:
+:CUSTOM_ID: what-are-they-good-for
+:END:
+
+New fibrations from old:
++ /Composition./ If $p : \E → \B$ and $q : \B → \mathbb{A}$ are fibrations, then so is $q ∘ p$: lift along $q$, then lift the result along $p$.
++ /Change of base./ The pullback of a fibration along any functor is a fibration. So “a signature” may be defined tersely: pull the family fibration
+  $\mathsf{Fam}(\Set) → \Set$ back along $T ↦ T^{\ast} × T$; i.e., for each list of input types and each output type, have a set of function symbols.
+
+Moreover, fibrations explain why the product of two groups is built upon the product of their sets, and why so many limits of structured things are
+computed by first forgetting the structure. By way of example, let $\B$ have products, and let each fibre of $p$ have products $∧$ that re-indexing
+preserves. Then $\E$ has products: form the product of the shadows, re-index both objects to live above it, and combine them there.
+#+begin_math
+X × Y \;=\; \re{\mathsf{fst}}(X) \;∧\; \re{\mathsf{snd}}(Y) \quad\text{ above }\quad p\,X × p\,Y
+#+end_math
+
+#+begin_details Proof
+Arrows from $Z$ into the right side, above some $\langle k, l \rangle$, are vertical arrows from $Z$ into its re-indexing along $\langle k, l \rangle$. Since
+re-indexing preserves $∧$, and respects composition up to isomorphism, that is $\re{k}(X) ∧ \re{l}(Y)$. So they are pairs of vertical arrows
+$Z → \re{k}(X)$ and $Z → \re{l}(Y)$; i.e., an arrow $Z → X$ above $k$, and an arrow $Z → Y$ above $l$.
+#+end_details
+
+The same recipe gives all limits: take the limit downstairs, re-index the whole diagram into the fibre above it, and take the limit there. Dually,
+an opfibration gives us colimits.
+
+* Further reading
+:PROPERTIES:
+:CUSTOM_ID: further-reading
+:END:
+
+This article began as my notes, from the summer of 2020, on the works below.
++ Maarten Fokkinga, [[http://maartenfokkinga.github.io/utwente/mmf92b.pdf][/A Gentle Introduction to Category Theory ---the calculational approach/]]. The notation, the names of the laws, and the
+  calculational proofs are heavily inspired by his; [[https://maartenfokkinga.github.io/utwente/][his homepage]] has much more. I cannot recommend it enough!
++ Bart Jacobs, /Categorical Logic and Type Theory/, chapter 1. The route from families, to substitution, to fibrations is his; as are the example of
+  signatures and the “general pattern”.
++ Robert Goldblatt, /Topoi: The Categorial Analysis of Logic/, chapter 4. Bundles, stalks, germs, and the asparagus.
++ Michael Barr and Charles Wells, /Category Theory for Computing Science/, chapter 12. A gentle account, by way of monoids and groups.
++ Jean Bénabou, /Fibered categories and the foundations of naive category theory/. Why prefer fibrations to pseudo-functors.
