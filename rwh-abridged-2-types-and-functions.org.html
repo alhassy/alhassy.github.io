@@ -1,0 +1,265 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>rwh-abridged-2-types-and-functions.org</title>
+  </head>
+  <body style="color: #383a42; background-color: #fafafa;">
+    <pre>
+#+title: <span style="font-weight: bold;">RWH Abridged :: 2 Types and Functions
+</span>#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+<span style="color: #a0a1a7;">#+modified: 2017-09-05 Tue</span>
+<span style="color: #a0a1a7;">#+filetags: real-world-haskell haskell types</span>
+<span style="color: #a0a1a7;">#+fileimage: real-world-haskell-cover.jpg 200 263</span>
+<span style="color: #a0a1a7;">#+description: We discuss the importance of typing, side-effects, lazy evaluation, and polymorphism; occasionally making comparisons with C#.</span>
+
+<span style="color: #a0a1a7;">#+begin_center
+</span>&#8592; <span style="text-decoration: underline;"><a href="file:rwh-abridged-1-getting-started.org">RWH Abridged :: 1 Getting Started</a></span>
+<span style="color: #a0a1a7;">#+end_center
+</span>
+<span style="color: #0184bc; font-weight: bold;">* Abstract </span><span style="color: #0184bc; font-weight: bold;">:ignore:</span>
+
+We discuss the importance of typing, side-effects whose absence give possible efficiency
+theorems, evaluation schemes allowing infinite structures, and functions that can act on arbitrary types.
+Occasionally making comparisons with the =C#= language.
+
+Essentially, we briefly summarise some parts of the second chapter of
+<span style="text-decoration: underline;"><a href="http://book.realworldhaskell.org/read/">Real World Haskell</a></span>.
+
+<span style="color: #0184bc; font-weight: bold;">* Why care about types</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">why-care-about-types</span>
+<span style="font-weight: bold;">:END:</span>
+
+Every expression and function in Haskell has a <span style="font-style: italic;">/type/</span>. For example, =True= has type =Bool= while ="foo"= has
+type =String=. The type of a value indicates that it shares certain properties with other values of the same
+type. In particular, there are operations that only make sense for values of a certain type. For example, we
+can add a pair of numbers and =or= a pair of Booleans, but it makes no sense ---that is, it is generally
+undefined--- to =or= a number with a Boolean.
+
+Whenever you have some items for which an operation is sensible only when they satisfy a property then you may
+benefit by introducing a new type consisting of those items that satisfy the necessary property.
+
+For example, we can catenate paths in a graph if the source of one is the target of the other: If we have a
+path in a graph from a node =x= to a node =y= and another path from node =y= to node =z= we can catenate them
+to obtain a path from =x= to =z=. Rather than consider paths and check the compatibility condition to assert
+the result is a valid path, we can simply introduce paths between nodes and define catenation as an operation
+on such paths. ( This is the &#8220;Category of paths over a graph&#8221;. )
+
+Type systems give us <span style="font-style: italic;">/abstraction/</span> ---this cannot be overstated! The benefit of introducing abstraction is
+that it lets us forget or ignore low-level details.
+
+If I know that a value in my program is a string, I don't have to know the intricate details of how strings
+are implemented ---whether it be an array or a linked list of characters or what have you. I can just assume that my string is going to behave like all other strings I've worked with before. So, <span style="font-style: italic;">/a type is a simple form of
+interfacing/</span>.
+
+At the lowest level, a computer is concerned with bytes, with barely any additional structure. <span style="font-style: italic;">/A type system
+gives us abstraction/</span> so that we can forget about bytes and treat them as certain values. A type adds meaning
+to plain bytes: It lets us say that &#8220;these bytes are text and those bytes are an airline reservation.&#8221; A type
+system will not allow us to mix up those values.
+
+Programming is a bit like putting pieces into a jigsaw puzzle. A good type system won't let us put a piece of
+the wrong shape wherever we like. Conversely, the lack of a type system, or so called <span style="font-style: italic;">/dynamic type system/</span>,
+means that all the pieces are 1-by-1 squares and always fit (!), so you have to constantly examine the
+resulting picture and check (through testing) whether it is correct.
+
+<span style="color: #8b4513; font-weight: bold;">** Haskell is </span><span style="color: #8b4513; font-weight: bold; font-style: italic;">/strongly/</span><span style="color: #8b4513; font-weight: bold;"> typed</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">haskell-is-strongly-typed</span>
+<span style="font-weight: bold;">:END:</span>
+
+Haskell will not automatically coerce values from one type to another. Coercion is also known as type casting
+or type conversion. For example, a =C= compiler will automatically and <span style="font-style: italic;">/silently/</span> (!) coerce a value of type
+=int= into a =float= in a context expecting a =float=, but a Haskell compiler will raise a compilation error
+in such a scenario.
+
+We must explicitly coerce types by applying coercion functions. If we want something done, we must say so.
+Unlike other languages, silence does not mean consent to coercion!
+
+We will not &#8220;accidentally&#8221; use a string when a number is expected, since there is no default coercion. We
+side-step such <span style="font-style: italic;">/silent/</span> dangers by being explicit about what we want to accomplish.
+
+<span style="color: #8b4513; font-weight: bold;">** Haskell is </span><span style="color: #8b4513; font-weight: bold; font-style: italic;">/statically/</span><span style="color: #8b4513; font-weight: bold;"> typed</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">haskell-is-statically-typed</span>
+<span style="font-weight: bold;">:END:</span>
+
+Having a <span style="font-style: italic;">/static/</span> type system means that the compiler knows the type of every value and expression at compile
+time, before any code is executed. For example, =True &amp;&amp; 0= may be passable in a C-like language, but not for
+a Haskell compiler: Both arguments of conjunction =&amp;&amp;= must be Boolean.
+
+This feature allows Haskell to use the surrounding code to <span style="font-style: italic;">/infer/</span>, deduce, the type of a variable. In other
+languages, the type system is a burden serving the compiler; in Haskell, it serves <span style="font-style: italic;">/you/</span>. I can open a script
+and write =f x = x + 1= and a Haskell compiler can accurately deduce that =f= takes numeric types to numeric
+types; which we can indicate explicitly as well by, say, =f :: Int -&gt; Int= before the definition of =f=. We
+read =x :: T= as &#8220;&#8203;=x= is of type =T=&#8203;&#8221;; the arrow =-&gt;= is read &#8220;to&#8221;.
+
+In languages such as Python, <span style="font-style: italic;">/duck typing/</span> is common, where an object acts enough like another to be used as a
+substitute for it: If it walks like a duck, and quacks like a duck, then let's call it a duck.
+
+It is the combination of strong and static typing that results in Haskell code often having fewer trivial bugs
+than that of another language. Indeed such systems help to ensure the absence of runtime type errors.
+
+<span style="color: #0184bc; font-weight: bold;">* Purity : the case for being explicit yet again</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">purity-the-case-for-being-explicit-yet-again</span>
+<span style="font-weight: bold;">:END:</span>
+
+A <span style="font-style: italic;">/side effect/</span> introduces a dependency between the global state of the system and the behaviour of a
+function. For example, in an imperative language, consider a method that reads and returns the value of a
+global variable. If some other code can modify that global variable, then the result of a particular
+application of that method depends on the current value of the global variable. The method has a side effect,
+even though it never modifies the variable itself.
+
+Side effects are essentially invisible inputs to, or outputs from, methods. In Haskell, the default is for
+functions to <span style="font-style: italic;">/not/</span> have side effects: The result of a function depends only on the inputs that we explicitly
+provide. Such functions are called <span style="font-style: italic;">/pure/</span>; methods with side effects are <span style="font-style: italic;">/impure/</span>.
+
+In an imperative language, such as =C#=, one may explicitly mark a function as =Pure=, otherwise it is assumed
+impure and this is the case in a usual imperative language. Incidentally, pure functions are less common and
+so not the default. Whereas in Haskell, it is the other way around: All functions are by-default pure since
+they are the more common utility and impure functions are indicated by their type, say by the words =IO=
+appearing in the type somewhere.
+
+<span style="color: #0184bc; font-weight: bold;">* Variables: names versus references</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">variables-names-versus-references</span>
+<span style="font-weight: bold;">:END:</span>
+
+In an imperative setting, a variable identifies a memory location and so its contents can be altered with
+time. In a functional setting, a variable is an <span style="font-style: italic;">/alias/</span> for an expression and serves as an abbreviation for
+the sake of clarity and to avoid having to write out the entire expression in full each time it is used. In
+Haskell, a function is also a variable and so it is treated similarly. Such an alias, or naming, can only be
+bound to one expression.
+
+In a functional setting, once we've bound a variable to an expression, we know that we can always substitute
+it for that expression, because it will not change. This notion of substitutability does not hold in general
+in imperative programs since, for example, the code =g( f(), f() )= cannot be replaced with
+=let x = f() in g(x, x)= since the two calls to =f= may have side-effects such as altering global state or
+printing output, which may not be the same as if doing =f= once.
+
+<span style="color: #0184bc; font-weight: bold;">* Conditionals : the necessity of </span><span style="color: #0184bc; font-weight: bold;">=else=</span><span style="color: #0184bc; font-weight: bold;"> is only sensible</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">conditionals-the-necessity-of-else-is-only-sensible</span>
+<span style="font-weight: bold;">:END:</span>
+
+Suppose you wish to define a notion of <span style="font-style: italic;">/conditional expressions/</span> for any type. In pseudo-Haskell notation,
+in-fact this is close to Agda notation,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>if_then_else_ :: &#8704;{type a} &#8594; Bool &#8594; a &#8594; a &#8594; a
+if True  then t else f = t
+if False then t else f = f
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Functional programs are expression-oriented and so the branches of the conditional must have the same type for
+the conditional to be sensible. Indeed, what sensible type does one assign to something like
+=if b then 1 else "apple"=? If =b= is true this is a number, otherwise it is a string. Hence, we cannot
+<span style="font-style: italic;">/statically/</span> assign it a type and as such any context in which it appears would also need to consider the
+cases of the result being a number or a string ---even though it may always be one and not the other! ( That
+is, when =b= is constant. )
+
+In an imperative language, it can make sense to omit the =else= branch from a conditional, since there one is
+working with <span style="font-style: italic;">/statements/</span>, or commands. In such a case, the &#8220;missing else&#8221; is implicitly defined to be the
+empty statement, called =skip= or simply =;= in most =C=-based languages.
+
+( In an imperative program, commands can be composed by sequencing which has the empty statement as unit and
+so form a monoid. For a monoid =(M, &#8853;, e)=, we can define an =else=-less conditional:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>if_then_ :: &#8704;{monoid (m, &#8853;, e) } &#8594; Bool &#8594; m &#8594; m
+if b then t = if b then t else e
+<span style="color: #a0a1a7;">#+end_src
+</span>
+The monoid structure ensures we have a default element of our type, namely =e=, to use when the condition does
+not hold. In-fact the monoid structure is a bit overkill, it suffices to just request a function
+=default :: &#8704;{nonempty type a} &#8594; a= and we can use that in-place of =e=. Such a function is used in =C#= for
+whenever one wants a default value for a type. )
+
+<span style="color: #0184bc; font-weight: bold;">* Lazy Evaluation</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">lazy-evaluation</span>
+<span style="font-weight: bold;">:END:</span>
+
+In most languages, the arguments to a method are evaluated first and then the method is applied; this is
+<span style="font-style: italic;">/strict evaluation/</span>. Haskell, on the other hand, is <span style="font-style: italic;">/non-strict/</span>: It evaluates arguments on a need-by-basis,
+possibly never evaluating them at all! For example, defining the function =f b n = if b then 0 else n= and
+then calling it with arguments =0 &lt; 1= and the length of the infinite list =[1..]= we have
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>  f (0 &lt; 1) (length [1..])
+=   { rewrite via definition }
+  if (0 &lt; 1) then 0 else length [1..]
+=   { conditional can only be simplified further if we simplify the guard }
+  if True then 0 else length [1..]
+=   { conditional with True guard selects then-branch }
+  0
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that we never evaluated =length [1..]= since it was never needed! Which is great, since we can never compute the length of an infinite list in finite time anyways!
+
+Haskell creates a &#8220;promise&#8221; that when the value of a sub-expression is needed, it can compute it. The record
+type that is used to track an un-evaluated expression is known as a
+<span style="text-decoration: underline;"><a href="http://typeocaml.com/2014/11/13/magic-of-thunk-lazy/">thunk</a></span>.
+
+However, such a lazy evaluation scheme has some surprises when working with IO. For example, suppose you
+request input and bind it to some variable, then if you never use that variable for anything, it is never
+actually evaluated and so the actual request never occurs! More on this later.
+
+<span style="color: #0184bc; font-weight: bold;">* Polymorphism</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">polymorphism</span>
+<span style="font-weight: bold;">:END:</span>
+
+When a function's signature has variables in its signature, indicating that some of its arguments can be of
+any type, we call the function <span style="font-style: italic;">/polymorphic/</span>. The prefix <span style="font-style: italic;">/poly/</span> means <span style="font-style: italic;">/many/</span> and <span style="font-style: italic;">/morph/</span> means <span style="font-style: italic;">/form/</span>; so such
+functions have <span style="font-style: italic;">/many-forms of usage/</span>.
+
+In Haskell, (type) variables always start with a lowercase letter, whereas concrete types are distinguished by
+having their names start with a capital case letter.
+
+Haskell supports <span style="font-style: italic;">/parametric polymorphism/</span>: Types may have parameters that we can later bind to concrete
+types. Not only does the implementing code not care what the concrete type is, but <span style="font-style: italic;">/it has no way to find out
+what the real type is/</span>, or manipulate a value of that type. It cannot create a value; nor can it inspect one.
+All it can do is treat it as a fully abstract black-box.
+
+For example, consider a function that takes a list of any type, denoted =[a]=, and returns an element of that
+type =a=. Such a function has type =[a] -&gt; a=. If the list is empty, then we can not do anything to obtain a
+value of type =a= and so such a function cannot be defined on empty lists ---we have no =default= as in =C#=
+to obtain a value of the type parameter. If the list is non-empty, then it is of the form =x : xs=, that is an
+element of type =a= followed by another list of type =[a]=. At this point we can simply return =x= or continue
+to look at =xs= and pick an element from there. Hence, the <span style="font-style: italic;">/only/</span> functions of type =[a] -&gt; a= are the array
+indexing functions =[x&#8320;, x&#8321;, &#8230;, x&#8345;&#8331;&#8321;] &#8614; x&#7522;= for some =i=.
+
+As seen, parametric polymorphism means that the implementation of a function can only have a particular form
+due to the typing.
+
+In contrast, other languages such as =C#= provide <span style="font-style: italic;">/subtype polymorphism/</span> and allow one to inspect the abstract
+type. For example, using the =is= and =as= keywords in =C#= we can check if the type =a= is a subtype of a
+numeric type, or if it implements a particular interface, and if so cast the elements to be such and then
+after indexing to obtain an element from the list, we can perform any numeric operation or by-pass the
+indexing altogether and simply perform some numeric computation fully unrelated to the abstract type.
+
+This latter kind of polymorphism scheme promises less about the implementation than the previous parametric
+scheme. Furthermore, the previous kind of polymorphism gives us
+<span style="text-decoration: underline;"><a href="https://people.mpi-sws.org/~dreyer/tor/papers/wadler.pdf">theorems for free</a></span> that allow us to replace code
+segments with possibly more efficient versions! For example, from the type =p :: [a] -&gt; [b]= we know that
+=p . map f = map f . p=: We may relabel the elements of a list via a given function =f :: a -&gt; b= by the call
+=map f= then run our computation =p=, or equivalently run =p= first and then relabel. In some circumstances it
+is preferable to do one over the other. All parametric polymorphic functions come with similar assurances! How
+cool is that!
+
+Such free theorems reflect the idea that <span style="font-style: italic;">/the definition of a polymorphic function is natural/</span> in that
+relabelling elements before or after the natural computation does not matter since the operation makes no
+inspection of the element-type in question and so can only duplicate, index, or rearrange elements ---in the
+case of lists, that is.
+
+Of-course this is only guaranteed since we only allow <span style="font-style: italic;">/pure/</span> functions!
+
+<span style="color: #a0a1a7;">#+begin_center
+</span>&#8592; <span style="text-decoration: underline;"><a href="file:rwh-abridged-1-getting-started.org">RWH Abridged :: 1 Getting Started</a></span>
+<span style="color: #a0a1a7;">#+end_center
+</span></pre>
+  </body>
+</html>

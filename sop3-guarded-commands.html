@@ -1,0 +1,921 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<!-- 2026-12-28 Mon 00:19 -->
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoP3: Guarded Commands</title>
+<meta name="author" content="Musa Al-hassy" />
+<meta name="description" content="This post discusses the addition of guarded commands to the small imperative language we've been working on so far." />
+<meta name="generator" content="Org Mode" />
+<style type="text/css">
+  #content { max-width: 60em; margin: auto; }
+  .title  { text-align: center;
+             margin-bottom: .2em; }
+  .subtitle { text-align: center;
+              font-size: medium;
+              font-weight: bold;
+              margin-top:0; }
+  .todo   { font-family: monospace; color: red; }
+  .done   { font-family: monospace; color: green; }
+  .priority { font-family: monospace; color: orange; }
+  .tag    { background-color: #eee; font-family: monospace;
+            padding: 2px; font-size: 80%; font-weight: normal; }
+  .timestamp { color: #bebebe; }
+  .timestamp-kwd { color: #5f9ea0; }
+  .org-right  { margin-left: auto; margin-right: 0px;  text-align: right; }
+  .org-left   { margin-left: 0px;  margin-right: auto; text-align: left; }
+  .org-center { margin-left: auto; margin-right: auto; text-align: center; }
+  .underline { text-decoration: underline; }
+  #postamble p, #preamble p { font-size: 90%; margin: .2em; }
+  p.verse { margin-left: 3%; }
+  pre {
+    border: 1px solid #e6e6e6;
+    border-radius: 3px;
+    background-color: #f2f2f2;
+    padding: 8pt;
+    font-family: monospace;
+    overflow: auto;
+    margin: 1.2em;
+  }
+  pre.src {
+    position: relative;
+    overflow: auto;
+  }
+  pre.src:before {
+    display: none;
+    position: absolute;
+    top: -8px;
+    right: 12px;
+    padding: 3px;
+    color: #555;
+    background-color: #f2f2f299;
+  }
+  pre.src:hover:before { display: inline; margin-top: 14px;}
+  /* Languages per Org manual */
+  pre.src-asymptote:before { content: 'Asymptote'; }
+  pre.src-awk:before { content: 'Awk'; }
+  pre.src-authinfo::before { content: 'Authinfo'; }
+  pre.src-C:before { content: 'C'; }
+  /* pre.src-C++ doesn't work in CSS */
+  pre.src-clojure:before { content: 'Clojure'; }
+  pre.src-css:before { content: 'CSS'; }
+  pre.src-D:before { content: 'D'; }
+  pre.src-ditaa:before { content: 'ditaa'; }
+  pre.src-dot:before { content: 'Graphviz'; }
+  pre.src-calc:before { content: 'Emacs Calc'; }
+  pre.src-emacs-lisp:before { content: 'Emacs Lisp'; }
+  pre.src-fortran:before { content: 'Fortran'; }
+  pre.src-gnuplot:before { content: 'gnuplot'; }
+  pre.src-haskell:before { content: 'Haskell'; }
+  pre.src-hledger:before { content: 'hledger'; }
+  pre.src-java:before { content: 'Java'; }
+  pre.src-js:before { content: 'Javascript'; }
+  pre.src-latex:before { content: 'LaTeX'; }
+  pre.src-ledger:before { content: 'Ledger'; }
+  pre.src-lisp:before { content: 'Lisp'; }
+  pre.src-lilypond:before { content: 'Lilypond'; }
+  pre.src-lua:before { content: 'Lua'; }
+  pre.src-matlab:before { content: 'MATLAB'; }
+  pre.src-mscgen:before { content: 'Mscgen'; }
+  pre.src-ocaml:before { content: 'Objective Caml'; }
+  pre.src-octave:before { content: 'Octave'; }
+  pre.src-org:before { content: 'Org mode'; }
+  pre.src-oz:before { content: 'OZ'; }
+  pre.src-plantuml:before { content: 'Plantuml'; }
+  pre.src-processing:before { content: 'Processing.js'; }
+  pre.src-python:before { content: 'Python'; }
+  pre.src-R:before { content: 'R'; }
+  pre.src-ruby:before { content: 'Ruby'; }
+  pre.src-sass:before { content: 'Sass'; }
+  pre.src-scheme:before { content: 'Scheme'; }
+  pre.src-screen:before { content: 'Gnu Screen'; }
+  pre.src-sed:before { content: 'Sed'; }
+  pre.src-sh:before { content: 'shell'; }
+  pre.src-sql:before { content: 'SQL'; }
+  pre.src-sqlite:before { content: 'SQLite'; }
+  /* additional languages in org.el's org-babel-load-languages alist */
+  pre.src-forth:before { content: 'Forth'; }
+  pre.src-io:before { content: 'IO'; }
+  pre.src-J:before { content: 'J'; }
+  pre.src-makefile:before { content: 'Makefile'; }
+  pre.src-maxima:before { content: 'Maxima'; }
+  pre.src-perl:before { content: 'Perl'; }
+  pre.src-picolisp:before { content: 'Pico Lisp'; }
+  pre.src-scala:before { content: 'Scala'; }
+  pre.src-shell:before { content: 'Shell Script'; }
+  pre.src-ebnf2ps:before { content: 'ebfn2ps'; }
+  /* additional language identifiers per "defun org-babel-execute"
+       in ob-*.el */
+  pre.src-cpp:before  { content: 'C++'; }
+  pre.src-abc:before  { content: 'ABC'; }
+  pre.src-coq:before  { content: 'Coq'; }
+  pre.src-groovy:before  { content: 'Groovy'; }
+  /* additional language identifiers from org-babel-shell-names in
+     ob-shell.el: ob-shell is the only babel language using a lambda to put
+     the execution function name together. */
+  pre.src-bash:before  { content: 'bash'; }
+  pre.src-csh:before  { content: 'csh'; }
+  pre.src-ash:before  { content: 'ash'; }
+  pre.src-dash:before  { content: 'dash'; }
+  pre.src-ksh:before  { content: 'ksh'; }
+  pre.src-mksh:before  { content: 'mksh'; }
+  pre.src-posh:before  { content: 'posh'; }
+  /* Additional Emacs modes also supported by the LaTeX listings package */
+  pre.src-ada:before { content: 'Ada'; }
+  pre.src-asm:before { content: 'Assembler'; }
+  pre.src-caml:before { content: 'Caml'; }
+  pre.src-delphi:before { content: 'Delphi'; }
+  pre.src-html:before { content: 'HTML'; }
+  pre.src-idl:before { content: 'IDL'; }
+  pre.src-mercury:before { content: 'Mercury'; }
+  pre.src-metapost:before { content: 'MetaPost'; }
+  pre.src-modula-2:before { content: 'Modula-2'; }
+  pre.src-pascal:before { content: 'Pascal'; }
+  pre.src-ps:before { content: 'PostScript'; }
+  pre.src-prolog:before { content: 'Prolog'; }
+  pre.src-simula:before { content: 'Simula'; }
+  pre.src-tcl:before { content: 'tcl'; }
+  pre.src-tex:before { content: 'TeX'; }
+  pre.src-plain-tex:before { content: 'Plain TeX'; }
+  pre.src-verilog:before { content: 'Verilog'; }
+  pre.src-vhdl:before { content: 'VHDL'; }
+  pre.src-xml:before { content: 'XML'; }
+  pre.src-nxml:before { content: 'XML'; }
+  /* add a generic configuration mode; LaTeX export needs an additional
+     (add-to-list 'org-latex-listings-langs '(conf " ")) in .emacs */
+  pre.src-conf:before { content: 'Configuration File'; }
+
+  table { border-collapse:collapse; }
+  caption.t-above { caption-side: top; }
+  caption.t-bottom { caption-side: bottom; }
+  td, th { vertical-align:top;  }
+  th.org-right  { text-align: center;  }
+  th.org-left   { text-align: center;   }
+  th.org-center { text-align: center; }
+  td.org-right  { text-align: right;  }
+  td.org-left   { text-align: left;   }
+  td.org-center { text-align: center; }
+  dt { font-weight: bold; }
+  .footpara { display: inline; }
+  .footdef  { margin-bottom: 1em; }
+  .figure { padding: 1em; }
+  .figure p { text-align: center; }
+  .equation-container {
+    display: table;
+    text-align: center;
+    width: 100%;
+  }
+  .equation {
+    vertical-align: middle;
+  }
+  .equation-label {
+    display: table-cell;
+    text-align: right;
+    vertical-align: middle;
+  }
+  .inlinetask {
+    padding: 10px;
+    border: 2px solid gray;
+    margin: 10px;
+    background: #ffffcc;
+  }
+  #org-div-home-and-up
+   { text-align: right; font-size: 70%; white-space: nowrap; }
+  textarea { overflow-x: auto; }
+  .linenr { font-size: smaller }
+  .code-highlighted { background-color: #ffff00; }
+  .org-info-js_info-navigation { border-style: none; }
+  #org-info-js_console-label
+    { font-size: 10px; font-weight: bold; white-space: nowrap; }
+  .org-info-js_search-highlight
+    { background-color: #ffff00; color: #000000; font-weight: bold; }
+  .org-svg { }
+</style>
+</head>
+<body>
+<div id="content" class="content">
+<div class="header">
+  <a href="https://alhassy.com/" class="logo">Life &amp; Computing Science</a>
+  <br/>
+  <a href="https://alhassy.com/topic-emacs">Emacs &amp; Lisp</a>
+  <a href="https://alhassy.com/topic-programming">Programming</a>
+  <a href="https://alhassy.com/topic-arabic">Arabic</a>
+  <a href="https://alhassy.com/topic-life">Life &amp; Faith</a>
+  <br/>
+  <a href="https://alhassy.com/projects">Projects</a>
+  <a href="https://alhassy.com/about">About</a>
+  <a href="https://alhassy.com/AlBasmala">AlBasmala: How this blog works</a>
+</div><meta name="author" content="Musa Al-hassy"> <meta name="referrer" content="no-referrer"><link href="https://alhassy.com/resources/usual-org-front-matter.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/resources/org-notes-style.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/resources/floating-toc.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/resources/blog-banner.css" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css?family=Amiri" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/resources/arabic.css" rel="stylesheet" type="text/css" /><script defer src="https://alhassy.com/resources/blog.js"></script><link rel="icon" href="https://alhassy.com/resources/favicon.png"><br><center><h1 class="post-title">SoP3: Guarded Commands</h1></center><center><a href="https://alhassy.com/tags.html" title="All tags"> <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 15 16" width="15" height="16"><path fill-rule="evenodd" d="M7.73 1.73C7.26 1.26 6.62 1 5.96 1H3.5C2.13 1 1 2.13 1 3.5v2.47c0 .66.27 1.3.73 1.77l6.06 6.06c.39.39 1.02.39 1.41 0l4.59-4.59a.996.996 0 000-1.41L7.73 1.73zM2.38 7.09c-.31-.3-.47-.7-.47-1.13V3.5c0-.88.72-1.59 1.59-1.59h2.47c.42 0 .83.16 1.13.47l6.14 6.13-4.73 4.73-6.13-6.15zM3.01 3h2v2H3V3h.01z"></path></svg> </a><a href="https://alhassy.com/tag-science-of-programming.html"><img src="https://img.shields.io/badge/-science--of--programming-grey"></a> <a href="https://alhassy.com/tag-agda.html"><img src="https://img.shields.io/badge/-agda-grey"></a> <a href="https://alhassy.com/tag-program-proving.html"><img src="https://img.shields.io/badge/-program--proving-grey"></a></center><center class="post-image"><a href="https://alhassy.com/resources/emacs-birthday-present.png" class="tooltip" title="Image credit https://alhassy.com/resources/emacs-birthday-present.png"><img src="https://alhassy.com/resources/emacs-birthday-present.png" alt="Article image" style="border: 2px solid black;" width="350" height="350" align="top"/></a></center><center><a class="tooltip" title="See the colourised Org source of this article; i.e., what I typed to get this nice webpage" href="sop3-guarded-commands.org.html"><img src="https://alhassy.com/resources/badge-source.svg"></a>&ensp;<a class="tooltip" title="See the various edits to this article over time" href="https://github.com/alhassy/alhassy.github.io/commits/master/sop3-guarded-commands.org"><img src="https://alhassy.com/resources/badge-history.svg"></a>&ensp;<a href="https://www.buymeacoffee.com/alhassy"><img src="https://alhassy.com/resources/badge-buy-me-a-coffee.svg"></a></center><center><small>7 min read</small></center><div id="table-of-contents" role="doc-toc">
+<h2> <a href="javascript:window.scrollTo(0,0)" style="color: black !important; border-bottom: none !important;" class="tooltip" title="Go to the top of the page"> Ξ </a> </h2>
+<div id="text-table-of-contents" role="doc-toc">
+<ul>
+<li><a href="#definition">1. Definition</a></li>
+<li><a href="#examples">2. Examples</a></li>
+<li><a href="#folding">3. Folding</a>
+<ul>
+<li><a href="#semantics">3.1. Semantics</a></li>
+</ul>
+</li>
+<li><a href="#euclidean-algorithm">4. Euclidean Algorithm</a></li>
+</ul>
+</div>
+</div>
+<div class="org-center">
+<p>
+← <a href="sop2-interpreted-function-symbols.html">SoP2: Interpreted Function Symbols</a>
+</p>
+</div>
+
+<p>
+This post discusses the addition of guarded commands to the small imperative language <a href="sop1-assignment.html#examples">we've been working</a> on so far. We build on the previous article, but change the <code>Program</code> grammar to include the new alternative command; likewise for the Hoare triples.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">{-# OPTIONS --no-positivity-check #-}
+
+module SoP3 where
+
+open import MyPrelude hiding  (_⨾_ ; swap ; [_]) renaming (¬_ to NOT ; _&gt;_ to _ℕ&gt;_)
+open ≤-Reasoning using(_≤⟨_⟩_) renaming(begin_ to ≤-begin_ ; _∎ to _≤∎ ; _≡⟨_⟩_ to _=⟨_⟩_)
+open import SoP2 public hiding (module Program ; Program ; ⟦_⟧_⟦_⟧ ; module ⟦_⟧_⟦_⟧)
+</pre>
+</div>
+</div>
+
+<p>
+You might've noticed that we're using a dangerous <code>OPTION</code>, whereas in the past we took workarounds to obtain what we needed. <a href="http://cs.stackexchange.com/a/55674/19724">Positivity</a> checking is important to avoid producing definitions without any normal form, among other things. Our brief usage of it is for semantics, below; which does not <i>seem</i> dangerous..
+</p>
+<div id="outline-container-definition" class="outline-2">
+<h2 id="definition"><span class="section-number-2">1.</span> <a href="#definition">Definition</a></h2>
+<div class="outline-text-2" id="text-definition">
+<p>
+A <i>guarded command</i> is a term of the form <code>B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ</code> where the <code>Bᵢ</code> are conditions and the <code>Sᵢ</code> are programs. Such terms are used for conditionals and loops, and so a program itself has guarded commands in its structure. Thus, the two are mutually defined data.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">-- expected precedence
+infix  7 _≔_ _,_≔₂_,_
+infix  6 _⟶_
+infixr 5 _⨾_
+infixr 4 _▯_
+
+mutual
+  data GuardedCommand : Set₁ where
+    _⟶_ : Expr 𝒫 → Program → GuardedCommand
+    _▯_  : GuardedCommand → GuardedCommand → GuardedCommand
+
+  data Program : Set₁ where
+    skip  : Program
+    abort : Program
+    _⨾_   : Program → Program → Program
+    _≔_      : ∀ {t} → Variable t → Expr t → Program
+    _,_≔₂_,_ : ∀ {s t} → Variable t → Variable s → Expr t → Expr s → Program
+    if_fi do_od : GuardedCommand → Program
+</pre>
+</div>
+</div>
+
+<p>
+Those who realize lists as free monoids might notice that our guarded commands are (nearly) the free semigroup on condition-program pairs.
+</p>
+
+<p>
+The execution behaviour of a set of guarded commands
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">   c₁ ⟶ t₁
+▯  c₂ ⟶ t₂
+⋮
+▯  cₙ ⟶ tₙ
+</pre>
+</div>
+</div>
+
+<p>
+is that if any conditions hold then one is nondeterministically picked and the associated statements are executed &#x2014;afterwhich the loop case begins again. What if none hold? Then the selection aborts and the loop skips.
+</p>
+
+<ul class="org-ul">
+<li>It is to be noted that we ought to consider <code>▯</code> as commutative, i.e., the order of guarded commands is not important.</li>
+
+<li>From the evaluation method described, if we allow empty collections of guarded commands, then <code>if fi</code> and <code>do od</code> are just <code>abort</code> and <code>skip</code>, respectively.</li>
+
+<li>Both Ada and CSP <a href="http://courses.cs.vt.edu/cs5204/sp99/Overheads/PDF/CSPandADA.pdf">use</a> guarded commands. Of course some languages can implement variations on guarded commands: <a href="https://metacpan.org/pod/Commands::Guarded#Guarded-commands-to-the-rescue">Perl example</a>.</li>
+</ul>
+</div>
+</div>
+<div id="outline-container-examples" class="outline-2">
+<h2 id="examples"><span class="section-number-2">2.</span> <a href="#examples">Examples</a></h2>
+<div class="outline-text-2" id="text-examples">
+<p>
+For example,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">max-prog : Program
+max-prog = if Var x ≤ Var y ⟶ z ≔ Var {𝒩} y
+           ▯  Var y ≤ Var x ⟶ z ≔ Var {𝒩} x
+           fi
+</pre>
+</div>
+</div>
+
+<p>
+Here we assign <code>z</code> the greater of <code>x</code> or <code>y</code>, and if they have the same value then it does not matter whether it gets assigned <code>x</code> or <code>y</code>.
+</p>
+
+<p>
+<a href="http://people.cs.nctu.edu.tw/~lwhsu/course/pl/slides/PZ12A.ppt">For a loop example</a>, suppose we are on a grid &#x2014;say representing street intersections&#x2014; and our starting position is <code>(a,b)</code> and our location of interest is <code>(x,y)</code>. Then there are two obvious navigations: drive/move horizontally from <code>a</code> to <code>x</code> then vertically from <code>b</code> to <code>y</code>, or perform these operations the other way around. A less obvious algorithm: randomly move one horizontal or vertical step in the direction of <code>(x,y)</code> until you've reached the correct row or column, then head straight to <code>(x,y)</code>. Notice that this latter algorithm, while clearly correct, does <i>not</i> produce the same path each time due to the randomness for the step directions. In the language, it might look like
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">row, col ≔ a,b;
+add (row, col) to path sequence;
+do row ≠ x → row ≔ row + 1 ; add (row, col) to path sequence
+▯  col ≠ y → col ≔ col + 1 ; add (row, col) to path sequence
+od
+</pre>
+</div>
+</div>
+
+<p>
+Again, note that this is not a ‘(traditional) mathematical function' since for the same inputs it may yield different output sequences!
+</p>
+</div>
+</div>
+<div id="outline-container-folding" class="outline-2">
+<h2 id="folding"><span class="section-number-2">3.</span> <a href="#folding">Folding</a></h2>
+<div class="outline-text-2" id="text-folding">
+<p>
+Guarded command lists, as remarked earlier, are similar to arbitrary lists but do not have a unit for concatenation and so constitute what is known as a semigroup. Anyhow, similar to lists, they come equipped with a fold function:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">-- gcfold(B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ) = (B₁ ⋆ S₁) ⊕ ⋯ ⊕ (Bₙ ⋆ Sₙ) 
+gcfold : ∀ {ℓ} {A : Set ℓ} (_⋆_ : Expr 𝒫 → Program → A) (_⊕_ : A → A → A)
+       → GuardedCommand → A
+gcfold _⋆_ _⊕_ (B ⟶ S) = B ⋆ S
+gcfold _⋆_ _⊕_ (l ▯ r) = gcfold _⋆_ _⊕_ l ⊕ gcfold _⋆_ _⊕_ r
+</pre>
+</div>
+</div>
+
+<p>
+That is, replace all arrows ⟶ with stars ⋆ and all separators ▯ with opluses ⊕ after the arguments have been transformed.
+</p>
+
+<p>
+Note that you'll get wonky things if ⊕ is not associative, due to the parenthesization; so that's something the user of <code>gcfold</code> needs to be aware of. Indeed, the ambient assumption is that <code>(A, ⊕)</code> forms a semigroup, ⊕ is an associative operation on <code>A</code>, and so <code>gcfold</code> turns the semigroup of guarded commands into any other semigroup.
+</p>
+
+<p>
+Some examples,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">-- ∨-guards(B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ) = B₁ ∨ ⋯ ∨ Bₙ
+∨-guards : (Bᵢ⟶Sᵢ : GuardedCommand) → Expr 𝒫
+∨-guards = gcfold (λ B S → B) _∨_
+
+-- ∧¬-guards(B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ) = ¬ B₁ ∧ ⋯ ∧ ¬ Bₙ
+∧¬-guards : GuardedCommand → Expr 𝒫
+∧¬-guards = gcfold (λ B S → ¬ B) _∧_
+-- This' just classically applying DeMorgan to ¬(∨-guards ...)
+
+-- given a collection of guarded commands, we want to easily state propositions about all of them
+--
+-- gc-prop(B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ) = p(B₁,S₁) ∧ ⋯ ∧ p(Bₙ,Sₙ)
+gc-prop : ∀ {ℓ} (p : Expr 𝒫 × Program → Set ℓ) → GuardedCommand → Set ℓ
+gc-prop p = gcfold (λ A B → p (A , B)) _×_
+
+syntax gc-prop (λ ab → c) gc = all ab ∈ gc have c
+</pre>
+</div>
+</div>
+
+<p>
+Note that the above satisfy the aforementioned semigroup proviso in that <code>_∧_ , _∨_, _×_</code> are essentially (classically) associative.
+</p>
+</div>
+<div id="outline-container-semantics" class="outline-3">
+<h3 id="semantics"><span class="section-number-3">3.1.</span> <a href="#semantics">Semantics</a></h3>
+<div class="outline-text-3" id="text-semantics">
+<p>
+The semantics remain unchanged except with the addition of two new constructors.
+</p>
+
+<p>
+Given <code>Q</code>, execution of <code>if B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ fi</code> establishes <code>R</code> precisely when <code>Q</code> makes the selection well-defined in that <code>Q ⇒ B₁ ∨ ⋯ ∨ Bₙ</code> and that together with the guard, each body establishes <code>R</code>:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">  alternative : ∀ {Q R Bᵢ⟶Sᵢ}
+              → Q ⇒ ∨-guards Bᵢ⟶Sᵢ
+              → all BS ∈ Bᵢ⟶Sᵢ have ⟦ Q ∧ proj₁ BS ⟧ proj₂ BS ⟦ R ⟧
+              → ⟦ Q ⟧ if Bᵢ⟶Sᵢ fi ⟦ R ⟧
+</pre>
+</div>
+</div>
+
+<p>
+Given <code>Q</code>, execution of <code>do B₁ ⟶ S₁ ▯ ⋯ ▯ Bₙ ⟶ Sₙ od</code> establishes <code>R</code> precisely when it terminates and there's an ‘invariant' that together with the negation of the guards establishes the post-condition <code>R</code>:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">  iterative : ∀ {Q P R Bᵢ⟶Sᵢ}
+              -- ### partial correctness ###
+              →
+                -- invariant is initially true
+                Q ⇒ P 
+              →
+                -- invariant is maintained by (each) body
+                all BS ∈ Bᵢ⟶Sᵢ have ⟦ P ∧ proj₁ BS ⟧ proj₂ BS ⟦ P ⟧
+              →
+                -- invariant and negation of loop guard(s) establish post-condition
+                P ∧ (∧¬-guards Bᵢ⟶Sᵢ) ⇒ R
+              
+              -- ### termination ###
+              →
+                 -- an integer function of the program variables
+                 (bf : Expr 𝒩)
+              →
+                 -- while the loop runs, the bound function is positive
+                 P ∧ ∨-guards Bᵢ⟶Sᵢ ⇒ bf &gt; 𝒩 0 
+              →
+                 -- each loop iteration decreases the bound function
+                 all BS ∈ Bᵢ⟶Sᵢ have (∀ c → ⟦ P ∧ proj₁ BS ∧ bf ≈ 𝒩 c ⟧ proj₂ BS ⟦ bf &lt; 𝒩 c ⟧)
+              → ⟦ Q ⟧ do Bᵢ⟶Sᵢ od ⟦ R ⟧
+</pre>
+</div>
+</div>
+
+<p>
+Gries' text defines the semantics of programs via ‘weakest preconditions' and that's cool, but then there's a snag when one gets to loops and an auxiliary checklist-theorem is proved and used in practice, which is just the above constructor for us.
+</p>
+
+<p>
+We also introduce two new syntactic sugarings,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">syntax alternative {Q} {R} {Bᵢ⟶Sᵢ} Q⇒∃ᵢBᵢ ∀ᵢ⟦Q∧Bᵢ⟧Sᵢ⟦R⟧ = ⟦ Q ⟧⟨ Q⇒∃ᵢBᵢ ⟩if Bᵢ⟶Sᵢ fi⟨ ∀ᵢ⟦Q∧Bᵢ⟧Sᵢ⟦R⟧ ⟩⟦ R ⟧
+
+syntax iterative {Q} {P} {R} Q⇒P ∀ᵢ⟦P∧Bᵢ⟧Sᵢ⟦P⟧ P∧¬BB⇒R bf P∧BB⇒bf&gt;0 bf-dec
+  = ⟦ Q ⟧⟨ Q⇒P ⟩⟦Invariant: P ,bound: bf ⟧do-maintenance ∀ᵢ⟦P∧Bᵢ⟧Sᵢ⟦P⟧ od⟨ P∧BB⇒bf&gt;0 , bf-dec ⟩-since P∧¬BB⇒R ⟦ R ⟧
+</pre>
+</div>
+</div>
+
+<p>
+An example usage for the alternative,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">R : Expr 𝒫
+R = (Var z ≈ Var x ∨ Var z ≈ Var y) ∧ Var x ≤ Var z ∧ Var y ≤ Var z
+
+max : ⟦ True ⟧ max-prog ⟦ R ⟧
+max =
+      ⟦ True ⟧⟨ ⊤⇒∃ᵢBᵢ
+      ⟩if Var x ≤ Var y ⟶ z ≔ Var {𝒩} y
+       ▯  Var y ≤ Var x ⟶ z ≔ Var {𝒩} x
+      fi⟨ -- proving ∀ᵢ⟦Q∧Bᵢ⟧Sᵢ⟦R⟧
+          ⟦ True ∧ Var x ≤ Var y ⟧ z ≔ Var {𝒩} y since fst-help ⟦ R ⟧
+        , ⟦ True ∧ Var y ≤ Var x ⟧ z ≔ Var {𝒩} x since snd-help ⟦ R ⟧
+      ⟩⟦ R ⟧
+  where
+        ⊤⇒∃ᵢBᵢ : True ⇒ Var x ≤ Var y ∨ Var y ≤ Var x
+        ⊤⇒∃ᵢBᵢ = λ _ _ → ℕ-total _ _ -- where ℕ-total: ∀ m n → m ≤ℕ n ⊎ n ≤ℕ m
+
+        -- i.e.: ⊤ ∧ x ≤ y ⇒ R [ Var {𝒩} y / z ]
+        fst-help : True ∧ Var x ≤ Var y ⇒
+                   (Var y ≈ Var x ∨ Var y ≈ Var y) ∧ Var x ≤ Var y ∧ Var y ≤ Var y
+        fst-help σ (tt , σx≤σy) = inj₂ ≡-refl , σx≤σy , ≤ℕ-refl
+
+        snd-help : True ∧ Var y ≤ Var x ⇒
+                   (Var x ≈ Var x ∨ Var x ≈ Var y) ∧ Var x ≤ Var x ∧ Var y ≤ Var x
+        snd-help σ (tt , σy≤σx) = inj₁ ≡-refl , ≤ℕ-refl , σy≤σx
+</pre>
+</div>
+</div>
+
+<p>
+Note that an alternative proof is
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">max = alternative ⊤⇒∃ᵢBᵢ (assgn fst-help , assgn snd-help)
+      where assgn : ∀ {t Q v R} {e : Expr t} → Q ⇒ R [ e / v ] → ⟦ Q ⟧ v ≔ e ⟦ R ⟧`
+            assgn = {! easy exercise !}
+</pre>
+</div>
+</div>
+
+<p>
+However the syntax-variant presented earlier is preferred as it is closer to an annotated program. Both are valid and it depends on ones purposes: readability or just proof.
+</p>
+</div>
+</div>
+</div>
+<div id="outline-container-euclidean-algorithm" class="outline-2">
+<h2 id="euclidean-algorithm"><span class="section-number-2">4.</span> <a href="#euclidean-algorithm">Euclidean Algorithm</a></h2>
+<div class="outline-text-2" id="text-euclidean-algorithm">
+<p>
+We now present as an example the correctness of a greatest common divisor algorithm.
+</p>
+
+<p>
+Since it is not our goal to produce a number theory library, we will simply postulate the facts that we need. In particular, some of these are consequence of variations on items in <code>Data.Nat.Properties</code>, such as <code>_+-mono_</code> and <code>m+n∸m≡n</code>.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">postulate arithmetic   : ∀ {m n} → m &lt;ℕ n → 0 &lt;ℕ n ∸ m
+postulate negation     : ∀ {m n} → NOT (m &lt;ℕ n) → n ≤ℕ m
+postulate ≤ℕ-antisym  : ∀{m n} → m ≤ℕ n → n ≤ℕ m → m ≡ n
+postulate pos+         : ∀ {m n} → 0 &lt;ℕ m → 0 &lt;ℕ n → 0 &lt;ℕ (m +ℕ n)
+postulate m&gt;n⇒m-n+n≡m : ∀ {m n} → n &lt;ℕ m → (m ∸ n) +ℕ n ≡ m
+postulate _⟨≡≤⟩_        : ∀ {m n k} → m ≡ k → k ≤ℕ n → m ≤ℕ n
+</pre>
+</div>
+</div>
+
+<p>
+We will now postulate the properties of gcd that we need to carry out the correctness proof. In particular, since no definition of gcd is given at all but only certain constraints placed upon it, the algorithm will work for any such binary function on natural numbers! Anyhow, the postulates
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">postulate _GCD_     : ℕ → ℕ → ℕ
+postulate GCD-sym   : ∀ {m n} → m GCD n ≡ n GCD m
+postulate GCD-idemp : ∀ {n}   → n GCD n ≡ n
+postulate GCD-dec   : ∀ {m n} → m GCD n ≡ (m ∸ n) GCD n
+_gcd_ = unreify-ℕ₂ _GCD_
+</pre>
+</div>
+</div>
+
+<p>
+Notice that we used <a href="sop2-interpreted-function-symbols.html#unreify">unreify</a> to make a syntactic counterpart of the gcd operation.
+</p>
+
+<p>
+Let us now prove the correctness of the usual gcd algorithm
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">gcd-prog :
+</pre>
+</div>
+</div>
+
+<p>
+That is, for any
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      (X Y : ℕ) →
+</pre>
+</div>
+</div>
+
+<p>
+we have
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      ⟦ 𝒩 X &gt; 𝒩 0 ∧ 𝒩 Y &gt; 𝒩 0 ⟧
+        x ≔ 𝒩 X ⨾ y ≔ 𝒩 Y ⨾
+        do Var x &gt; Var y ⟶ x ≔ Var x - Var y
+        ▯  Var y &gt; Var x ⟶ y ≔ Var y - Var x
+        od
+      ⟦ Var x ≈ 𝒩(X GCD Y) ⟧
+</pre>
+</div>
+</div>
+
+<p>
+Notice how it is a bit like the <a href="#examples">previous loop example</a>: our initial position is <code>(X,Y)</code> and our target location is <i>any</i> <code>(x,y)</code> with <code>x ≈ y</code>. Dijkstra elaborates on this ‘game' more in the zero-th chapter of his text <a href="http://www.amazon.com/Discipline-Programming-Edsger-W-Dijkstra/dp/013215871X">A Discipline of Programming</a>.
+</p>
+
+<p>
+We wont go into the details, but we are following <a href="http://spinroot.com/courses/summer/Papers/dijkstra_1975.pdf">a paper by Dijkstra</a>,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">gcd-prog X Y =
+  let
+</pre>
+</div>
+</div>
+
+<p>
+who takes as loop invariant
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      P : Expr 𝒫
+      P = 𝒩(X GCD Y) ≈ Var x gcd Var y ∧ Var x &gt; 𝒩 0 ∧ Var y &gt; 𝒩 0
+</pre>
+</div>
+</div>
+
+<p>
+For this to be a valid invariant we must have that it is true before the loop even begins. That is, we need to show
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">⟦ 𝒩 X &gt; 𝒩 0 ∧ 𝒩 Y &gt; 𝒩 0 ⟧ x ≔ 𝒩 X ⨾ y ≔ 𝒩 Y ⟦ P ⟧
+</pre>
+</div>
+</div>
+
+<p>
+Which is easily proven by two accounts of the assignment rule. Formally,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      asgn-lemma : 𝒩 X &gt; 𝒩 0 ∧ 𝒩 Y &gt; 𝒩 0
+                 ⇒ 𝒩(X GCD Y) ≈ 𝒩 X gcd 𝒩 Y ∧ 𝒩 X &gt; 𝒩 0 ∧ 𝒩 Y &gt; 𝒩 0
+      asgn-lemma = λ _ gvn → let (x&gt;0 , y&gt;0) = gvn in ≡-refl , x&gt;0 , y&gt;0
+</pre>
+</div>
+</div>
+
+<p>
+Moreover, to be a valid invariant it must not vary with each loop body; i.e., the loop bodies must maintain its truth. For the first body, we must show
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">              ⟦ P ∧ Var x &gt; Var y ⟧ x ≔ Var x - Var y ⟦ P ⟧
+</pre>
+</div>
+</div>
+
+<p>
+which is tantamount, by the assignment rule, to proving
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      mnt₁h :  P ∧ Var x &gt; Var y
+            ⇒ 𝒩(X GCD Y) ≈ (Var x - Var y) gcd Var y ∧ (Var x - Var y) &gt; 𝒩 0 ∧ Var y &gt; 𝒩 0
+      mnt₁h =
+             λ _ gvn → let (XgcdY≈xgcdy , x&gt;0 , y&gt;0), x&gt;y = gvn in
+             XgcdY≈xgcdy ⟨≡≡⟩ GCD-dec , arithmetic x&gt;y , y&gt;0
+</pre>
+</div>
+</div>
+
+<p>
+Where we have unfolded the expression <code>P [ (Var x - Var y) / x]</code> to guide the proof.
+</p>
+
+<p>
+Likewise for the second body,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      mnt₂h :  P ∧ Var y &gt; Var x
+            ⇒ 𝒩(X GCD Y) ≈ Var x gcd (Var y - Var x) ∧ Var x &gt; 𝒩 0 ∧ (Var y - Var x) &gt; 𝒩 0
+      mnt₂h = λ σ gvn →
+         let (XgcdY≈xgcdy , x&gt;0 , y&gt;0), y&gt;x = gvn
+             𝓍 , 𝓎 = lower (σ x) , lower (σ y)
+         in
+        (begin X GCD Y
+             ≡⟨ XgcdY≈xgcdy ⟩
+               𝓍 GCD 𝓎
+             ≡⟨ GCD-sym ⟩
+               𝓎 GCD 𝓍
+             ≡⟨ GCD-dec ⟩
+               (𝓎 ∸ 𝓍) GCD 𝓍
+             ≡⟨ GCD-sym ⟩
+             𝓍 GCD (𝓎 ∸ 𝓍) ∎) , x&gt;0 , arithmetic y&gt;x
+</pre>
+</div>
+</div>
+
+<p>
+Observe that the calculational could have been rendered succinctly as <code>(XgcdY≈xgcdy ⟨≡≡⟩ GCD-sym) ⟨≡≡⟩ (GCD-dec ⟨≡≡⟩ GCD-sym)</code>, but this has the downside of being just a bit less humanly-consumable.
+</p>
+
+<p>
+If the loop terminates, then none of the guards hold anymore and that along with the invariant ought to establish the post-condition:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      P∧¬BB⇒R : P ∧ ¬ Var x &gt; Var y ∧ ¬ Var y &gt; Var x ⇒ Var x ≈ 𝒩(X GCD Y)
+      P∧¬BB⇒R = λ σ gvn →
+        let (XgcdY≈xgcdy , x&gt;0 , y&gt;0), ¬x&gt;y , ¬y&gt;x = gvn
+            𝓍 , 𝓎 = lower (σ x) , lower (σ y)
+        in
+        begin 𝓍
+          ≡⟨ ≡-sym GCD-idemp ⟩
+             𝓍 GCD 𝓍
+          ≡⟨ ≡-cong (λ e → 𝓍 GCD e) (≤ℕ-antisym (negation ¬x&gt;y) (negation ¬y&gt;x)) ⟩
+             𝓍 GCD 𝓎
+          ≡⟨ ≡-sym XgcdY≈xgcdy ⟩
+            X GCD Y
+          ∎
+</pre>
+</div>
+</div>
+
+<p>
+Sweet! However, we've only proven partial correctness, it remains to show that the loop actually terminates. Since one loop body decreases <code>x</code> and the other decreases <code>y</code>, we have that altogether the expression <code>x + y</code> is decreased each iteration and so we choose that as our bound function.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      bf : Expr 𝒩
+      bf = Var x + Var y
+</pre>
+</div>
+</div>
+
+<p>
+Indeed, it is initially a positive integer:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      bf&gt;0 : P ∧ (Var x &gt; Var y ∨ Var y &gt; Var x) ⇒ bf &gt; 𝒩 0
+      bf&gt;0 = λ _ gvn → let (_ , x&gt;0 , y&gt;0), _ = gvn in pos+ x&gt;0 y&gt;0
+</pre>
+</div>
+</div>
+
+<p>
+and is decreased by each body. For the first body,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      dec₁h : ∀ c → P ∧ Var x &gt; Var y ∧ bf ≈ 𝒩 c ⇒ (Var x - Var y) + Var y &lt; 𝒩 c
+      dec₁h = λ c σ gvn →
+        let (XgcdY≈ygcdy , x&gt;0 , y&gt;0), x&gt;y , x+y≈c = gvn
+            𝓍 , 𝓎 = lower (σ x) , lower (σ y)            
+        in ≤-begin suc ((𝓍 ∸ 𝓎) +ℕ 𝓎)
+                 =⟨ ≡-cong suc (m&gt;n⇒m-n+n≡m x&gt;y) ⟩
+                   suc 𝓍
+                 =⟨ definition {- of addition -} ⟩
+                   suc zero +ℕ 𝓍
+                 =⟨ +-comm 1 𝓍 ⟩
+                   𝓍 +ℕ suc zero
+                 ≤⟨ ≤ℕ-refl {𝓍} +-mono y&gt;0 ⟩
+                   𝓍 +ℕ 𝓎
+                 =⟨ x+y≈c ⟩
+                   c
+                 ≤∎
+                 
+      dec₁ : (c : ℕ) →  ⟦ P ∧ Var x &gt; Var y ∧ bf ≈ 𝒩 c ⟧ x ≔ Var x - Var y ⟦ bf &lt; 𝒩 c ⟧
+      dec₁ = assgn ∘ dec₁h
+</pre>
+</div>
+</div>
+
+<p>
+and for the second,
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">      dec₂h : ∀ c → P ∧ Var y &gt; Var x ∧ bf ≈ 𝒩 c ⇒ Var x + (Var y - Var x) &lt; 𝒩 c
+      dec₂h = λ c σ gvn →
+        let
+          (XgcdY≈ygcdy , x&gt;0 , y&gt;0), y&gt;x , x+y≈c = gvn
+          𝓍 , 𝓎 = lower (σ x) , lower (σ y)            
+        in ≤-begin suc( 𝓍 +ℕ (𝓎 ∸ 𝓍) )
+                 =⟨ ≡-cong suc (+-comm 𝓍 (𝓎 ∸ 𝓍)) ⟩
+                   suc( (𝓎 ∸ 𝓍) +ℕ 𝓍 )
+                 =⟨ ≡-cong suc (m&gt;n⇒m-n+n≡m y&gt;x) ⟩
+                   suc 𝓎
+                 =⟨ definition {- of addition -} ⟩
+                   suc zero +ℕ 𝓎
+                 ≤⟨ x&gt;0 +-mono ≤ℕ-refl {𝓎} ⟩
+                   𝓍 +ℕ 𝓎
+                 =⟨ x+y≈c ⟩
+                   c
+                 ≤∎
+
+      dec₂ : ∀ c → ⟦ P ∧ Var y &gt; Var x ∧ bf ≈ 𝒩 c ⟧ y ≔ Var y - Var x ⟦ bf &lt; 𝒩 c ⟧
+      dec₂ = assgn ∘ dec₂h
+</pre>
+</div>
+</div>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">  in      ⟦ 𝒩 X &gt; 𝒩 0 ∧ 𝒩 Y &gt; 𝒩 0 ⟧
+            x ≔ 𝒩 X                   since asgn-lemma
+          ⟦ P [ 𝒩 Y / y ]           ⟧
+          ⨾⟨ ⇒-refl ⟩
+          ⟦ P [ 𝒩 Y / y ]           ⟧
+            y ≔ 𝒩 Y                   since ⇒-refl
+          ⟦ P                        ⟧
+          ⨾⟨ ⇒-refl ⟩
+          ⟦ P ⟧⟨ ⇒-refl
+          ⟩⟦Invariant: P ,bound: bf
+          ⟧do-maintenance
+             ⟦ P ∧ Var x &gt; Var y ⟧ x ≔ Var x - Var y since mnt₁h ⟦ P ⟧
+           , ⟦ P ∧ Var y &gt; Var x ⟧ y ≔ Var y - Var x since mnt₂h ⟦ P ⟧
+          od⟨ bf&gt;0 , (dec₁ , dec₂) ⟩-since P∧¬BB⇒R
+          ⟦ Var x ≈ 𝒩(X GCD Y) ⟧
+</pre>
+</div>
+</div>
+
+<p>
+Observe that the code and proofs for the loop could have been rendered as
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">         iterative {P} {P} (λ σ z₁ → z₁) (mnt₁ , mnt₂) P∧¬BB⇒R bf bf&gt;0 (dec₁ , dec₂)
+</pre>
+</div>
+</div>
+
+<p>
+Anyhow, that's pretty neat: we've shown the gcd algorithm is correct using a ubiquitous subset of an imperative language. Moreover, our proof is quite close to that of paper and pencil, but with all the details spelled out. When there is too much detail, it can be proven, hidden from appearing in the final draft, and then indicated as an exercise for the reader. Then we know that the presentation is valid, but not all gory details are shown.
+</p>
+
+<p>
+Hope you've had as much fun as I!
+</p>
+
+<div class="org-center">
+<p>
+← <a href="sop2-interpreted-function-symbols.html">SoP2: Interpreted Function Symbols</a>
+</p>
+</div>
+</div>
+</div>
+<nav class="read-next"><strong>Read next</strong>
+<ul>
+<li><a href="https://alhassy.com/sop2-interpreted-function-symbols">SoP2: Interpreted Function Symbols</a><br><small>This post discusses how to add arbitrary function symbols to the grammar introduced in the previous SoP article; thereby making the presentation of SoP1 more uniform!</small></li>
+<li><a href="https://alhassy.com/sop1-assignment">SoP1: Assignment</a><br><small>This post discusses the syntax and semantics of a simple imperative language with simultaneous assignment.</small></li>
+<li><a href="https://alhassy.com/the-science-of-programming-why-be-correct">The Science of Programming: Why be correct?</a><br><small>This post discuss the importance of The Science of Programming and why one should prove a program correct rather than conclude correctness from a few test cases.</small></li>
+</ul>
+</nav>
+<hr><center><strong> Generated by Emacs and Org-mode (•̀ᴗ•́)و </strong><center style="font-size: 12px"> <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/"><img alt="Creative Commons Attribution-ShareAlike 3.0 Unported License" style="border-width:0" src="https://alhassy.com/resources/cc-by-sa-3.0-88x31.png"/></a> <br/> <span xmlns:dct="https://purl.org/dc/terms/" href="https://purl.org/dc/dcmitype/Text" property="dct:title" rel="dct:type"><em>Life &amp; Computing Science</em></span> by <a xmlns:cc="https://creativecommons.org/ns#" href="https://alhassy.com/" property="cc:attributionName" rel="cc:attributionURL">Musa Al-hassy</a> is licensed under a <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/">Creative Commons Attribution-ShareAlike 3.0 Unported License</a> </center><div><a id="site-status" hidden></a></div>
+</center></div>
+</body>
+</html>

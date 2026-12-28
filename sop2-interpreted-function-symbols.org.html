@@ -1,0 +1,462 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>sop2-interpreted-function-symbols.org</title>
+  </head>
+  <body style="color: #383a42; background-color: #fafafa;">
+    <pre>
+#+title: <span style="font-weight: bold;">SoP2: Interpreted Function Symbols
+</span>#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+<span style="color: #a0a1a7;">#+modified: 2016-04-02 Sat</span>
+<span style="color: #a0a1a7;">#+filetags: science-of-programming agda program-proving</span>
+<span style="color: #a0a1a7;">#+description: This post discusses how to add arbitrary function symbols to the grammar introduced in the previous SoP article; thereby making the presentation of SoP1 more uniform!</span>
+
+<span style="color: #a0a1a7;">#+begin_center
+</span>&#8592; <span style="text-decoration: underline;"><a href="file:sop1-assignment.org">SoP1: Assignment</a></span> | <span style="text-decoration: underline;"><a href="file:sop3-guarded-commands.org">SoP3: Guarded Commands</a></span> &#8594;
+<span style="color: #a0a1a7;">#+end_center
+</span>
+This post discusses how to add arbitrary function symbols to the grammar introduced in the
+<span style="text-decoration: underline;"><a href="file:sop1-assignment.org::#examples">previous SoP article</a></span>; thereby making the presentation of SoP1 more uniform!
+
+The code for this article is available
+<span style="text-decoration: underline;"><a href="file:sop2-interpreted-function-symbols.org.html">here.</a></span>
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>module SoP2 where
+
+open import Data.Vec renaming (map to vmap)
+open import Data.Bool hiding (_&#8743;_ ; _&#8744;_) renaming (Bool to &#120121;)
+open import MyPrelude hiding  (_&#10814;_ ; swap ; [_]) renaming (&#172;_ to NOT ; _&gt;_ to _&#8469;&gt;_) 
+open import SoP1 public using (Type ; &#119977; ; &#119979; ; &#10214;_&#10215;&#8348; ; _&#8799;&#8348;_ ;
+                        Variable ; x ; y ; z ; _&#8799;&#7525;_; State)
+<span style="color: #a0a1a7;">#+end_src
+</span>
+We build on the types and variables of the previous session, but alter the expressions.
+(The program language grammar is also unchanged, but refers to the new expressions instead!)
+
+<span style="color: #0184bc; font-weight: bold;">* Function Symbol Datatype</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">function-symbol-datatype</span>
+<span style="font-weight: bold;">:END:</span>
+
+We'd like to add arbitrary function symbols to our grammar.
+A first attempt would be,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>record FunctionSymbol : Set where
+  field
+    arity : &#8469;
+    src tgt : Type
+<span style="color: #a0a1a7;">#+end_src
+</span>
+To capture the number of arguments, their source type, and the resulting target type.
+
+To define the semantics brackets on expressions is now made unclear since we do not know
+how to interpret an arbitrary function symbol. The easiest thing to do is to place the interpretation
+alongside the other data.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>record InterpretedFunctionSymbol : Set&#8321; where
+  field
+    arity : &#8469;
+    src tgt : Type
+    reify   : Vec &#10214; src &#10215;&#8348; arity &#8594; &#10214; tgt &#10215;&#8348;
+
+open InterpretedFunctionSymbol {{...}}
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Now we extend the expressions datatype by a new function symbol application constructor:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>data Expr : Type &#8594; Set&#8321; where
+   &#8942;
+  app : (fsym : InterpretedFunctionSymbol) &#8594; Vec (Expr src) arity &#8594; Expr tgt
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Then the semantics definition would be extended by the clause,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>&#10214; app fsym args &#10215;&#8337; &#963;  = reify (map (&#955; e &#8594; &#10214; e &#10215;&#8337; &#963;) args)
+<span style="color: #a0a1a7;">#+end_src
+</span>
+However this is a no-go since the semantics brackets are being recursively called on a
+not-so-trivially structurally smaller item and so not immediately clear that result will terminate.
+Hence Agda refuses the definition. One extreme, and unsafe, approach is just to
+<span style="text-decoration: underline;"><a href="http://wiki.portal.chalmers.se/agda/pmwiki.php?n=ReferenceManual.Pragmas">disable termination checking</a></span>.
+A more common approach is to case over the expressions/lists involved and do the =map=
+explicitly. A middle path would be to
+<span style="text-decoration: underline;"><a href="http://blog.ezyang.com/2010/06/well-founded-recursion-in-agda/">use well-founded recursion for writing non-structurally recursive programs in Agda.</a></span> The first option is too scary and the last
+a bit technical for what we want, so we'll take the simplest, thought not general, route.
+
+So if we now try to case over =args=, we get a unification error.
+The system is not sure what to do. An immediate solution is to bring =arity=, the length of =args=,
+to the top as a parameter and then case over that. So we redefine,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>record InterpretedFunctionSymbol (arity : &#8469;) : Set&#8321; where
+  field
+    src tgt : Type
+    reify   : Vec &#10214; src &#10215;&#8348; arity &#8594; &#10214; tgt &#10215;&#8348;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Okay great, we'll case over =args=.
+Now how do we make a recursive call?!
+Our =reify= is not defined inductively and so we cannot break it down into pieces as we would for
+vectors. Let's redefine yet again,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>-- Func a s t &#8801; s &#8594; s &#8594; &#8943; &#8594; s &#8594; t , with a-many s arguments
+Func : &#8704; {&#8467;} (a : &#8469;) (s t : Set &#8467;) &#8594; Set &#8467;
+Func zero s t = t
+Func (suc a) s t = s &#8594; Func a s t
+
+record InterpretedFunctionSymbol (arity : &#8469;) : Set&#8321; where
+  field
+    src tgt : Type
+    reify   : Func arity &#10214; src &#10215;&#8348; &#10214; tgt &#10215;&#8348;
+
+open InterpretedFunctionSymbol {{...}}
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Now: an expression is a variable, a constant symbol, or a function symbol applied to other terms.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>data Expr : Type &#8594; Set&#8321; where
+  Var : &#8704; {t} (v : Variable t) &#8594; Expr t
+  &#119977;  : &#8469; &#8594; Expr &#119977;  
+  &#119979;  : Set &#8594; Expr &#119979;
+  app : {arity : &#8469;} (fsym : InterpretedFunctionSymbol arity) &#8594; Vec (Expr src) arity &#8594; Expr tgt
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that the formal code is quite faithful to the informal definition preceding it!
+
+Observe that we could not have written
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  app : (arity : &#8469;) (fsym : InterpretedFunctionSymbol arity) &#8594; Func arity (Expr src) (Expr tgt)
+<span style="color: #a0a1a7;">#+end_src
+</span>
+since datatype constructors must return the datatype being constructed and it's not immediately
+clear that this is the case with =Func=, so the system rejects it.
+
+Now: the interpretation of a variable is to look it up in the state, that of constants is to leave
+them alone, and that of a function application is to reify the function and apply it to the
+interpretation of its arguments.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>infix 5 &#10214;_&#10215;&#8337;
+&#10214;_&#10215;&#8337; : &#8704; {t} &#8594; Expr t &#8594; State &#8594; &#10214; t &#10215;&#8348;
+&#10214;_&#10215;&#8337; (Var v) &#963; = &#963; v
+&#10214;_&#10215;&#8337; (&#119977; q) &#963; = lift q
+&#10214;_&#10215;&#8337; (&#119979; p) &#963; = p
+-- loosely: &#10214; f t&#8321; &#8943; t&#8345; &#10215; &#963; = (reify &#10214; t&#8321; &#10215; &#963;) &#10214; ftail t&#8322; &#8943; t&#8345; &#10215; &#963;
+&#10214;_&#10215;&#8337; (app {zero} fsym []) &#963; = reify
+&#10214;_&#10215;&#8337; (app {suc n} fsym (e &#8759; args)) &#963; =
+  let
+    fsym-tail = record { src = src ; tgt = tgt ; reify = reify (&#10214; e &#10215;&#8337; &#963;) }
+  in
+    &#10214; app {n} fsym-tail args &#10215;&#8337; &#963;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that the formal code is quite faithful to the informal definition preceding it!
+
+One more time! The substitution over a variable occurs if the variables match, substitution over
+constants does nothing, and substitution over function symbol application is to just substitute
+over the argument terms.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>_[_/_] : &#8704; {s t} (E : Expr t) (e : Expr s) (v : Variable s) &#8594; Expr t
+_[_/_] {s} {t} (Var v) v&#8321; e' with s &#8799;&#8348; t
+Var v [ e / v&#8321; ] &#8739; yes &#8801;-refl = if v &#8799;&#7525; v&#8321; then e' else Var v
+Var v [ e / v&#8321; ] &#8739; no &#172;p = Var v
+&#119977; c  [ e / v  ] = &#119977; c
+&#119979; c  [ e / v  ] = &#119979; c
+app fsym args [ v / e ] = app fsym (helper args)
+  where helper : &#8704; {n} &#8594; Vec (Expr src) n &#8594; Vec (Expr src) n
+        helper {zero } [] = []
+        helper {suc n} (E &#8759; ls) = E [ e / v ] &#8759; helper ls
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that the formal code is quite faithful to the informal definition preceding it!
+
+Exercise! Write the definition of
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>_[_,_/&#8322;_,_] : &#8704; {s&#8321; s&#8322; t} &#8594; Expr t &#8594; Variable s&#8321; &#8594; Variable s&#8322; &#8594; Expr s&#8321; &#8594; Expr s&#8322; &#8594; Expr t
+<span style="color: #a0a1a7;">#+end_src
+</span>
+<span style="color: #0184bc; font-weight: bold;">* Regaining Our Previous Symbols</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">regaining-our-previous-symbols</span>
+<span style="font-weight: bold;">:END:</span>
+
+The old =Expr= syntax had built-in addition, conjunction, equality, etc.; and we intend to regain
+them with the power of interpreted function symbols.
+
+We only show a few and leave the rest as exercises.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>infix 10 _&#8776;_
+_&#8776;_ : (m n : Expr &#119977;) &#8594; Expr &#119979;
+m &#8776; n = app symb (m &#8759; n &#8759; [])
+  where
+    sem : &#10214; &#119977; &#10215;&#8348; &#8594; &#10214; &#119977; &#10215;&#8348; &#8594; &#10214; &#119979; &#10215;&#8348;
+    sem (lift m) (lift n) = m &#8801; n
+
+    symb : InterpretedFunctionSymbol 2
+    symb = record { src = &#119977; ; tgt = &#119979; ; reify = sem }
+
+-- a new symbol ;)
+infixr 11 _-_
+_-_ : (m n : Expr &#119977;) &#8594; Expr &#119977;
+m - n = app symb (m &#8759; n &#8759; [])
+  where
+    sem : &#10214; &#119977; &#10215;&#8348; &#8594; &#10214; &#119977; &#10215;&#8348; &#8594; &#10214; &#119977; &#10215;&#8348;
+    sem (lift m) (lift n) = lift (m &#8760; n)
+
+    symb : InterpretedFunctionSymbol 2
+    symb = record { src = &#119977; ; tgt = &#119977; ; reify = sem }
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Even more so, we can form simple notions of quantification.
+For example, simple summation:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>-- sum over 'body' with index 'dummy' ranging over all natural numbers that are at most 'bound'
+infix 10 &#931;_&#8804;_&#8226;_
+&#931;_&#8804;_&#8226;_ : Variable &#119977; &#8594; &#8469; &#8594; Expr &#119977; &#8594; Expr &#119977;
+&#931;_&#8804;_&#8226;_ dummy bound body =
+         app symb (vmap (&#955; i &#8594; body [ &#119977; i / dummy ]) (downFrom bound))
+  where
+
+    -- downFrom n &#8801; [n , n-1, n-2, &#8230;, 1, 0]
+    downFrom : (n : &#8469;) &#8594; Vec &#8469; (suc n)
+    downFrom zero = zero &#8759; []
+    downFrom (suc n) = suc n &#8759; downFrom n
+
+    -- &#10216; i , n &#10217; takes n-many arguments and adds them up then adds i on top of that
+    &#10216;_,_&#10217; : Lift &#8469; &#8594; (n : &#8469;) &#8594; Func n &#10214; &#119977; &#10215;&#8348; &#10214; &#119977; &#10215;&#8348;
+    &#10216; i , zero  &#10217;   = i
+    &#10216; lift i , suc n &#10217; (lift j) = &#10216; lift (i +&#8469; j) , n &#10217;
+
+    example : &#10216; lift 0 , 4 &#10217; (lift 100) (lift 22) (lift 31) (lift 7) &#8801; lift (100 +&#8469; 22 +&#8469; 31 +&#8469; 7)
+    example = &#8801;-refl
+
+    symb : InterpretedFunctionSymbol (suc bound)
+    symb = record { src = &#119977; ; tgt = &#119977; ; reify = &#10216; lift 0 , suc bound &#10217; }    
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Observe that the syntax '=&#931; dummy &#8804; bound &#8226; body='
+is interpreted as the sum of the =body= with =dummy= ranging over the integers =0..bound=.
+
+Let's try this out! First, let's use the notion of a default or initial state:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>-- default state: numbers are 0 and booleans are false.
+&#963;&#8320; : State
+&#963;&#8320; {&#119977;} v = lift 0
+&#963;&#8320; {&#119979;} v = &#8869;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Then, say, the sum of the successor of naturals below 3 is 10:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>-- ie 10 &#8801; 10
+sum-test :   &#10214; &#931; x &#8804; 3 &#8226; Var x + &#119977; 1 &#10215;&#8337; &#963;&#8320;
+           &#8801; &#10214; (&#119977; 0 + &#119977; 1) + (&#119977; 1 + &#119977; 1) + (&#119977; 2 + &#119977; 1) + (&#119977; 3 + &#119977; 1)  &#10215;&#8337; &#963;&#8320;
+sum-test = &#8801;-refl
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that =&#931; x &#8804; 3 &#8226; Var x + &#119977; 2= is really =&#931; x &#8804; 3 &#8226; (Var x + &#119977; 2)= and not
+=(&#931; x &#8804; 3 &#8226; Var x) + &#119977; 2=; which is consistent with the convention that quantifiers have scope as
+large/rightwards as possible.
+We've achieved this by the fixity declarations: summation is 10, which is higher priority than
+the 11 of addition.
+
+Let's consider a more complicated example; say a summation that involves variables.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>&#963;&#8321; : State
+&#963;&#8321; {&#119977;} x = lift 1
+&#963;&#8321; {&#119977;} y = lift 2
+&#963;&#8321; {&#119977;} z = lift 3
+&#963;&#8321; {&#119979;} v = &#8869;
+
+sum-test2 :  &#10214; &#931; x &#8804; 3 &#8226; (Var x + Var y) - Var z &#10215;&#8337; &#963;&#8321;
+           &#8801; &#10214; (&#119977; 2 - &#119977; 3) + (&#119977; 3 - &#119977; 3) + (&#119977; 4 - &#119977; 3) + (&#119977; 5 - &#119977; 3)  &#10215;&#8337; &#963;&#8321;
+sum-test2 = &#8801;-refl
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that =x= in the sum is not treated as a global variable and so state =&#963;&#8321;= is not called-upon for it.
+
+Before we move on, let us remark that placing a bound of the form =x &#8758; m &#8230; n= is tricky and I've failed to realize it
+since the interpretation portion of the symbol means I need a vector of length =suc (n &#8760; m)= which
+is difficult to write. I've tried mimicking the Haskell definition and anyhow it's not of immediate
+import. Still, it was hard and I just decided to use the case =m &#8801; 0= only.
+
+This can be remedied by adding quantifiers explicitly to the expression syntax, thereby taking in
+a state for the interpretation. In particular,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>&#10214; SUM dummy bound range body &#10215; &#963; =
+  reify (vmap (&#955; i &#8594; if &#10214; range [ dummy / &#119977; i ] &#10215; &#963; then body [ dummy / &#119977; i ] else &#119977; 0) (downFrom bound))
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Just something to think about.
+
+<span style="color: #0184bc; font-weight: bold;">* Unreify</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">unreify</span>
+<span style="font-weight: bold;">:END:</span>
+
+While regaining some of our function symbols, one might've noticed a general pattern and it is that
+which we abstract here. That is, we will write a function that takes a real item and turns it into
+an an interpreted function symbol application.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>-- two argument case
+unreify&#8322; : &#8704; {s t} &#8594; (&#10214; s &#10215;&#8348; &#8594; &#10214; s &#10215;&#8348; &#8594; &#10214; t &#10215;&#8348;) &#8594; (a b : Expr s) &#8594; Expr t
+unreify&#8322; {s} {t} r a b = app symb (a &#8759; b &#8759; [])
+  where
+    symb : InterpretedFunctionSymbol 2
+    symb = record { src = s ; tgt = t ; reify = r }
+
+-- one argument case
+unreify&#8321; : &#8704; {s t} &#8594; (&#10214; s &#10215;&#8348; &#8594; &#10214; t &#10215;&#8348;) &#8594; (Expr s &#8594; Expr t)
+unreify&#8321; {s} {t} r a = app symb (a &#8759; [])
+  where
+    symb : InterpretedFunctionSymbol 1
+    symb = record { src = s ; tgt = t ; reify = r }
+
+-- could be less general by making B not depend on A
+lift&#8322; : &#8704; {a b &#8467;} {A : Set a} {B : A &#8594; A &#8594; Set b}
+      &#8594; ((p q : A) &#8594; B p q) &#8594; ((lp lq : Lift {a} {&#8467;} A) &#8594; B (lower lp) (lower lq))
+lift&#8322; r (lift p) (lift q) = r p q
+
+lift&#8321; : &#8704; {a b &#8467;} {A : Set a} {B : A &#8594; Set b}
+      &#8594; ((p : A) &#8594; B p) &#8594; ((lp : Lift {a} {&#8467;} A) &#8594; B (lower lp))
+lift&#8321; r (lift p) = r p
+
+-- sometimes we have an operation of the form &#8469; &#8594; &#8469; &#8594; &#8469; and we want this to yield a
+-- function symbol typed Expr &#119977; &#8594; Expr &#119977; &#8594; Expr &#119977; and so we introduce yet another combinator
+unreify-&#8469;&#8322; : (&#8469; &#8594; &#8469; &#8594; &#8469;) &#8594; Expr &#119977; &#8594; Expr &#119977; &#8594; Expr &#119977;
+unreify-&#8469;&#8322; r = unreify&#8322; (lift&#8322; (&#955; p q &#8594; lift(r p q)))
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Perhaps the name =unreify= is not the best..something to consider!
+
+For example,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>infixr 9 &#172;_
+&#172;_ : (p : Expr &#119979;) &#8594; Expr &#119979;
+&#172;_ = unreify&#8321; NOT
+
+infixr 8 _&#8744;_
+_&#8744;_ : (p q : Expr &#119979;) &#8594; Expr &#119979;
+_&#8744;_ = unreify&#8322; _&#8846;_
+
+infix 10 _&gt;_
+_&gt;_ : (m n : Expr &#119977;) &#8594; Expr &#119979;
+_&gt;_ = unreify&#8322; (lift&#8322; (&#955; m n &#8594; n &lt;&#8469; m))
+
+infix 10 _&lt;_
+_&lt;_ : (m n : Expr &#119977;) &#8594; Expr &#119979;
+m &lt; n = n &gt; m
+
+infix 10 _&#8800;_
+_&#8800;_ : (m n : Expr &#119977;) &#8594; Expr &#119979;
+_&#8800;_ = unreify&#8322; (lift&#8322; (&#955; a b &#8594; a &#8801; b &#8594; &#8869;))
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Excellent! Now the user need only use these combinators and worry not about the underlying
+presentation of interpreted function symbols.
+
+Let's wrap-up by looking at an interesting theorem.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>-- constant expression constructor
+&#119966; : &#8704; {t} &#8594; &#10214; t &#10215;&#8348; &#8594; Expr t
+&#119966; {&#119977;} e = &#119977; (lower e)
+&#119966; {&#119979;} e = &#119979; e
+
+&#10214;&#119966;&#10215; : &#8704; {t} {c : &#10214; t &#10215;&#8348;} {&#963; : State} &#8594; &#10214; &#119966; c &#10215;&#8337; &#963; &#8801; c
+&#10214;&#119966;&#10215; {&#119977;} = &#8801;-refl
+&#10214;&#119966;&#10215; {&#119979;} = &#8801;-refl
+
+inverses : &#8704; {s t} (f : &#10214; s &#10215;&#8348; &#8594; &#10214; t &#10215;&#8348;) (&#963; : State)
+         &#8594;  let reify : &#8704; {s' t'} (g : Expr s' &#8594; Expr t') &#8594; (&#10214; s' &#10215;&#8348; &#8594; &#10214; t' &#10215;&#8348;) 
+                reify g = &#955; a &#8594; &#10214; g (&#119966; a) &#10215;&#8337; &#963; in
+          reify (unreify&#8321; f) &#8791; f   -- pointwise equality
+inverses f &#963; = &#955; a &#8594; &#8801;-cong f &#10214;&#119966;&#10215;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that this reify differs from =InterpretedFunctionSymbol.reify= !
+What of =unreify&#8321; (reify f) &#8791; f= ? exercise.
+
+<span style="color: #0184bc; font-weight: bold;">* Examples</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">examples</span>
+<span style="font-weight: bold;">:END:</span>
+
+Let's produce a big example that uses all program constructs, except abort, and also makes use of the new symbols.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>-- &#8743; monotonicity: a nifty way to introduce implications involving &#8743;
+&#8743;-&#8658; : &#8704; {P Q P' Q'} &#8594; P &#8658; P' &#8594; Q &#8658; Q' &#8594; P &#8743; Q &#8658; P' &#8743; Q' 
+&#8743;-&#8658; p q &#963; (a , b) = p &#963; a , q &#963; b
+
+-- the refl case is so ubiquitous, let's name it.
+_&#10814;&#10216;&#10217;_ : &#8704; {Q S&#8321; P S&#8322; R} &#8594; &#10214; Q &#10215; S&#8321; &#10214; P &#10215; &#8594; &#10214; P &#10215; S&#8322; &#10214; R &#10215; &#8594; &#10214; Q &#10215; S&#8321; &#10814; S&#8322; &#10214; R &#10215;
+S &#10814;&#10216;&#10217; T = S &#10814;&#10216; (&#955; &#963; z&#8321; &#8594; z&#8321;) &#10217; T -- C-c C-a
+
+test : &#10214; True &#10215;
+           x &#8788; &#119977; 3
+         &#10814; skip
+         &#10814; y &#8788; &#119977; 4
+         &#10814; x &#8788; (&#931; z &#8804; 4 &#8226; Var z + Var z) -- sum of all even's that're at-most 8 = 0+2+4+6+8 = 20 
+         &#10814; x , y &#8788;&#8322; Var x + Var y , Var x - Var y
+       &#10214; Var x &#8776; &#119977; 24 &#8743; Var y &#8776; &#119977; 16 &#10215;
+test =
+        &#10214; True &#10215;
+            x &#8788; &#119977; 3                                     since (&#955; &#963; _ &#8594; &#8801;-refl)
+        &#10214; Var x &#8776; &#119977; 3                                 &#10215;
+          &#10814;&#10216; (&#955; &#963; z&#8321; &#8594; z&#8321;)  &#10217; -- &#8658;-refl &#10217;
+        &#10214; Var x &#8776; &#119977; 3                                 &#10215;&#10216; (&#955; &#963; z&#8321; &#8594; z&#8321;) -- &#8658;-refl 
+        &#10217;&#10214; Var x &#8776; &#119977; 3                                &#10215;
+          &#10814;&#10216; (&#955; &#963; _ &#8594; &#8801;-refl , &#8801;-refl) &#10217;
+        &#10214; &#119977; 20 + &#119977; 4 &#8776; &#119977; 24 &#8743; &#119977; 20 - &#119977; 4 &#8776; &#119977; 16   &#10215;
+          y &#8788; &#119977; 4                                       since (&#955; &#963; _ &#8594; &#8801;-refl , &#8801;-refl)
+        &#10214; &#119977; 20 + Var y &#8776; &#119977; 24 &#8743; &#119977; 20 - Var y &#8776; &#119977; 16 &#10215;
+          &#10814;&#10216; (&#955; &#963; z&#8321; &#8594; z&#8321;) &#10217; -- &#8658;-refl &#10217;
+        &#10214; (&#931; z &#8804; 4 &#8226; Var z + Var z) + Var y &#8776; &#119977; 24 &#8743; (&#931; z &#8804; 4 &#8226; Var z + Var z) - Var y &#8776; &#119977; 16 &#10215;
+          x &#8788; (&#931; z &#8804; 4 &#8226; Var z + Var z)                  since (&#955; &#963; z&#8321; &#8594; z&#8321;) -- &#8658;-refl
+        &#10214; Var x + Var y &#8776; &#119977; 24 &#8743; Var x - Var y &#8776; &#119977; 16 &#10215;
+          &#10814;&#10216;&#10217;
+        &#10214; Var x + Var y &#8776; &#119977; 24 &#8743; Var x - Var y &#8776; &#119977; 16 &#10215;
+          x , y &#8788;&#8322; Var x + Var y , Var x - Var y since (&#955; &#963; z&#8321; &#8594; z&#8321;) -- &#8658;-refl
+        &#10214; Var x &#8776; &#119977; 24 &#8743; Var y &#8776; &#119977; 16 &#10215;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that the type is a claim we are making about the correctness of a program
+and the body is a proof of that claim.
+
+Of course one should check that our earlier programs still work with the function symbols in-place.
+Exercise ;)
+
+<span style="color: #0184bc; font-weight: bold;">* Closing</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">closing</span>
+<span style="font-weight: bold;">:END:</span>
+
+It seems that we've managed to get a lot done --up to chapter 9 of SoP excluding arrays--.
+Hope you've enjoyed the article!
+
+<span style="color: #a0a1a7;">#+begin_center
+</span>&#8592; <span style="text-decoration: underline;"><a href="file:sop1-assignment.org">SoP1: Assignment</a></span> | <span style="text-decoration: underline;"><a href="file:sop3-guarded-commands.org">SoP3: Guarded Commands</a></span> &#8594;
+<span style="color: #a0a1a7;">#+end_center
+</span></pre>
+  </body>
+</html>

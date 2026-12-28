@@ -1,0 +1,734 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>blogging-literately-markdown-from-literate-agda.org</title>
+  </head>
+  <body style="color: #383a42; background-color: #fafafa;">
+    <pre>
+#+title: <span style="font-weight: bold;">Blogging Literately: markdown from literate agda
+</span>#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+<span style="color: #a0a1a7;">#+modified: 2016-01-12 Tue</span>
+<span style="color: #a0a1a7;">#+filetags: meta agda monoids</span>
+<span style="color: #a0a1a7;">#+description: This post discusses how we achieved writing our articles using literate-style coding and having the results transformed into markdown for processing with Hakyll.</span>
+
+This post discusses how we achieved writing our articles using literate-style
+coding and having the results transformed into markdown for processing with
+Hakyll. Afterwards, an example is shown ---in fact, this post is a literate
+document realized by our scripts below.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>module blogliterately where
+<span style="color: #a0a1a7;">#+end_src
+</span>
+<span style="color: #0184bc; font-weight: bold;">* Problem Statement</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">problem-statement</span>
+<span style="font-weight: bold;">:END:</span>
+
+Ideally, I would like to write my blog posts as mostly-literate documents in-case I desire, say, to
+produce PDFs from them. I would like to write
+
+<span style="color: #a0a1a7;">#+begin_example -i
+</span>    ---
+    title: my literate document
+    date: August 20, 1991
+    ---
+    english and latex
+    english and latex
+    begin{code}
+      lots of math, i.e., agda
+    end{code}
+    more english and latex
+<span style="color: #a0a1a7;">#+end_example
+</span>
+and have that translate to a =.markdown= file for Hakyll to use.
+
+One of my main usages for LaTeX comments is to use them to fold, or organize, the structure
+of my document. I use folding-mode.el for Emacs.
+
+<span style="color: #0184bc; font-weight: bold;">* Problem Solution</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">problem-solution</span>
+<span style="font-weight: bold;">:END:</span>
+
+As done in the first post, we write a script that converts the code-block delimiters
+from the literate style to the so-called fenced-style of Pandoc, then move the resulting
+file to the =blog/posts= directory -we keep the literate files in their own directory
+=blog/literate=. Along the way we translate LaTeX forward-quotes to markdown single-quotes,
+ignore LaTeX comments, savagely delete any line containing a LaTeX command (i.e., a backslash),
+and transform literate in-line code-delimiters
+into markdown back-ticks.
+
+Again, the major advantages of such a translation is that it'd be easier for me to produce
+PDF's from blog-posts and I'd use the same literate-agda syntax I'm accustomed to.
+Also, I tend to view my work in PDF form, and so this will be a pleasant familiarity for me.
+
+Since I want this page to be the end-result of the script, the code would be stripped of many
+lines since it involves LaTeX control ---in the patterns being searched for deletion.
+Hence, the reader must be content with a link to the script instead:
+fromliterate,
+or this embedding:
+
+<span style="color: #a0a1a7;">#+begin_details "The =fromliterate= script"
+</span>#+begin_src shell :tangle fromliterate.sh
+# README :: how to set up
+# cd ~
+# gedit .bashrc
+# place the following function at the bottom, save and close
+# source .bashrc
+# go to blog/literate
+# fromLiterate myfile.lagda ; cd .. ; ./site rebuild
+
+function fromliterate(){
+  NAME="$1"    # name of file we're working on
+
+  # translate all LaTeX back-tics to markdown single-quotes
+  sed "s/\`/'/g" $NAME.lagda &gt; $NAME.markdown                    # rewrite to new file
+
+  # replace literate code block delimiters with those of markdown
+  sed -i 's/\\begin{code}/```agda/g' $NAME.markdown   
+  sed -i 's/\\end{code}/```/g' $NAME.markdown      
+
+  # replace literate spec block delimiters with those of markdown
+  sed -i 's/\\begin{spec}/```agda/g' $NAME.markdown   
+  sed -i 's/\\end{spec}/```/g' $NAME.markdown      
+
+  # generate coloured Standalone html file
+  #
+  # pandoc -o $NAME.html $NAME.markdown -Ss
+
+  # remove all LaTeX comments: anything including and after a percent sign
+  sed 's/%.*//' -i $NAME.markdown    # the backslash escapes symbols
+
+  # replace latex \section{...} with markdown \n#...
+  sed 's/\\section{\(.*.\)}/\n#\1/' -i $NAME.markdown
+  # src: read sed tutorial here <span style="text-decoration: underline;"><a href="http://www.grymoire.com/Unix/Sed.html#uh-3">http://www.grymoire.com/Unix/Sed.html#uh-3</a></span>
+
+  # replace latex \subsection{...} with markdown \n##...
+  sed 's/\\subsection{\(.*.\)}/\n##\1/' -i $NAME.markdown
+
+  # replace latex \href{link}{name} with markdown-style [name](link)
+  sed 's/\\href{\(.*.\)}{\(.*.\)}/[\2](\1)/' -i $NAME.markdown
+
+  # remove any remaining lines beginning with, or containing, LaTeX commands
+  sed '<span style="font-style: italic;">/\\.*/</span> d' -i $NAME.markdown   # escaping the backslash gives us a backslash-symbol
+  #
+  # also remove any leading blank lines at the top, before the title-date,
+  # otherwise hakyll (./site) complains
+  sed '<span style="font-style: italic;">/./</span>,$!d' -i $NAME.markdown
+
+  # translate all literate-agda |...| code markers to markdown-backquotes
+  sed -i 's/|/`/g' $NAME.markdown
+
+  # move file to blog/posts
+  mv $NAME.markdown ../posts
+  }
+#+end_src
+<span style="color: #a0a1a7;">#+end_details
+</span>
+Running =fromliterate= on the
+literate source file of this page
+produces
+markdown
+which is used to generate
+this page. The same literate source leads to
+PDF
+by running
+=NAME=blogliterately ; lhs2TeX --agda $NAME.lagda &gt; $NAME.tex &amp;&amp; pdflatex $NAME.tex= at the
+command-line. Admittedly, the PDF has room for improvement, but with
+little effort can be made clear ---emphasis on 'little'!--- then again, I might incorporate more
+changes into the script when I need them.
+Perhaps most importantly, I can edit the code within Emacs
+by =C-c C-l= and prepare it for presentation in the same file!
+
+<span style="color: #a0a1a7;">#+begin_details "The literate source, =blogliterately.lagda="
+</span>#+begin_src latex :tangle blogliterately.lagda
+\documentclass{article}
+
+%{{{ header
+\usepackage[hmargin=20mm,top=12mm,bottom=20mm]{geometry}
+
+% unicode stuff
+%% \usepackage[utf8x]{inputenc}
+%% \usepackage{ucs}
+
+\usepackage{multicol}
+\usepackage[round]{natbib} % replaces {harvard}
+\usepackage{etex}
+
+\usepackage{hyperref}
+
+%%%%%% for lhs2TeX
+%include agda.fmt
+%include /media/musa/Data/RATH-Agda/trunk/RathAgdaChars.sty
+%%%%%%
+\def\fcmp{\fatsemi}
+
+\begin{document}
+
+ \centerline{\sc \large Notes on Dependently-typed programming with Agda}
+%% \vspace{.5pc}
+%% \centerline{\sc Musa Alhassy}
+%% \centerline{\it (rough draft)}
+%% \vspace{2pc}
+%% These rough notes are what I am learning about X
+%% \tableofcontents
+%}}}
+
+%%% READ ME
+%%
+%% generate PDF: NAME=blogliterately ; lhs2TeX --agda $NAME.lagda &gt; $NAME.tex &amp;&amp; pdflatex $NAME.tex
+%%
+%% generate markdown for use with Hakyll: NAME=blogliterately; fromliterate $NAME
+%%%
+
+---
+title: Blogging Literately: markdown from literate agda
+date: January 12, 2015
+tags: meta , agda , monoids
+---
+
+This post discusses how we achieved writing our articles using literate-style
+coding and having the results transformed into markdown for processing with
+Hakyll. Afterwards, an example is shown ---in fact, this post is a literate
+document realized by our scripts below.
+
+\begin{code}
+module blogliterately where
+\end{code}
+
+\tableofcontents
+
+%{{{ problem statement
+
+\section{Problem Statement}
+
+Ideally, I would like to write my blog posts as mostly-literate documents in-case I desire, say, to
+produce PDFs from them. I would like to write
+\begin{verbatim}
+
+~~~~~~~
+    ---
+    title: my literate document
+    date: August 20, 1991
+    ---
+    english and latex
+    english and latex
+    begin{code}
+      lots of math, i.e., agda
+    end{code}
+    more english and latex
+~~~~~~~
+
+\end{verbatim}
+and have that translate to a |.markdown| file for Hakyll to use.
+
+% I cannot use a %-symbol above since everything after it is removed
+% by my script below.
+%
+% lines beginning with a \ are deleted using script below
+%
+% note that I couldn't use the fence-blocks ```, since script below translates ` to '.
+% also the ~ fencing requires a new line before and after, hence the latex comments
+
+One of my main usages for LaTeX comments is to use them to fold, or organize, the structure
+of my document. I use \href{<span style="text-decoration: underline;"><a href="https://bitbucket.org/alhassy/emacs/src}{folding-mode.el">https://bitbucket.org/alhassy/emacs/src}{folding-mode.el</a></span>} for Emacs.
+%}}}
+
+%{{{ problem solution
+\section{Problem Solution}
+
+As done in the first post, we write a script that converts the code-block delimiters
+from the literate style to the so-called fenced-style of Pandoc, then move the resulting
+file to the |blog/posts| directory -we keep the literate files in their own directory
+|blog/literate|. Along the way we translate LaTeX forward-quotes to markdown single-quotes,
+ignore LaTeX comments, savagely delete any line containing a LaTeX command (i.e., a backslash),
+and transform literate in-line code-delimiters %% i.e., |...|
+into markdown back-ticks.
+
+Again, the major advantages of such a translation is that it'd be easier for me to produce
+PDF's from blog-posts and I'd use the same literate-agda syntax I'm accustomed to.
+Also, I tend to view my work in PDF form, and so this will be a pleasant familiarity for me.
+
+Since I want this page to be the end-result of the script, the code would be stripped of many
+lines since it involves LaTeX control ---in the patterns being searched for deletion.
+Hence, the reader must be content with a link to the script instead:
+\href{<span style="text-decoration: underline;"><a href="https://bitbucket.org/alhassy/blog/raw/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/literate/fromLiterate_script.sh}{fromliterate">https://bitbucket.org/alhassy/blog/raw/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/literate/fromLiterate_script.sh}{fromliterate</a></span>},
+or this embedding:
+\begin{verbatim}
+&lt;script src="<span style="text-decoration: underline;"><a href="https://bitbucket.org/alhassy/blog/src/91b521f03d49e39cc5abdbddc538eda745745857/literate/fromLiterate_script.sh?embed=t&quot;/">https://bitbucket.org/alhassy/blog/src/91b521f03d49e39cc5abdbddc538eda745745857/literate/fromLiterate_script.sh?embed=t"/</a></span>&gt;
+\end{verbatim}
+
+Running |fromliterate| on the literate source file of this page,
+\href{<span style="text-decoration: underline;"><a href="https://bitbucket.org/alhassy/blog/src/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/literate/blogliterately.lagda?at=master&amp;fileviewer=file-view-default}{blogliterately">https://bitbucket.org/alhassy/blog/src/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/literate/blogliterately.lagda?at=master&amp;fileviewer=file-view-default}{blogliterately</a></span>},
+produces
+\href{<span style="text-decoration: underline;"><a href="https://bitbucket.org/alhassy/blog/raw/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/posts/blogliterately.markdown}{markdown">https://bitbucket.org/alhassy/blog/raw/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/posts/blogliterately.markdown}{markdown</a></span>}
+which is used to generate
+this page. The same literate source leads to
+\href{<span style="text-decoration: underline;"><a href="https://bitbucket.org/alhassy/blog/raw/91b521f03d49e39cc5abdbddc538eda745745857/literate/blogliterately.pdf}{PDF">https://bitbucket.org/alhassy/blog/raw/91b521f03d49e39cc5abdbddc538eda745745857/literate/blogliterately.pdf}{PDF</a></span>}
+by running
+|NAME=blogliterately ; lhs2TeX --agda $NAME.lagda &gt; $NAME.tex &amp;&amp; pdflatex $NAME.tex| at the
+command-line. Admittedly, the PDF has room for improvement, but with
+little effort can be made clear ---emphasis on `little'!--- then again, I might incorporate more
+changes into the script when I need them.
+Perhaps most importantly, I can edit the code within Emacs
+by |C-c C-l| and prepare it for presentation in the same file!
+
+The rest of the article is just an example of our script's power.
+
+%}}}
+
+%{{{ solution example usage
+\section{Example Usage :: What does it mean: `lists with concatenation form a monoid'?}
+
+To understand the phrase we need to understand what lists are,
+what concatenation is, and what a monoid is. A monoid is a set
+with an operation such that certain equations hold --wait to talk of
+equations, we need to know what equality means. Let's begin there!
+
+   %{{{ Equality is an `easy one'
+\subsection{Equality is an `easy one'}
+
+It's a type |x &#8801; y| for any |x , y| of the same type,
+\begin{code}
+data <span style="text-decoration: underline;">_&#8801;_</span> {T : Set} : (x y : T) &#8594; Set where
+\end{code}
+such that any element |x| is equal to itself
+\begin{code}
+  &#8801;-refl : &#8704;{x} &#8594; x &#8801; x
+\end{code}
+and there are no other ways to construct equality proofs besides this.
+
+Let's take equality to be an infix operation with a relatively low binding,
+\begin{code}
+infix 5 <span style="text-decoration: underline;">_&#8801;_</span>
+\end{code}
+
+An important property is `substitution of equals for equals', or Leibniz Principle,
+\begin{code}
+&#8801;-cong : &#8704;{A B} {x y : A} (f : A &#8594; B) &#8594; x &#8801; y &#8594; f x &#8801; f y
+&#8801;-cong f &#8801;-refl = &#8801;-refl
+\end{code}
+What this says is that given |p : x &#8801; y| we must have |p| is |&#8801;-refl|
+since that is the only way to construct an equality proof. But if |p| is
+|&#8801;-refl| the necessarily |x| and |y| are the same item --`definitionally equal'.
+But then |f x| and |f y| are also definitionally equal and so |&#8801;-refl| is a valid
+proof and we are done.
+
+We want to avoid such paragraphs of English explaining a single line of code.
+So we introduce combinators for reflexivity and transitivity of equality:
+\begin{code}
+infix 8 _&#8718;
+_&#8718; : &#8704;{A} (x : A) &#8594; x &#8801; x
+x &#8718; = &#8801;-refl
+
+infixr 5 <span style="text-decoration: underline;">_&#8801;&#10216;_&#10217;_</span>
+<span style="text-decoration: underline;">_&#8801;&#10216;_&#10217;_</span> : &#8704;{A} (x : A) {y z : A} &#8594; x &#8801; y &#8594; y &#8801; z &#8594; x &#8801; z
+y &#8801;&#10216; &#8801;-refl &#10217; &#8801;-refl = &#8801;-refl
+\end{code}
+Why the funky-looking names? Keep reading ;)
+
+Before you move on, test your comprehension by proving a restatement of Leibniz Principle:
+those that share all properties are necessarily identical.
+
+|exercise : &#8704;{A} {x y : A} &#8594; (given : &#8704; {P : A &#8594; Set} &#8594; P x &#8594; P y) &#8594; x &#8801; y|
+% solution: |given {P = &#955; e &#8594; x &#8801; e} &#8801;-refl|.
+%}}}
+
+   %{{{ Monoids are one-sorted structures
+\subsection{Monoids are one-sorted structures}
+
+The suffix -oid is usually taken to mean sorted or typed,
+as in `ringoid' and `groupoid', and the prefix mono- means one.
+So monoid means, more-or-less, one-typed
+---the generalization is called a category ;)
+
+The notion of a type arises from the observation that all functions
+|A &#8594; A| with function-composition and the identity function form a
+monoid.
+
+Enough shenanigans! What is a monoid? It is a type
+\savecolumns
+\begin{code}
+record Monoid : Set&#8321; where
+ field
+\end{code}
+
+that consists of a set
+\begin{code}
+  &#119982; : Set  -- slash-McS is the agda-input sequence in emacs
+  -- looks really nice in the PDF ;) check it out!
+\end{code}
+
+with a particular element
+\begin{code}
+  0&#8330; : &#119982;
+\end{code}
+
+and a binary operation on that set
+\begin{code}
+  <span style="text-decoration: underline;">_&#8853;_</span> : &#119982; &#8594; &#119982; &#8594; &#119982;
+\end{code}
+
+such that the operation is associative
+\begin{code}
+  &#8853;-assoc : &#8704;{x y z} &#8594; (x &#8853; y) &#8853; z &#8801; x &#8853; (y &#8853; z)
+\end{code}
+
+and it has |0&#8330;| as a unit
+\begin{code}
+  rightId  : &#8704;{x} &#8594; x  &#8853; 0&#8330; &#8801; x
+  leftId : &#8704;{y} &#8594; 0&#8330; &#8853;  y &#8801; y
+\end{code}
+%}}}
+
+   %{{{ We can list it!
+\subsection{We can list it!}
+
+A `list of type A' is a type
+\begin{code}
+data List (A : Set) : Set where
+\end{code}
+that has an `empty list'
+\begin{code}
+  [] : List A
+\end{code}
+and every non-empty list can be expressed as
+an element of |A| followed by a list of type |A|:
+\begin{code}
+  <span style="text-decoration: underline;">_&#8759;_</span> : A &#8594; List A &#8594; List A  -- slash-::
+\end{code}
+
+Given any two lists, we can stick them `side by side',
+or `concatenate' them, to produce another list:
+\begin{code}
+infix 10 <span style="text-decoration: underline;">_++_</span>
+
+<span style="text-decoration: underline;">_++_</span> : &#8704;{A} &#8594; List A &#8594; List A &#8594; List A
+[] <span style="text-decoration: line-through;">++ ys = ys
+(x &#8759; xs) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys = x &#8759; (xs ++</span> ys)
+\end{code}
+
+As will be immediately clear, let us make a synonym,
+\begin{code}
+definition : &#8704;{A} {x : A} &#8594; x &#8801; x
+definition = &#8801;-refl
+\end{code}
+
+Now we prove associativity of concatenation by casing on the two possible forms
+of the argument |xs|. We case on this argument since it is the left argument of |++|
+which is defined inductively on its left-argument.
+\begin{code}
+<span style="text-decoration: line-through;">++-assoc : &#8704;{A} {xs ys zs : List A} &#8594;  (xs </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs &#8801; xs </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> (ys </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs)
+</span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;">-assoc {xs = []} {ys} {zs} =
+   ([] </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs
+  &#8801;&#10216; definition &#10217;    -- i.e., first clause of definition of </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;">
+    ys ++</span> zs
+  &#8801;&#10216; definition &#10217; 
+   [] <span style="text-decoration: line-through;">++ (ys ++</span> zs)
+  &#8718;
+<span style="text-decoration: line-through;">++-assoc {xs = x &#8759; xs'} {ys} {zs} =
+    ((x &#8759; xs') </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs
+  &#8801;&#10216; definition {- of </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;">, second clause -} &#10217;
+    (x &#8759; (xs' </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys)) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs
+  &#8801;&#10216; definition {- of </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;">, first clause -} &#10217;
+    x &#8759; ( (xs' </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs)
+  &#8801;&#10216; (let inductive-step : (xs' </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs &#8801; xs' </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> (ys </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs)
+          inductive-step = ++</span>-assoc {xs = xs'}{ys = ys}{zs = zs}
+      in &#8801;-cong (&#955; l &#8594; x &#8759; l) inductive-step) &#10217;
+    x &#8759; (xs' <span style="text-decoration: line-through;">++ (ys </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs))
+  &#8801;&#10216; definition {- of </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;">, first clause -} &#10217; 
+    (x &#8759; xs') </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> (ys ++</span> zs)
+  &#8718;
+\end{code}
+Notice that we began with |xs| being |x &#8759; xs'| then at the inductive step we used the
+structurally smaller list |xs'|.
+
+Notice how we have a `calculational', or equational, proof and such style is not even
+primitively supported in the language! After all, you witnessed the definitions of the
+combinators above!
+
+Of-course, since all we did was mostly chase definitions, we can rewrite the lengthy
+proofs more succinctly as
+\begin{code}
+<span style="text-decoration: line-through;">++-assoc' : &#8704;{A} {xs ys zs : List A} &#8594;  (xs </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> ys) </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs &#8801; xs </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> (ys </span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;"> zs)
+</span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;">-assoc' {xs = []} = &#8801;-refl
+</span><span style="text-decoration: line-through;">++</span><span style="text-decoration: line-through;">-assoc' {xs = x &#8759; xs'} = &#8801;-cong (&#955; l &#8594; x &#8759; l) (++</span>-assoc {xs = xs'})
+\end{code}
+Which you choose depends on your level of comfort ---both with the language and with
+the theory.
+
+The reader would do well to show that |[]| is a unit of |_++_| and so we have a monoid:
+\begin{code}
+freemon : &#8704;{A : Set} &#8594; Monoid
+freemon {A} =
+  record
+    { &#119982; = List A
+    ; 0&#8330; = []
+    ; <span style="text-decoration: underline;">_&#8853;_</span> = <span style="text-decoration: underline;">_++_</span>
+    ; &#8853;-assoc = &#955; {x y z} &#8594; ++-assoc {A} {x} {y} {z}
+    ; rightId = {! exercise!}
+    ; leftId = {! exercise!}
+    }
+\end{code}
+
+
+
+Since this article is in-fact a
+\href{<span style="text-decoration: underline;"><a href="https://bitbucket.org/alhassy/blog/src/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/literate/blogliterately.lagda?at=master&amp;fileviewer=file-view-default}{literate">https://bitbucket.org/alhassy/blog/src/aaa9dfb7f2732a2ca055be16aa2044c9da73665f/literate/blogliterately.lagda?at=master&amp;fileviewer=file-view-default}{literate</a></span> document},
+the reader need only load it into their Emacs and begin having fun.
+
+Enjoy!
+
+%}}}
+
+%}}}
+
+% Local Variables&#58;
+% folded-file: t
+% eval: (fold-set-marks "%{{{ " "%}}}")
+% eval: (fold-whole-buffer)
+% fold-internal-margins: 0
+% end:
+
+\end{document}
+#+end_src
+<span style="color: #a0a1a7;">#+end_details
+</span>
+The rest of the article is just an example of our script's power.
+
+<span style="color: #0184bc; font-weight: bold;">* Example Usage :: What does it mean: 'lists with concatenation form a monoid'?</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">example-usage-what-does-it-mean-lists-with-concatenation-form-a-monoid</span>
+<span style="font-weight: bold;">:END:</span>
+
+To understand the phrase we need to understand what lists are,
+what concatenation is, and what a monoid is. A monoid is a set
+with an operation such that certain equations hold --wait to talk of
+equations, we need to know what equality means. Let's begin there!
+
+<span style="color: #8b4513; font-weight: bold;">** Equality is an 'easy one'</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">equality-is-an-easy-one</span>
+<span style="font-weight: bold;">:END:</span>
+
+It's a type =x &#8801; y= for any =x , y= of the same type,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>data _&#8801;_ {T : Set} : (x y : T) &#8594; Set where
+<span style="color: #a0a1a7;">#+end_src
+</span>
+such that any element =x= is equal to itself
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  &#8801;-refl : &#8704;{x} &#8594; x &#8801; x
+<span style="color: #a0a1a7;">#+end_src
+</span>
+and there are no other ways to construct equality proofs besides this.
+
+Let's take equality to be an infix operation with a relatively low binding,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>infix 5 _&#8801;_
+<span style="color: #a0a1a7;">#+end_src
+</span>
+An important property is 'substitution of equals for equals', or Leibniz Principle,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>&#8801;-cong : &#8704;{A B} {x y : A} (f : A &#8594; B) &#8594; x &#8801; y &#8594; f x &#8801; f y
+&#8801;-cong f &#8801;-refl = &#8801;-refl
+<span style="color: #a0a1a7;">#+end_src
+</span>
+What this says is that given =p : x &#8801; y= we must have =p= is =&#8801;-refl=
+since that is the only way to construct an equality proof. But if =p= is
+=&#8801;-refl= the necessarily =x= and =y= are the same item --'definitionally equal'.
+But then =f x= and =f y= are also definitionally equal and so =&#8801;-refl= is a valid
+proof and we are done.
+
+We want to avoid such paragraphs of English explaining a single line of code.
+So we introduce combinators for reflexivity and transitivity of equality:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>infix 8 _&#8718;
+_&#8718; : &#8704;{A} (x : A) &#8594; x &#8801; x
+x &#8718; = &#8801;-refl
+
+infixr 5 _&#8801;&#10216;_&#10217;_
+_&#8801;&#10216;_&#10217;_ : &#8704;{A} (x : A) {y z : A} &#8594; x &#8801; y &#8594; y &#8801; z &#8594; x &#8801; z
+y &#8801;&#10216; &#8801;-refl &#10217; &#8801;-refl = &#8801;-refl
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Why the funky-looking names? Keep reading ;)
+
+Before you move on, test your comprehension by proving a restatement of Leibniz Principle:
+those that share all properties are necessarily identical.
+
+=exercise : &#8704;{A} {x y : A} &#8594; (given : &#8704; {P : A &#8594; Set} &#8594; P x &#8594; P y) &#8594; x &#8801; y=
+
+<span style="color: #8b4513; font-weight: bold;">** Monoids are one-sorted structures</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">monoids-are-one-sorted-structures</span>
+<span style="font-weight: bold;">:END:</span>
+
+The suffix -oid is usually taken to mean sorted or typed,
+as in 'ringoid' and 'groupoid', and the prefix mono- means one.
+So monoid means, more-or-less, one-typed
+---the generalization is called a category ;)
+
+The notion of a type arises from the observation that all functions
+=A &#8594; A= with function-composition and the identity function form a
+monoid.
+
+Enough shenanigans! What is a monoid? It is a type
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>record Monoid : Set&#8321; where
+ field
+<span style="color: #a0a1a7;">#+end_src
+</span>
+that consists of a set
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  &#119982; : Set  -- slash-McS is the agda-input sequence in emacs
+  -- looks really nice in the PDF ;) check it out!
+<span style="color: #a0a1a7;">#+end_src
+</span>
+with a particular element
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  0&#8330; : &#119982;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+and a binary operation on that set
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  _&#8853;_ : &#119982; &#8594; &#119982; &#8594; &#119982;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+such that the operation is associative
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  &#8853;-assoc : &#8704;{x y z} &#8594; (x &#8853; y) &#8853; z &#8801; x &#8853; (y &#8853; z)
+<span style="color: #a0a1a7;">#+end_src
+</span>
+and it has =0&#8330;= as a unit
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  rightId  : &#8704;{x} &#8594; x  &#8853; 0&#8330; &#8801; x
+  leftId : &#8704;{y} &#8594; 0&#8330; &#8853;  y &#8801; y
+<span style="color: #a0a1a7;">#+end_src
+</span>
+<span style="color: #8b4513; font-weight: bold;">** We can list it!</span>
+<span style="font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">we-can-list-it</span>
+<span style="font-weight: bold;">:END:</span>
+
+A 'list of type A' is a type
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>data List (A : Set) : Set where
+<span style="color: #a0a1a7;">#+end_src
+</span>
+that has an 'empty list'
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  [] : List A
+<span style="color: #a0a1a7;">#+end_src
+</span>
+and every non-empty list can be expressed as
+an element of =A= followed by a list of type =A=:
+
+<span style="color: #a0a1a7;">#+begin_src haskell -i
+</span>  _&#8759;_ : A &#8594; List A &#8594; List A  -- slash-::
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Given any two lists, we can stick them 'side by side',
+or 'concatenate' them, to produce another list:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>infix 10 _++_
+
+_++_ : &#8704;{A} &#8594; List A &#8594; List A &#8594; List A
+[] ++ ys = ys
+(x &#8759; xs) ++ ys = x &#8759; (xs ++ ys)
+<span style="color: #a0a1a7;">#+end_src
+</span>
+As will be immediately clear, let us make a synonym,
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>definition : &#8704;{A} {x : A} &#8594; x &#8801; x
+definition = &#8801;-refl
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Now we prove associativity of concatenation by casing on the two possible forms
+of the argument =xs=. We case on this argument since it is the left argument of =++=
+which is defined inductively on its left-argument.
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>++-assoc : &#8704;{A} {xs ys zs : List A} &#8594;  (xs ++ ys) ++ zs &#8801; xs ++ (ys ++ zs)
+++-assoc {xs = []} {ys} {zs} =
+   ([] ++ ys) ++ zs
+  &#8801;&#10216; definition &#10217;    -- i.e., first clause of definition of ++
+    ys ++ zs
+  &#8801;&#10216; definition &#10217; 
+   [] ++ (ys ++ zs)
+  &#8718;
+++-assoc {xs = x &#8759; xs'} {ys} {zs} =
+    ((x &#8759; xs') ++ ys) ++ zs
+  &#8801;&#10216; definition {- of ++, second clause -} &#10217;
+    (x &#8759; (xs' ++ ys)) ++ zs
+  &#8801;&#10216; definition {- of ++, first clause -} &#10217;
+    x &#8759; ( (xs' ++ ys) ++ zs)
+  &#8801;&#10216; (let inductive-step : (xs' ++ ys) ++ zs &#8801; xs' ++ (ys ++ zs)
+          inductive-step = ++-assoc {xs = xs'}{ys = ys}{zs = zs}
+      in &#8801;-cong (&#955; l &#8594; x &#8759; l) inductive-step) &#10217;
+    x &#8759; (xs' ++ (ys ++ zs))
+  &#8801;&#10216; definition {- of ++, first clause -} &#10217; 
+    (x &#8759; xs') ++ (ys ++ zs)
+  &#8718;
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Notice that we began with =xs= being =x &#8759; xs'= then at the inductive step we used the
+structurally smaller list =xs'=.
+
+Notice how we have a 'calculational', or equational, proof and such style is not even
+primitively supported in the language! After all, you witnessed the definitions of the
+combinators above!
+
+Of-course, since all we did was mostly chase definitions, we can rewrite the lengthy
+proofs more succinctly as
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>++-assoc' : &#8704;{A} {xs ys zs : List A} &#8594;  (xs ++ ys) ++ zs &#8801; xs ++ (ys ++ zs)
+++-assoc' {xs = []} = &#8801;-refl
+++-assoc' {xs = x &#8759; xs'} = &#8801;-cong (&#955; l &#8594; x &#8759; l) (++-assoc {xs = xs'})
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Which you choose depends on your level of comfort ---both with the language and with
+the theory.
+
+The reader would do well to show that =[]= is a unit of =_++_= and so we have a monoid:
+
+<span style="color: #a0a1a7;">#+begin_src haskell
+</span>freemon : &#8704;{A : Set} &#8594; Monoid
+freemon {A} =
+  record
+    { &#119982; = List A
+    ; 0&#8330; = []
+    ; _&#8853;_ = _++_
+    ; &#8853;-assoc = &#955; {x y z} &#8594; ++-assoc {A} {x} {y} {z}
+    ; rightId = {! exercise!}
+    ; leftId = {! exercise!}
+    }
+<span style="color: #a0a1a7;">#+end_src
+</span>
+Since this article is in-fact a
+literate document,
+the reader need only load it into their Emacs and begin having fun.
+
+Enjoy!
+</pre>
+  </body>
+</html>
