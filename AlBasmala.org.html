@@ -1125,6 +1125,24 @@ the site, yet turns the run red ---and so we hear of the regression.
     (<span style="color: #a626a4;">dolist</span> (p posts) (should (s-contains? (format <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"%s\"&gt;"</span> (@url p)) html)))
     (should (= (1- (length series)) (s-count-matches <span style="color: #50a14f;">"data-tucked hidden"</span> html)))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-tags-look-alike-everywhere</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a tag is the same link on a card, atop its article, and on the page of all tags."</span>
+  (blog--refresh-posts)
+  (<span style="color: #a626a4;">let</span> ((post (seq-find #'@tag-list (blog--listed-posts))))
+    (<span style="color: #a626a4;">dolist</span> (tag (@tag-list post))
+      (<span style="color: #a626a4;">dolist</span> (html (list (blog--card post) (@tags post) (blog--tags-html)))
+        (should (s-contains? (blog--tag-link tag) html))))))
+
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-has-no-tweet-badges</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a page shows no &#8220;tweet this&#8221; badge, though its source, perhaps from another repo, has one."</span>
+  (<span style="color: #a626a4;">with-temp-buffer</span>
+    (insert <span style="color: #50a14f;">"Hello <a href="tweet:https://x.org">tweet:https://x.org</a> <a href="badge:a|b|green">badge:a|b|green</a> World"</span>)
+    (org-mode)
+    (org-special-block-extras-mode 1)
+    (<span style="color: #a626a4;">let</span> ((html (org-export-as 'blog-page nil nil t)))
+      (should-not (string-match-p <span style="color: #50a14f;">"twitter"</span> html))
+      (should (string-match-p <span style="color: #50a14f;">"Hello</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*img.shields.io/badge/a-b-green</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*World"</span> html)))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-front-page-leads-with-start-here</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that the home page's columns hold every listed article's card once, the first &#8220;Start here&#8221; article's foremost."</span>
   (blog--refresh-posts)
@@ -1857,9 +1875,9 @@ feeds show tags as text; so they want `</span><span style="color: #50a14f; font-
 
 <span style="color: #a0a1a7;">#+end_src
 </span>
-<span style="color: #a626a4; font-weight: bold;">*** @tags: Get an HTML listing of tags, as shields.io bages, associated with the given file </span><span style="color: #a626a4; font-weight: bold;">:details:</span>
+<span style="color: #a626a4; font-weight: bold;">*** @tags: Get an HTML listing of tags associated with the given file </span><span style="color: #a626a4; font-weight: bold;">:details:</span>
 <span style="font-weight: bold;">:PROPERTIES:</span>
-<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">tags-get-an-html-listing-of-tags-as-shieldsio-bages-associated-with-the-given-file</span>
+<span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">tags-get-an-html-listing-of-tags-associated-with-the-given-file</span>
 <span style="font-weight: bold;">:END:</span>
 
 Org forbids dashes in tags, so we write =:programming_language:= and readers see
@@ -1880,28 +1898,20 @@ with dashes for display and URLs so the reader sees kebab-case everywhere:
   <span style="color: #50a14f; font-style: italic;">"JSON &#8614; its space-separated \"tags\" as a list, sans empty strings."</span>
   (s-split <span style="color: #50a14f;">" "</span> (map-elt json <span style="color: #50a14f;">"tags"</span>) t))
 
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--tag-link</span> (tag)
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML link to TAG's page, styled the same wherever a tag is shown; e.g., on cards and atop articles."</span>
+  (<span style="color: #a626a4;">let</span> ((slug (blog--tag-slug tag)))
+    (format <span style="color: #50a14f;">"&lt;a class=\"tag-link\" href=\"%s\"&gt;%s&lt;/a&gt;"</span> (blog--url <span style="color: #50a14f;">"tag-"</span> slug <span style="color: #50a14f;">".html"</span>) slug)))
+
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">@tags</span> (json)
-  <span style="color: #50a14f; font-style: italic;">"Get an HTML listing of tags, as shields.io badges, associated with the given file.
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML links to the pages of the tags of the article JSON, preceded by one to the page of all tags.
 
-Tag names are stored with underscores (Org syntax requirement) but rendered with
-dashes everywhere ---display label, URL slug--- so readers see kebab-case.
-
-Example use:  (@tags (seq-elt blog-posts 0))
-"</span>
-  (concat
-  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Badges implementation
-</span>   (concat
-    (format <span style="color: #50a14f;">"&lt;a href=\"%s\" title=\"All tags\"&gt; %s &lt;/a&gt;"</span>
-            (blog--url <span style="color: #50a14f;">"tags.html"</span>)
-            <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">GitHub's &#8220;tag&#8221; OctoIcon; org-special-block-extras axed its octoicon: link.
-</span>            <span style="color: #50a14f;">"&lt;svg xmlns=\"<a href="http://www.w3.org/2000/svg">http://www.w3.org/2000/svg</a>\" viewBox=\"0 0 15 16\" width=\"15\" height=\"16\"&gt;&lt;path fill-rule=\"evenodd\" d=\"M7.73 1.73C7.26 1.26 6.62 1 5.96 1H3.5C2.13 1 1 2.13 1 3.5v2.47c0 .66.27 1.3.73 1.77l6.06 6.06c.39.39 1.02.39 1.41 0l4.59-4.59a.996.996 0 000-1.41L7.73 1.73zM2.38 7.09c-.31-.3-.47-.7-.47-1.13V3.5c0-.88.72-1.59 1.59-1.59h2.47c.42 0 .83.16 1.13.47l6.14 6.13-4.73 4.73-6.13-6.15zM3.01 3h2v2H3V3h.01z\"&gt;&lt;/path&gt;&lt;/svg&gt;"</span>)
-    (s-join <span style="color: #50a14f;">" "</span>
-            (<span style="color: #a626a4;">--map</span>  (<span style="color: #a626a4;">let</span> ((slug (blog--tag-slug it)))
-                      (org--badge-link
-                       (format <span style="color: #50a14f;">"|%s|grey|%stag-%s.html"</span>
-                               slug (blog--url) slug)
-                       nil 'html))
-                    (@tag-list json))))))
+Example use:  (@tags (seq-elt blog-posts 0))"</span>
+  (format <span style="color: #50a14f;">"&lt;span class=\"article-tags\"&gt;&lt;a href=\"%s\" title=\"All tags\"&gt; %s &lt;/a&gt;%s&lt;/span&gt;"</span>
+          (blog--url <span style="color: #50a14f;">"tags.html"</span>)
+          <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">GitHub's &#8220;tag&#8221; OctoIcon; org-special-block-extras axed its octoicon: link.
+</span>          <span style="color: #50a14f;">"&lt;svg xmlns=\"<a href="http://www.w3.org/2000/svg">http://www.w3.org/2000/svg</a>\" viewBox=\"0 0 15 16\" width=\"15\" height=\"16\"&gt;&lt;path fill-rule=\"evenodd\" d=\"M7.73 1.73C7.26 1.26 6.62 1 5.96 1H3.5C2.13 1 1 2.13 1 3.5v2.47c0 .66.27 1.3.73 1.77l6.06 6.06c.39.39 1.02.39 1.41 0l4.59-4.59a.996.996 0 000-1.41L7.73 1.73zM2.38 7.09c-.31-.3-.47-.7-.47-1.13V3.5c0-.88.72-1.59 1.59-1.59h2.47c.42 0 .83.16 1.13.47l6.14 6.13-4.73 4.73-6.13-6.15zM3.01 3h2v2H3V3h.01z\"&gt;&lt;/path&gt;&lt;/svg&gt;"</span>
+          (s-join <span style="color: #50a14f;">" "</span> (mapcar #'blog--tag-link (@tag-list json)))))
 <span style="color: #a0a1a7;">#+end_src
 </span>
 <span style="color: #a626a4; font-weight: bold;">*** @image                                                          </span><span style="color: #a626a4; font-weight: bold;">:details:</span>
@@ -2429,7 +2439,11 @@ That global aside, &#12308;<a href="kbd:C-c_C-e_h_h">C-c</a> <a href="kbd:C-c_C-
 </span>(org-export-define-derived-backend 'blog-page 'html
   <span style="color: #e44649;">:options-alist</span> '((<span style="color: #e44649;">:html-prefer-user-labels</span> nil nil t))
   <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-parse-tree</span> blog--stable-headline-ids blog--load-tooltips)
-                   (<span style="color: #e44649;">:filter-final-output</span> blog--no-random-ids blog--mirrored-images-online)))
+                   (<span style="color: #e44649;">:filter-final-output</span> blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges)))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--axe-tweet-badges</span> (html _backend _info)
+  <span style="color: #50a14f; font-style: italic;">"Returns HTML sans its &#8220;tweet this&#8221; badges, which articles from other repos may yet have: we no longer use Twitter."</span>
+  (replace-regexp-in-string <span style="color: #50a14f;">"&lt;a href=\"<a href="https://twitter\\.com/intent/tweet[^&gt;">https://twitter\\.com/intent/tweet[</a></span><span style="color: #50a14f; font-weight: bold;"><a href="https://twitter\\.com/intent/tweet[^&gt;">^</a></span><span style="color: #50a14f;"><a href="https://twitter\\.com/intent/tweet[^&gt;">&gt;</a>]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">&lt;img[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">?&lt;/a&gt;"</span> <span style="color: #50a14f;">""</span> html t t))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--load-tooltips</span> (tree _backend _info)
   <span style="color: #50a14f; font-style: italic;">"Returns TREE, having asked for tooltips.js in this page's &lt;head&gt;."</span>
@@ -3320,7 +3334,7 @@ its title, date, description, and tags; and an image only when the article chose
      (<span style="color: #a626a4;">if</span> blurb (format <span style="color: #50a14f;">"&lt;p&gt;%s&lt;/p&gt;\n"</span> blurb) <span style="color: #50a14f;">""</span>)
      (format <span style="color: #50a14f;">"&lt;p class=\"card-meta\"&gt;&lt;time&gt;%s&lt;/time&gt;%s&lt;/p&gt;\n"</span>
              (string-trim (format-time-string <span style="color: #50a14f;">"%e %b %Y"</span> (date-to-time (@date post))))
-             (mapconcat (<span style="color: #a626a4;">lambda</span> (tag) (format <span style="color: #50a14f;">" &lt;a href=\"%s\"&gt;%s&lt;/a&gt;"</span> (blog--url <span style="color: #50a14f;">"tag-"</span> tag <span style="color: #50a14f;">".html"</span>) tag)) tags <span style="color: #50a14f;">""</span>))
+             (mapconcat (<span style="color: #a626a4;">lambda</span> (tag) (concat <span style="color: #50a14f;">" "</span> (blog--tag-link tag))) tags <span style="color: #50a14f;">""</span>))
      (<span style="color: #a626a4;">if</span> rest (format <span style="color: #50a14f;">"&lt;p class=\"card-series\"&gt;&lt;a href=\"%s\"&gt;&#128218; %d more articles in this series&lt;/a&gt;&lt;/p&gt;\n"</span>
                       (blog--url <span style="color: #50a14f;">"tag-"</span> (car (rassoc (<span style="color: #a626a4;">or</span> (@slug post) (@file post)) blog-series)) <span style="color: #50a14f;">".html"</span>) (length rest))
        <span style="color: #50a14f;">""</span>)
@@ -3360,8 +3374,7 @@ its title, date, description, and tags; and an image only when the article chose
   (<span style="color: #a626a4;">let</span> ((by-tag (blog--posts-by-tag)))
     (concat <span style="color: #50a14f;">"&lt;ul class=\"tags\"&gt;\n"</span>
             (mapconcat (<span style="color: #a626a4;">lambda</span> (tag)
-                         (format <span style="color: #50a14f;">"&lt;li&gt;&lt;a href=\"%s\"&gt;%s&lt;/a&gt; %d&lt;/li&gt;\n"</span> (blog--url <span style="color: #50a14f;">"tag-"</span> (blog--tag-slug tag) <span style="color: #50a14f;">".html"</span>)
-                                 (blog--tag-slug tag) (length (gethash tag by-tag))))
+                         (format <span style="color: #50a14f;">"&lt;li&gt;%s %d&lt;/li&gt;\n"</span> (blog--tag-link tag) (length (gethash tag by-tag))))
                        blog-tags <span style="color: #50a14f;">""</span>)
             <span style="color: #50a14f;">"&lt;/ul&gt;\n"</span>)))
 
@@ -3645,7 +3658,7 @@ Dispatches on #+article_style: per file:
     (blog--validate-index)
     (<span style="color: #a626a4;">dolist</span> (f (seq-filter #'blog--publishable-p (blog--org-files)))
       (<span style="color: #a626a4;">with-current-buffer</span> (find-file-noselect f)
-        <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;"><a href="badge:/doc:/tweet">badge:/doc:/tweet</a>: links in articles are registered as Org link types
+        <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;"><a href="badge:/doc">badge:/doc</a>: links in articles are registered as Org link types
 </span>        <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">by org-special-block-extras-mode.  It's a buffer-local minor mode, so
 </span>        <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">turn it on per buffer ---without it those links leak verbatim to HTML.
 </span>        (org-special-block-extras-mode 1)
