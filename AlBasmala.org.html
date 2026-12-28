@@ -1224,6 +1224,19 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (equal (format <span style="color: #50a14f;">"Behold %s, here"</span> shown) (replace-regexp-in-string <span style="color: #50a14f;">" +,"</span> <span style="color: #50a14f;">","</span> entry)))
       (should (match-string 2 html)))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-titles-show-org-markup</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a title's Org markup is rendered, both atop its article and on its card, rather than shown as typed."</span>
+  (blog--refresh-posts)
+  (<span style="color: #a626a4;">pcase-dolist</span> (`(,title . ,shown) '((<span style="color: #50a14f;">"Repls: /for all languages/ &#128257;"</span>  . <span style="color: #50a14f;">"Repls: &lt;i&gt;for all languages&lt;/i&gt; &#128257;"</span>)
+                                      (<span style="color: #50a14f;">"The ~this~ *keyword*"</span>           . <span style="color: #50a14f;">"The &lt;code&gt;this&lt;/code&gt; &lt;b&gt;keyword&lt;/b&gt;"</span>)
+                                      (<span style="color: #50a14f;">"One @@html:&lt;br&gt;@@ Two"</span>          . <span style="color: #50a14f;">"One &lt;br&gt; Two"</span>)
+                                      (<span style="color: #50a14f;">"Emacs &amp; snake_case, and/or 1/2"</span> . <span style="color: #50a14f;">"Emacs &amp;amp; snake_case, and/or 1/2"</span>)))
+    (<span style="color: #a626a4;">let</span> ((post `((<span style="color: #50a14f;">"title"</span> . ,title) (<span style="color: #50a14f;">"url"</span> . <span style="color: #50a14f;">"<a href="https://x.org">https://x.org</a>"</span>) (<span style="color: #50a14f;">"date"</span> . <span style="color: #50a14f;">"2026-12-27"</span>) (<span style="color: #50a14f;">"tags"</span> . <span style="color: #50a14f;">""</span>) (<span style="color: #50a14f;">"file"</span> . <span style="color: #50a14f;">"x"</span>)
+                  (<span style="color: #50a14f;">"image"</span> . ,blog-default-image))))
+      (should (s-contains? (format <span style="color: #50a14f;">"&lt;h1 class=\"post-title\"&gt;%s&lt;/h1&gt;"</span> shown) (blog--header-html post)))
+      (should (s-contains? (format <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"<a href="https://x.org">https://x.org</a>\"&gt;%s&lt;/a&gt;&lt;/h2&gt;"</span> shown) (blog--card post)))
+      (should-not (s-contains? <span style="color: #50a14f;">"&amp;amp;amp;"</span> (blog--card post))))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-read-next-suggests-three-others</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that each article suggests three distinct articles, none being itself."</span>
   (blog--refresh-posts)
@@ -1704,17 +1717,15 @@ Since "accessor" begins with 'a', and '@' looks like one, every accessor starts 
   (equal <span style="color: #50a14f;">"t"</span> (map-elt json <span style="color: #50a14f;">"draft"</span>)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--title-html</span> (title)
-  <span style="color: #50a14f; font-style: italic;">"Strip Org export-snippet markers from TITLE so embedded HTML renders.
+  <span style="color: #50a14f; font-style: italic;">"Returns TITLE's Org markup as HTML: `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">/x/</span><span style="color: #50a14f; font-style: italic;">' is emphasised, and `@@html: &lt;br&gt;@@' is a line break.
 
-Titles like 'AlBasmala: @@html: &lt;br&gt;@@ &#8230;' carry Org export snippets that
-`#+begin_export html' blocks and raw format strings ship verbatim ---so the
-`</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">@@html:</span><span style="color: #50a14f; font-style: italic;">' / `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">@@</span><span style="color: #50a14f; font-style: italic;">' markers leak into the output.  Axe them, keeping the payload
-(here, the literal `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">&lt;br&gt;</span><span style="color: #50a14f; font-style: italic;">') so HTML contexts render it as intended.  RSS feeds
-should keep calling (esc (@title post)) and avoid this helper: `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">&lt;br&gt;</span><span style="color: #50a14f; font-style: italic;">' would
-then escape to '&amp;lt;br&amp;gt;' and be shown as text."</span>
-  (<span style="color: #a626a4;">thread-last</span> title
-               (string-replace <span style="color: #50a14f;">"@@html:"</span> <span style="color: #50a14f;">""</span>)
-               (string-replace <span style="color: #50a14f;">"@@"</span> <span style="color: #50a14f;">""</span>)))
+Links stay as typed, since cards place titles within links of their own.  RSS feeds should instead
+call (esc (@title post)): they'd show our tags as text."</span>
+  (substring-no-properties
+   (org-export-data-with-backend
+    (org-element-parse-secondary-string
+     title '(bold code entity export-snippet italic strike-through underline verbatim))
+    'html (list <span style="color: #e44649;">:html-text-markup-alist</span> org-html-text-markup-alist))))
 
 <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">TODO: Consider using: (format-time-string "%d %b %Y" &#8943;) to have the same format across all articles.
 </span>(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">@date</span> (json)
@@ -3205,8 +3216,9 @@ its title, date, description, and tags; and an image only when the article chose
         (image (blog--thumbnail post)))
     (concat
      (format <span style="color: #50a14f;">"&lt;article class=\"card\"%s data-search=\"%s\"&gt;\n"</span> (<span style="color: #a626a4;">if</span> tucked <span style="color: #50a14f;">" data-tucked hidden"</span> <span style="color: #50a14f;">""</span>)
-             (xml-escape-string (downcase (s-join <span style="color: #50a14f;">" "</span> (cons (replace-regexp-in-string <span style="color: #50a14f;">"&lt;[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;"</span> <span style="color: #50a14f;">" "</span> title)
-                                                            (cons (<span style="color: #a626a4;">or</span> (@description post) <span style="color: #50a14f;">""</span>) tags))))))
+             <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">The title is already escaped.
+</span>             (downcase (concat (replace-regexp-in-string <span style="color: #50a14f;">"&lt;[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;"</span> <span style="color: #50a14f;">" "</span> title) <span style="color: #50a14f;">" "</span>
+                               (xml-escape-string (s-join <span style="color: #50a14f;">" "</span> (cons (<span style="color: #a626a4;">or</span> (@description post) <span style="color: #50a14f;">""</span>) tags))))))
      <span style="color: #50a14f;">"&lt;div&gt;\n"</span>
      (format <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"%s\"&gt;%s&lt;/a&gt;&lt;/h2&gt;\n"</span> (@url post) title)
      (<span style="color: #a626a4;">if</span> blurb (format <span style="color: #50a14f;">"&lt;p&gt;%s&lt;/p&gt;\n"</span> blurb) <span style="color: #50a14f;">""</span>)
