@@ -1138,6 +1138,17 @@ the site, yet turns the run red ---and so we hear of the regression.
     (dolist (page (blog--find-posts (mapcar #'car blog-pages)))
       (should (equal "" (blog--meta-line page 12))))))
 
+(ert-deftest blog-image-tooltips-name-real-sources ()
+  "Checks that an article's image has a tooltip only when it says something: a credit, or another site's URL."
+  (pcase-dolist (`(,image . ,tip) `(("rdd-benefits.png 350 350" . nil)
+                                    ("rdd-benefits.png 350 350 Photo by Dora" . "Photo by Dora")
+                                    ("toolbox.jpg" . "Image credit: “Toolbox” by florianric, CC BY 2.0.")
+                                    (,(concat (blog--url "resources/") "karbala.png") . nil)
+                                    ("https://x.org/a.png" . "Image credit https://x.org/a.png")))
+    (let ((html (@image `(("image" . ,image)) (blog--url "resources/"))))
+      (should (equal tip (cadr (s-match "class=\"tooltip\" title=\"\\([^\"]*\\)\"" html))))
+      (should (s-contains? "<img src=" html)))))
+
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
   (with-temp-buffer
@@ -1970,6 +1981,13 @@ Credits live in one place: =resources/credits.org= holds a table, one row per fi
             ;; The site is flat, and local images live in resources/.
             (t (blog--url "resources/" (f-filename image)))))))
 
+(defun blog--image-tooltip (image tip)
+  "Returns the HTML attributes of a link showing TIP, or else where IMAGE is from; none for our own, uncredited, images."
+  (let ((ours? (or (not (string-match-p "\\`https?://" image)) (string-prefix-p (blog--url) image))))
+    (if-let ((tip (or tip (unless ours? (concat "Image credit " image)))))
+        (format " class=\"tooltip\" title=\"%s\"" tip)
+      "")))
+
 (cl-defun @image (json &optional explicit-image-path-prefix)
   "Assemble the value of '#+fileimage: image width height border?' as an HTML form.
 
@@ -2014,12 +2032,11 @@ Here are 3 example uses:
      (explicit-image-path-prefix (setq image (format "%s%s"  explicit-image-path-prefix image)))
      ((not (s-contains? "/" image)) (setq image (format "resources/%s" image))))
     (s-collapse-whitespace
-     (format "<center class=\"post-image\"><a href=\"%s\" class=\"tooltip\" title=\"%s\"><img src=\"%s\" alt=\"Article image\"
+     (format "<center class=\"post-image\"><a href=\"%s\"%s><img src=\"%s\" alt=\"Article image\"
              %s width=\"%s\" height=\"%s\" align=\"top\"/></a>%s</center>"
              (or href image)
-             (cond (thumbnail "🍿 Click me to see the video; or click the title to read the article 📚")
-                   ((s-blank? credit) (concat "Image credit " image))
-                   (t (blog--org-links-to-plain credit)))
+             (blog--image-tooltip image (if thumbnail "🍿 Click me to see the video; or click the title to read the article 📚"
+                                          (and credit (blog--org-links-to-plain credit))))
              image no-border? width height
              (if (s-blank? credit) ""
                (format "<br><small class=\"image-credit\">%s</small>" (blog--org-links-to-html credit)))))))
@@ -2922,11 +2939,11 @@ image:https://upload.wikimedia.org/wikipedia/commons/3/33/Heisokudachi.svg|100|1
 image:URL|WIDTH|HEIGHT|CENTER?|CREDIT?
 "
  (-let [(image width height center? credit?) (s-split "|" label)]
-    (let ((it (format "<a href=\"%s\" class=\"tooltip\" title=\"%s\"><img src=\"%s\" alt=\"Article image\"
+    (let ((it (format "<a href=\"%s\"%s><img src=\"%s\" alt=\"Article image\"
              width=\"%s\" height=\"%s\" align=\"top\"/></a>"
                       image
-                      (if credit? (concat "Image credit " credit?)
-                        (or (-some-> (blog--credit image) blog--org-links-to-plain) (concat "Image credit " image)))
+                      (blog--image-tooltip image (if credit? (concat "Image credit " credit?)
+                                                   (-some-> (blog--credit image) blog--org-links-to-plain)))
                       image width height)))
       (if center?
           (format "<center> %s </center>" it)
