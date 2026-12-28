@@ -1147,6 +1147,17 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (equal tip (cadr (s-match "class=\"tooltip\" title=\"\\([^\"]*\\)\"" html))))
       (should (s-contains? "<img src=" html)))))
 
+(ert-deftest blog-maths-survives-the-browser ()
+  "Checks that maths' < is no HTML tag, and that articles name MathJax 3's extensions as it does: a wrong name stops all maths."
+  (should (equal (blog--escape-maths "\\(List<A> ≤ List<B>\\)" 'blog nil) "\\(List&lt;A&gt; ≤ List&lt;B&gt;\\)"))
+  (dolist (html '("<img src=\"x.png\">" "\\(x\\)<template>A <i>tip</i></template>"))
+    (should (equal (blog--escape-maths html 'blog nil) html)))
+  (dolist (file (directory-files blog-posts-directory 'full "\\`[^.#].*\\.org\\'"))
+    (with-temp-buffer
+      (insert-file-contents file)
+      ;; MathJax 3's extensions are all in lower case; e.g., =amscd=, not MathJax 2's AMScd.
+      (let ((case-fold-search nil)) (should-not (re-search-forward "\\\\require{[^}]*[A-Z]" nil t))))))
+
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
   (with-temp-buffer
@@ -2484,6 +2495,13 @@ That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
   :filters-alist '((:filter-parse-tree blog--stable-headline-ids blog--load-tooltips)
                    (:filter-final-output blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges)))
 
+(defun blog--escape-maths (maths _backend _info)
+  "Returns MATHS with its < and > as entities, which MathJax reads back; else browsers take $List<A>$'s <A> for a tag."
+  ;; Maths that's already HTML, such as an image of it, or one beside its tooltips' <template>s, is left be.
+  (if (or (string-search "</" maths) (not (string-match-p "\\`[ \t\n]*\\(?:\\\\[[(]\\|\\\\begin\\|\\$\\)" maths)))
+      maths
+    (string-replace ">" "&gt;" (string-replace "<" "&lt;" maths))))
+
 (defun blog--axe-tweet-badges (html _backend _info)
   "Returns HTML sans its “tweet this” badges, which articles from other repos may yet have: we no longer use Twitter."
   (replace-regexp-in-string "<a href=\"https://twitter\\.com/intent/tweet[^>]*>\\(?:<img[^>]*>\\)?</a>" "" html t t))
@@ -2505,7 +2523,9 @@ That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
                    (:html-postamble nil "html-postamble" nil)
                    (:html-table-caption-above nil nil nil)
                    (:html-format-headline-function nil nil #'blog--format-headline))
-  :filters-alist '((:filter-options blog--draft-noindex blog--plain-tab-title))
+  :filters-alist '((:filter-options blog--draft-noindex blog--plain-tab-title)
+                   (:filter-latex-fragment blog--escape-maths)
+                   (:filter-latex-environment blog--escape-maths))
   :translate-alist '((headline . blog--headline)
                      (link . blog--link)
                      (inner-template . blog--inner-template)))
