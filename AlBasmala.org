@@ -1158,6 +1158,17 @@ the site, yet turns the run red ---and so we hear of the regression.
       ;; MathJax 3's extensions are all in lower case; e.g., =amscd=, not MathJax 2's AMScd.
       (let ((case-fold-search nil)) (should-not (re-search-forward "\\\\require{[^}]*[A-Z]" nil t))))))
 
+(ert-deftest blog-read-next-shows-terse-cards ()
+  "Checks that an article ends with a card per suggestion, none being itself, sans dates and tags."
+  (blog--refresh-posts)
+  (let* ((post  (seq-find (lambda (p) (and (@tag-list p) (not (blog--page-p p)))) (blog--listed-posts)))
+         (html  (blog--read-next-html post))
+         (cards (mapcar #'cadr (s-match-strings-all "<h2><a href=\"\\([^\"]*\\)\">" html))))
+    (should (equal cards (mapcar #'@url (blog--read-next post))))
+    (should (<= 1 (length cards) 3))
+    (should-not (member (@url post) cards))
+    (should-not (string-match-p "card-meta\\|tag-link" html))))
+
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
   (with-temp-buffer
@@ -2717,9 +2728,11 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
     (seq-take (seq-uniq (append related picks)) 3)))
 
 (defun blog--read-next-html (post)
-  "Returns the “Read next” box closing POST, or the empty string when there's nothing to suggest."
+  "Returns the “Read next” row of cards closing POST, or the empty string when there's nothing to suggest."
   (if-let ((posts (blog--read-next post)))
-      (concat "<nav class=\"read-next\"><strong>Read next</strong>\n" (blog--links-list posts) "</nav>\n")
+      ;; Cards, as on the home page, since readers know those for other articles; lest these seem part of this one.
+      (concat "<nav class=\"read-next\"><strong>Read next</strong>\n<div class=\"newspaper\">\n"
+              (mapconcat (lambda (p) (blog--card p nil nil 'terse)) posts "") "</div>\n</nav>\n")
     ""))
 
 (defun blog--links-list (posts)
@@ -3373,8 +3386,9 @@ its title, date, description, and tags; and an image only when the article chose
   (when-let ((tag (car (rassoc (or (@slug post) (@file post)) blog-series))))
     (seq-filter (lambda (p) (and (not (eq p post)) (member tag (mapcar #'blog--tag-slug (@tag-list p))))) posts)))
 
-(defun blog--card (post &optional rest tucked)
-  "Returns the HTML card of POST, linking to the REST of its series; hidden, until a filter finds it, when TUCKED."
+(defun blog--card (post &optional rest tucked terse)
+  "Returns the HTML card of POST, linking to the REST of its series; hidden, until a filter finds it, when TUCKED.
+A TERSE card has neither date nor tags."
   (let ((title (blog--title-html (@title post)))
         (tags  (mapcar #'blog--tag-slug (@tag-list post)))
         (blurb (blog--blurb post))
@@ -3387,9 +3401,10 @@ its title, date, description, and tags; and an image only when the article chose
      "<div>\n"
      (format "<h2><a href=\"%s\">%s</a></h2>\n" (@url post) title)
      (if blurb (format "<p>%s</p>\n" blurb) "")
-     (format "<p class=\"card-meta\"><time>%s</time>%s</p>\n"
-             (blog--pretty-date post)
-             (mapconcat (lambda (tag) (concat " " (blog--tag-link tag))) tags ""))
+     (if terse ""
+       (format "<p class=\"card-meta\"><time>%s</time>%s</p>\n"
+               (blog--pretty-date post)
+               (mapconcat (lambda (tag) (concat " " (blog--tag-link tag))) tags "")))
      (if rest (format "<p class=\"card-series\"><a href=\"%s\">📚 %d more articles in this series</a></p>\n"
                       (blog--url "tag-" (car (rassoc (or (@slug post) (@file post)) blog-series)) ".html") (length rest))
        "")
