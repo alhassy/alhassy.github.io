@@ -34,7 +34,7 @@ Here are some notable features of my blog.
 + Articles have images and abstracts, shown as cards on the index ---§[[Images]], §[[Index]]
 + Each article links its colourised Org source and its Github history, right under its image ---§[[footers]]
 + Article titles may contain arbitrary ~@@html: ...@@~ /yet/ still render nicely in both the frame tab and page title,
-  thanks to =resources/blog.js= ---§[[#org-linkblog-using-my-blog-styles-anywhere][the header]].
+  thanks to =blog--title-text= and =blog--title-html= ---§[[#org-linkblog-using-my-blog-styles-anywhere][the header]].
 + A reading-time clock that adjusts as you scroll ---§[[footers]]
 + Style inline code and tables ---§[[curvy-blocks]]
 + Unfurling links ---§[[unfurling]]
@@ -1229,6 +1229,29 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (s-contains? (format "<h2><a href=\"https://x.org\">%s</a></h2>" shown) (blog--card post)))
       (should-not (s-contains? "&amp;amp;" (blog--card post))))))
 
+(ert-deftest blog-tabs-and-feeds-show-plain-titles ()
+  "Checks that a title's Org markup is axed, not shown as typed, in its article's browser tab and its feeds."
+  (blog--refresh-posts)
+  (pcase-dolist (`(,title . ,shown) '(("Repls: /for *all* languages/ 🔁" . "Repls: for all languages 🔁")
+                                      ("The ~this~ =keyword="           . "The this keyword")
+                                      ("One @@html:<br>@@ Two"          . "One Two")
+                                      ("Emacs & snake_case, and/or 1/2" . "Emacs &amp; snake_case, and/or 1/2")))
+    (let* ((blog-publish-directory (file-name-as-directory (make-temp-file "blog" t)))
+           (file (expand-file-name "x.org" blog-publish-directory))
+           (tag  (format "<title>%s</title>" shown)))
+      (unwind-protect
+          (progn
+            (f-write-text (format "#+title: %s\n#+date: 2026-12-27\n\nHello\n" title) 'utf-8 file)
+            (blog--make-one-rss-feed (list (blog--info file)) "x.xml" "Feed")
+            (should (s-contains? tag (f-read-text (expand-file-name "x.xml" blog-publish-directory))))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (org-mode)
+              (let ((blog--previewing t) (buffer-file-name file))
+                (should (s-contains? tag (org-export-as 'blog))))
+              (set-buffer-modified-p nil)))
+        (delete-directory blog-publish-directory t)))))
+
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
   (blog--refresh-posts)
@@ -1711,13 +1734,31 @@ Since "accessor" begins with 'a', and '@' looks like one, every accessor starts 
 (defun blog--title-html (title)
   "Returns TITLE's Org markup as HTML: `/x/' is emphasised, and `@@html: <br>@@' is a line break.
 
-Links stay as typed, since cards place titles within links of their own.  RSS feeds should instead
-call (esc (@title post)): they'd show our tags as text."
+Links stay as typed, since cards place titles within links of their own.  Browser tabs and RSS
+feeds show tags as text; so they want `blog--title-text'."
+  (blog--title-as 'html title (list :html-text-markup-alist org-html-text-markup-alist)))
+
+(defun blog--title-as (backend title &optional info)
+  "Returns TITLE's Org markup transcoded by BACKEND, whose options are INFO; links stay as typed."
   (substring-no-properties
    (org-export-data-with-backend
     (org-element-parse-secondary-string
      title '(bold code entity export-snippet italic strike-through underline verbatim))
-    'html (list :html-text-markup-alist org-html-text-markup-alist))))
+    backend info)))
+
+(defun blog--title-text (title)
+  "Returns TITLE sans Org markup: `/x/' is just x, and an `@@html: ...@@' is a space."
+  (cl-flet ((contents (_ contents _) contents)
+            (value    (it _ _) (org-element-property :value it)))
+    (s-collapse-whitespace
+     (string-trim
+      (blog--title-as
+       (org-export-create-backend
+        :transcoders `((bold . ,#'contents) (italic . ,#'contents) (strike-through . ,#'contents) (underline . ,#'contents)
+                       (code . ,#'value) (verbatim . ,#'value)
+                       (entity . ,(lambda (it _ _) (org-element-property :utf-8 it)))
+                       (export-snippet . ,(lambda (_ _ _) " "))))
+       title)))))
 
 ;; TODO: Consider using: (format-time-string "%d %b %Y" ⋯) to have the same format across all articles.
 (defun @date (json)
@@ -2341,7 +2382,7 @@ That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
                    (:html-postamble nil "html-postamble" nil)
                    (:html-table-caption-above nil nil nil)
                    (:html-format-headline-function nil nil #'blog--format-headline))
-  :filters-alist '((:filter-options . blog--draft-noindex))
+  :filters-alist '((:filter-options blog--draft-noindex blog--plain-tab-title))
   :translate-alist '((headline . blog--headline)
                      (link . blog--link)
                      (inner-template . blog--inner-template)))
@@ -2352,6 +2393,12 @@ That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
     (plist-put info :html-head-extra
                (concat (plist-get info :html-head-extra) "\n<meta name=\"robots\" content=\"noindex\">")))
   info)
+
+(defun blog--plain-tab-title (info _backend)
+  "Returns INFO with its title sans Org markup, since Org places a title as typed in the browser tab's <title>."
+  (if-let ((title (plist-get info :title)))
+      (plist-put info :title (list (blog--title-text (org-element-interpret-data title))))
+    info))
 
 (defvar blog--link-base-directory nil
   "Directory that relative file links resolve against; nil means the exported file's own directory.
@@ -3406,7 +3453,7 @@ and descriptions do not break feed readers."
                 "<language>en-us</language>\n")
         (dolist (post posts)
           (insert "<item>\n"
-                  "<title>"       (esc (@title post))       "</title>\n"
+                  "<title>"       (esc (blog--title-text (@title post))) "</title>\n"
                   "<link>"        (esc (@url post))         "</link>\n"
                   "<guid>"        (esc (blog--rss-guid post)) "</guid>\n"
                   "<pubDate>"     (blog--rss-date (@date post)) "</pubDate>\n"
