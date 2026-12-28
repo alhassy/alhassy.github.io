@@ -1182,6 +1182,18 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should (= 1 (s-count-matches "color=\"red\"" (funcall folds 'blog))))
     (should-not (s-contains? "#fffdf8" (funcall folds 'html)))))
 
+(ert-deftest blog-boxes-look-like-cards ()
+  "Checks that a box has the blog's color, unless given its own; and that __style.org's selector for boxes matches both."
+  (with-temp-buffer
+    (insert "#+begin_box A\nx\n#+end_box\n\n#+begin_box B :background-color blue\ny\n#+end_box")
+    (delay-mode-hooks (org-mode))
+    (org-special-block-extras-mode 1)
+    (blog--style-setup 'blog)
+    (let ((html (org-export-as 'html nil nil t)))
+      (should (= 1 (s-count-matches "background-color: #fffdf8" html)))
+      (should (= 1 (s-count-matches "background-color: #CCFFFF" html)))
+      (should (= 2 (s-count-matches "border-radius: 15px;font-size: 0.9em" html))))))
+
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
   (with-temp-buffer
@@ -2068,7 +2080,7 @@ Here are 3 example uses:
                       (blog--credit image))))
     (setq width (or width 350))
     (setq height (or height 350))
-    (setq no-border? (if no-border? "" "style=\"border: 2px solid black;\""))
+    (setq no-border? (if no-border? "" "style=\"border: 1px solid #ddd;\""))
     (cond
      ((s-contains? "/" image) t) ;; It's a URL, or explicit path, do nothing to it.
      (explicit-image-path-prefix (setq image (format "%s%s"  explicit-image-path-prefix image)))
@@ -2652,8 +2664,11 @@ refuse to publish: its URL would change on every export."
     (org-html-headline headline contents info)))
 
 (defvar org-babel-default-header-args:details)
+(defvar org-babel-default-header-args:box)
 (defvar blog-fold-defaults '((:background-color . "#fffdf8") (:title-color . "#1a1a1a"))
   "Default arguments of the details block in articles: the cards' paper and ink; __style.org has the folds' shape and font.")
+(defvar blog-box-defaults '((:background-color . "#fffdf8"))
+  "Default arguments of the box block in articles: the cards' paper; __style.org has the boxes' shape.")
 
 (defun blog--style-setup (backend)
   "Tag the “* Abstract” heading :abstract:, for =blog= exports only; e.g., =* Abstract :ignore:= ↦ =* Abstract :ignore:abstract:=.
@@ -2662,8 +2677,10 @@ The =abstract= block's tag then boxes the section's text, and =:ignore:= axes th
 (The abstract is an ordinary section in the source, so this is the one thing that
 must happen before parsing; everything else lives in the =blog= backend.)"
   (when (org-export-derived-backend-p backend 'blog)
-    ;; Folds take the blog's look by default; a file's #+property: header-args:details, or a fold's own arguments, win.
-    (setq-local org-babel-default-header-args:details blog-fold-defaults)
+    ;; Folds and boxes take the blog's look by default; a file's #+property: header-args:details, or a block's own
+    ;; arguments, win.
+    (setq-local org-babel-default-header-args:details blog-fold-defaults
+                org-babel-default-header-args:box     blog-box-defaults)
     (goto-char (point-min))
     ;; Previewing a narrowed subtree: links to the rest of the file are expected to dangle.
     (when (buffer-narrowed-p) (setq-local org-export-with-broken-links t))
