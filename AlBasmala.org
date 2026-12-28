@@ -34,7 +34,7 @@ Here are some notable features of my blog.
 + Article titles may contain arbitrary ~@@html: ...@@~ /yet/ still render nicely in both the frame tab and page title,
   thanks to =blog--title-text= and =blog--title-html= ---§[[#blog-header-html-the-site-nav-and-styles-atop-every-article][the header]].
 + Each article says how long it takes to read, beside its date and tags ---§[[footers]]
-+ Style inline code and tables ---§[[curvy-blocks]]
++ Style inline code and tables ---§[[code-blocks]]
 + Unfurling links ---§[[unfurling]]
 
 * The name: [[https://en.wikipedia.org/wiki/Basmala][al-bas-mala]]
@@ -263,7 +263,6 @@ the =.org= source is on GitHub, and its colourised copy is deployed beside the a
 
 ** The =#+begin_abstract= is an Org-mode Special Block :details:
 :PROPERTIES:
-:BACKGROUND-COLOR: #FFCC99
 :CUSTOM_ID: the-beginabstract-is-an-org-mode-special-block
 :END:
 
@@ -1193,6 +1192,16 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (= 1 (s-count-matches "background-color: #fffdf8" html)))
       (should (= 1 (s-count-matches "background-color: #CCFFFF" html)))
       (should (= 2 (s-count-matches "border-radius: 15px;font-size: 0.9em" html))))))
+
+(ert-deftest blog-articles-have-one-introduction ()
+  "Checks that an article's masthead has its description exactly when it has no abstract."
+  (blog--refresh-posts)
+  (let ((posts (seq-filter #'blog--blurb (blog--listed-posts))))
+    (should (seq-some #'@abstract posts))
+    (should-not (seq-every-p #'@abstract posts))
+    (dolist (post posts)
+      (should (eq (not (org-string-nw-p (@abstract post)))
+                  (s-contains? "class=\"standfirst\"" (blog--masthead post 1)))))))
 
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
@@ -2490,13 +2499,14 @@ per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alha
 
 An article opens as its card on the home page does, like a newspaper's story: a serif headline and an italic blurb,
 beside its image.  By sharing a row, they leave the article itself on the first screen.  On a phone, the image drops
-below.  Its looks are in =__style.org=.
+below.  An article with an abstract omits the blurb, since one introduction is enough.  Its looks are in =__style.org=.
 #+begin_src emacs-lisp
 (defun blog--masthead (post minutes)
-  "Returns the HTML opening POST, which takes MINUTES to read: title, description, and date at the left; image at the right."
+  "Returns the HTML opening POST, which takes MINUTES to read: title, description, and date at the left; image at the right.
+An abstract, which follows, introduces POST already; so then we omit the description, lest the two compete."
   (concat "<header class=\"masthead\">\n<div>\n"
           (format "<h1 class=\"post-title\">%s</h1>\n" (blog--title-html (@title post)))
-          (if-let ((blurb (blog--blurb post))) (format "<p class=\"standfirst\">%s</p>\n" blurb) "")
+          (if-let ((blurb (and (not (org-string-nw-p (@abstract post))) (blog--blurb post)))) (format "<p class=\"standfirst\">%s</p>\n" blurb) "")
           (blog--meta-line post minutes)
           "</div>\n"
           (@image post (blog--url "resources/"))
