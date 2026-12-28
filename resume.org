@@ -1,0 +1,492 @@
+# -*- org-export-use-babel: t -*-
+#+TITLE: Musa Al-hassy
+#+subtitle: Résumé / CV
+#+OPTIONS: title:nil html-postamble:nil toc:nil author:nil date:nil num:nil
+#+export_file_name: ~/blog/resume.html
+#+site_nav: Resume
+#+filetags: life meta
+#+modified: 2026-12-28
+
+# ── One source, two looks ─────────────────────────────────────────────────
+# HTML, C-x C-s: the full story, with its details folded away.
+# PDF, C-c C-e l p: one page in the style of `twentysecondcv.cls', sans details.
+#
+# + A heading tagged :entry: is a row: its YEAR at the left, its AT at the right.
+# + The `details' blocks are for HTML only, by the next line.
+#+property: header-args:details :backend html
+
+#+LATEX_CLASS: twentysecondcv
+#+LATEX_CLASS_OPTIONS: [letterpaper]
+#+LATEX_HEADER: \definecolor{darkblue}{rgb}{0,0,0.5}\hypersetup{colorlinks,linkcolor=darkblue,urlcolor=darkblue}
+#+LATEX_HEADER: \usepackage{enumitem}\setlist[itemize]{leftmargin=*,nosep,label=$\diamond$}
+#+LATEX_HEADER: \newcommand{\cvrole}[1]{\def\currentrole{#1}}
+# Unicode glyphs used in the body, mapped so a default pdflatex run survives.
+#+LATEX_HEADER: \usepackage{newunicodechar}
+#+LATEX_HEADER: \newunicodechar{→}{\ensuremath{\rightarrow}}\newunicodechar{⟷}{\ensuremath{\leftrightarrow}}
+
+# This must run upon export, since it defines the blocks used below; whence the prop-line at the very top.
+#+name: resume-blocks
+#+begin_src emacs-lisp :exports results :results none :eval yes
+(require 'org-defblock)
+(require 's)
+(require 'dash)
+
+;; Level 1 headings are the coloured section titles; level 2 headings name the role that `entry' then typesets.
+(with-eval-after-load 'ox-latex
+  (setf (alist-get "twentysecondcv" org-latex-classes nil nil #'equal)
+        '("\\documentclass{twentysecondcv}\n[NO-DEFAULT-PACKAGES]\n[NO-PACKAGES]\n[EXTRA]"
+          ("\\section{%s}\\par" . "\\section{%s}\\par")
+          ("\\cvrole{%s}"  . "\\cvrole{%s}"))))
+
+(defun resume--parse-skills (raw)
+  "Parses RAW `Label :: score' lines into a list of (label . score) pairs."
+  (--keep
+   (when (s-matches? "::" it)
+     (-let [(label score) (s-split-up-to "::" it 1)]
+       (cons (s-trim (s-chop-prefixes '("+ " "- " "* ") (s-trim label)))
+             (string-to-number (s-trim score)))))
+   (s-lines (s-trim raw))))
+
+(org-defblock skills (&key (max 6) (fill "#0E5484") (track "#B9B9B9") &context backend raw-contents)
+  "Renders `Label :: score' lines as rated progress bars, 0--MAX; in LaTeX, this also typesets the whole sidebar."
+  (let ((skills (--map (cons (s-trim (org-export-string-as (car it) backend t '(:with-toc nil))) (cdr it))
+                       (resume--parse-skills raw-contents))))
+    (if (org-export-derived-backend-p backend 'latex)
+        ;; The class draws its bars bottom-up, each at most 6cm wide.
+        (format "\\skills{%s}\n\\makeprofile"
+                (s-join "," (--map (format "{{\\footnotesize %s}/%s}" (car it) (/ (* 6.0 (cdr it)) max))
+                                   (reverse skills))))
+      (s-join "\n"
+              (--map (format (concat "<div class=\"tscv-skill\"><span>%s</span><div class=\"tscv-bar\" style=\"background:%s\">"
+                                     "<div class=\"tscv-fill\" style=\"background:%s;width:%.1f%%\"></div></div></div>")
+                             (s-chop-suffix "</p>" (replace-regexp-in-string "\\`<p>\n?" "" (car it)))
+                             track fill (/ (* 100.0 (cdr it)) max))
+                     skills)))))
+
+(org-defblock entry (&key (year "") (at "") &context backend contents)
+  "Renders CONTENTS as a résumé row: YEAR at its left, and AT, the employer or school, at its right."
+  (if (org-export-derived-backend-p backend 'latex)
+      ;; Lists open with a blank line of their own, which one page cannot spare.
+      (format "\\begin{twenty}\n\\twentyitem{%s}{\\currentrole}{%s}{%s%s}\n\\end{twenty}\\par\\vspace{-0.8\\parskip}\n" year at
+              (if (s-matches? "^[ \t]*[-+] " contents) "\\par\\vspace{-0.95\\baselineskip}" "") contents)
+    (format "<div class=\"tscv-year\">%s</div><div class=\"tscv-at\">%s</div>\n%s"
+            (s-replace "--" "&ndash;" (format "%s" year)) at contents)))
+#+end_src
+
+#+begin_export latex
+\profilepic{resources/musa.jpg}
+\cvname{Musa Al-hassy\textsuperscript{\large\href{https://alhassy.github.io/next-700-module-systems}{PhD}}}
+\cvjobtitle{Member of Technical Staff}
+\cvdate{}
+\cvaddress{Canada}
+\cvnumberphone{}
+\cvsite{\href{https://alhassy.com}{alhassy.com}\newline
+  \href{https://github.com/alhassy}{github.com/alhassy}\newline
+  \href{https://www.linkedin.com/in/alhassy/}{linkedin.com/in/alhassy}}
+\cvmail{alhassy@gmail.com}
+\aboutme{I am a polyglot programmer with a Ph.D.\ specialising in programming languages.
+
+  I also love sports, martial arts, jogging, running, and tinkering with Emacs ---I'm one of the
+  \href{https://stardev.io/top/developers/emacs_lisp/in/canada}{topmost ELisp developers in Canada}.}
+#+end_export
+
+#+html_head: <style>
+#+html_head:  .tscv { display: grid; grid-template-columns: 300px 1fr; gap: 2em; align-items: start; }
+#+html_head:  .tscv-side { background: #E7E7E7; border-radius: 8px; padding: 1.2em 1.4em; font-size: 0.92em; }
+#+html_head:  .tscv-side img { display: block; width: 80%; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: 50%; border: none; margin: 0 auto; }
+#+html_head:  .tscv-name { font-size: 1.5em; font-weight: bold; margin: 0.6em 0 0; line-height: 1.1; }
+#+html_head:  .tscv-name sup a { color: #0E5484; text-decoration: none; }
+#+html_head:  .tscv-title { color: #0E5484; font-weight: bold; margin: 0.1em 0 0.8em; }
+#+html_head:  .tscv-contact { margin: 0 0 1em; line-height: 1.6; word-break: break-word; }
+#+html_head:  .tscv-side h2 { color: #0E5484; font-size: 1.05em; border-bottom: 2px solid #B9B9B9; padding-bottom: 0.2em; margin: 1.2em 0 0.6em; }
+#+html_head:  .tscv-skill { margin: 0.55em 0; }
+#+html_head:  .tscv-skill > span { display: block; margin-bottom: 0.2em; line-height: 1.3; }
+#+html_head:  .tscv-bar { background: #B9B9B9; height: 0.5em; border-radius: 3px; overflow: hidden; }
+#+html_head:  .tscv-fill { background: #0E5484; height: 100%; border-radius: 3px; }
+#+html_head:  .tscv-legend { font-size: 0.82em; color: #4D4D4D; margin-top: 1em; font-style: italic; }
+#+html_head:  .tscv main .outline-3 { position: relative; padding-left: 6.5em; }
+#+html_head:  .tscv main .outline-3 > h3 { margin-right: 9em; }
+#+html_head:  .tscv-year, .tscv-at { position: absolute; top: 0.3em; }
+#+html_head:  .tscv-year { left: 0; width: 6em; }
+#+html_head:  .tscv-at { right: 0; width: 10em; text-align: right; font-size: 0.85em; color: #4D4D4D; }
+#+html_head:  @media (max-width: 700px) {
+#+html_head:    .tscv { grid-template-columns: 1fr; }
+#+html_head:    .tscv main .outline-3 { padding-left: 0; }
+#+html_head:    .tscv main .outline-3 > h3 { margin-right: 0; }
+#+html_head:    .tscv-year, .tscv-at { position: static; width: auto; text-align: left; }
+#+html_head:  }
+#+html_head: </style>
+
+#+begin_export html
+<div class="tscv">
+<aside class="tscv-side">
+  <img src="./resources/musa.jpg" alt="Musa Al-hassy" />
+  <p class="tscv-name">Musa Al-hassy
+    <sup><a href="https://alhassy.github.io/next-700-module-systems">PhD</a></sup></p>
+  <p class="tscv-title">Member of Technical Staff</p>
+  <p class="tscv-contact">
+    <a href="mailto:alhassy@gmail.com">alhassy@gmail.com</a><br/>
+    <a href="https://github.com/alhassy">github.com/alhassy</a><br/>
+    <a href="https://www.linkedin.com/in/alhassy/">linkedin.com/in/alhassy</a><br/>
+    Canada
+  </p>
+
+  <h2>About me</h2>
+  <p>I am a polyglot programmer with a Ph.D. specialising in programming
+  languages. I also love sports, martial arts, jogging, running, and tinkering
+  with Emacs &mdash;I'm one of the
+  <a href="https://stardev.io/top/developers/emacs_lisp/in/canada">topmost ELisp
+  developers in Canada</a>.</p>
+
+  <h2>Skills</h2>
+#+end_export
+
+#+begin_skills
++ [[https://alhassy.github.io/ElispCheatSheet/CheatSheet.pdf][Lisp]], [[https://alhassy.github.io/HaskellCheatSheet/CheatSheet.pdf][Haskell]], [[https://alhassy.github.io/AgdaCheatSheet/CheatSheet.pdf][Agda]], [[https://alhassy.github.io/CatsCheatSheet/CheatSheet.pdf][Category Theory]] :: 5.5
++ [[https://alhassy.github.io/JavaScriptCheatSheet/CheatSheet.pdf][JavaScript]] / TypeScript, [[https://alhassy.com/java-cheat-sheet][Java]] :: 5
++ [[https://marketplace.visualstudio.com/items?itemName=alhassy.easy-extensibility][VSCode]], [[https://github.com/alhassy/emacs.d][Emacs]], [[https://github.com/alhassy][Git]], Gerrit :: 4.5
++ leadership, [[https://alhassy.github.io/PathCat][problem solving]], [[https://alhassy.github.io/TypedLisp][critical thinking]] :: 4
++ [[https://alhassy.github.io/AngularJSCheatSheet][AngularJS]], [[https://alhassy.github.io/VueCheatSheet][Vue]], CSS, HTML :: 3.8
++ [[https://alhassy.github.io/RustCheatSheet][Rust]], [[https://alhassy.github.io/CCheatSheet/CheatSheet.pdf][C]] / [[https://alhassy.github.io/InteractiveWayToC][Frama-C]], C#, [[https://alhassy.github.io/FSharpCheatSheet/CheatSheet.pdf][F#]] / [[https://alhassy.github.io/OCamlCheatSheet/CheatSheet.pdf][OCaml]] / [[https://alhassy.github.io/CoqCheatSheet/CheatSheet.pdf][Coq]] :: 2
++ [[https://alhassy.github.io/PythonCheatSheet/CheatSheet.pdf][Python]], [[https://alhassy.github.io/RubyCheatSheet/CheatSheet.pdf][Ruby]], [[https://alhassy.github.io/ClojureCheatSheet][Clojure]], SQL / [[https://alhassy.github.io/PrologCheatSheet/CheatSheet.pdf][Prolog]] :: 1
+#+end_skills
+
+#+begin_export html
+  <p class="tscv-legend">⟦ The skill scale runs from "Fundamental Awareness" to "Expert". ⟧</p>
+</aside>
+
+<main>
+#+end_export
+
+* Experience
+:PROPERTIES:
+:CUSTOM_ID: experience
+:END:
+
+** Member of Technical Staff :entry:
+:PROPERTIES:
+:CUSTOM_ID: member-of-technical-staff
+:YEAR: Currently
+:AT: Forward Networks
+:END:
+
++ *Static analysis of TCL / F5 iRules.* Replaced a regex-based Tcl parser with an
+  ANTLR grammar, and built an analyser of symbolic traces.
+  #+begin_details "More: abstract interpretation & the trace model"
+  - The analyser models a program as a set of traces.
+  - Each trace tracks variable bindings, the ~if~-conditions taken to reach it,
+    unknown commands encountered, and source-text regions; run-time values are
+    typed symbolic terms, e.g. “clock time + 5”.
+  - Three-tier abstraction: concrete value → trace → set-of-traces, with a
+    symbolic boolean algebra (∧/∨/¬) recording the path condition that reaches
+    each trace.
+  - Disjunctive trace folding merges non-conflicting traces to curb state
+    explosion; unmodelled commands degrade into symbolic constraints rather than
+    aborting the analysis.
+  - A match-predicate calculus (IP, path, URL, header, port, …) with
+    conjunction/disjunction and early rejection prunes infeasible branches.
+  #+end_details
+
++ *NQE language engineering.* Sustained work across the full stack of the
+  in-house query language, from grammar to evaluation.
+  #+begin_details "More: type theory in the query language"
+  - Floating-point support end-to-end: ANTLR grammar, type-checking, arithmetic,
+    user-facing builtins, and CSV/JSON export.
+  - Recursive (Mu-)types with equi-recursive checking, so queries range over
+    arbitrarily nested, self-referential schemas.
+  - ~overloadedUnary~: a declarative interface for ad-hoc-polymorphic builtins
+    (~sum : List ℤ → ℤ~ /and/ ~sum : List ℝ → ℝ~), collapsing a whole class down
+    to a function.
+  - A /sound/ post-typecheck AST ---free of unknowns and user-facing sentinels,
+    constructible exactly when typechecking succeeds.
+  - A topological sort over qualifier dependencies to safely reorder
+    ~let~/~where~-clauses; ~fdkc~ code generation with Lisp-style
+    quoting/unquoting.
+  - Ordered-collection polish: number-aware sorting, suppressing spurious
+    Bag/List warnings in ad-hoc overloads, and comment-preserving prettification
+    of ~order-by~ clauses.
+  - A differential test harness pinning the regex semantics across three engines
+    (Re2J, Java, and NQE's hybrid); a one-line bug fix here surfaced a deeper
+    design smell ---one type serving both raw user input and validated AST--- and
+    the fix was a /validated-regex/ type making the illegal state unrepresentable.
+  #+end_details
+
++ *Juniper OS “digital twin”.* Statically predicts the configuration that
+  JunOS commands yield, without touching a real device.
+  #+begin_details "More: the tree-walk algebra & a self-documenting metrics file"
+  - Named ~config-predict~, it takes a baseline configuration and a sequence of
+    JunOS commands, letting users test changes before applying them.
+  - A generic normalise–filter–merge pipeline parameterised over a per-vendor
+    semantics provider, so vendor-specific behaviour is authored declaratively.
+  - The JunOS processor is a fixed traversal of the schema tree (container →
+    field → list → item → leaf) parameterised over per-operation algebras
+    (~set~ / ~delete~ / ~activate~ / ~deactivate~) ---new operations slot in as
+    new algebras.
+  - Studied the YANG modelling language and argued for a /validated AST/ type
+    parsed by a /parser monad/ ---both later adopted into the type encoding.
+  - Set up a *self-documenting fidelity metrics file*: it reports exactly which
+    inputs the predictor still mis-handles, turning a fuzzy "is it done yet?" into
+    concrete numbers that go up, and steering the team to the next gap to close.
+  #+end_details
+
++ *Data Canvas: NQE Code ⟷ Visual Query.* Drove this from a Hack-Week idea to
+  formal implementation; users switch between textual and graphical editing
+  without losing semantics.
+  #+begin_details "More: round-trip fidelity as laws"
+  - Between the idea and the implementation came a design doc and a spike.
+  - Built the reverse translation, which recognises structural patterns in a
+    type-checked query and synthesises the equivalent visual definition,
+    completing the round-trip.
+  - Took cues from the theory of /lenses/, so the translators are guided by
+    algebraic laws rather than ad-hoc heuristics.
+  - Pattern recognition over comprehensions, column heads, formula operations,
+    null-conditional ~select~ chains, and ~let~-bound qualifiers.
+  - Round-trip fidelity (~code → visual → code~) is exercised as explicit laws in
+    the regression suite.
+  - Shaped the GUI design alongside the design team ---e.g. arguing for modal
+    editing and reconciling sort semantics so the visual and code views agree on
+    lexicographic ordering.
+  - Carried over the /self-documenting metrics file/ idea (above): it names the
+    query shapes the translator still fails to recognise, so progress is a number
+    that goes up rather than a hunch.
+  #+end_details
+
++ *Regression-test frameworks.* File-based harnesses, TEET and MetaRegression, for
+  any ~f : Input → Output~.
+  #+begin_details "More: tests as data, expectations as output"
+  - TEET is an end-to-end framework for the Tcl static analysis: top-level
+    commands invoked, resulting symbolic traces, text regions of command names
+    for error reporting, and errors encountered.
+  - Its dedicated YAML testing models spare production code from serving testing
+    needs, while production code still generates the expectations, in the spirit
+    of RDD, Result-Driven Development.
+  - Generalised it into ~MetaRegressionTestFramework~.
+  - Tests are pure YAML data (~input~ + ~expectations~); the harness applies the
+    transformation, asserts structural equality, and flags formatting drift.
+  - One command regenerates expectations when a transformation changes on purpose
+    ---the same framework powers both the Tcl (TEET) and NQE (NEET) suites.
+  #+end_details
+
++ Built the proof-of-concept for the interactive, auto-graded NQE Tutorial, which
+  helped trigger company-wide investment.
+  #+begin_details "More: the tutorial & documentation"
+  - The tutorial onboards newcomers to the query language; contributed to the
+    resulting tutorial itself, too.
+  - Wrote the most Javadoc on the team, plus design docs and testing plans for
+    several of the features above.
+  #+end_details
+
+** JavaScript Team Lead → Engineering Manager :entry:
+:PROPERTIES:
+:CUSTOM_ID: javascript-team-lead-engineering-manager
+:YEAR: 2021
+:AT: WeeverApps
+:END:
+
++ Remotely managed a team of 5 developers: assigned tasks, reviewed code, and
+  supported professional development.
++ Automated a fully manual deploy into a single button; internal tools saved an
+  estimated 20 monthly hours of tedious labour.
++ Refactored a significant system to a fraction of its size by introducing
+  subscription mechanisms.
++ As Engineering Manager, for about a year, pushed for quality initiatives and
+  scripted progress summaries of 5 dev teams.
+#+begin_details "More: leadership, automation, & architecture"
++ Ran skill-share workshops and mentored other devs.
++ Hosted standups, retrospectives, sprint planning, and backlog grooming;
+  maintained a set of metrics for the team; encouraged effort estimates.
++ The deploy automation was first in Lisp, then JS, then TypeScript.
++ Automated various tasks via Lisp, e.g. skeletons for new features and their
+  unit tests are generated on demand.
++ The subscription mechanisms made that system far more composable; implemented a
+  monadic interface to avoid callback hell.
++ Used a pub/sub mechanism to cut a class in half, by moving all
+  subscriber-specific logic out of it and into the relevant (pre-existing)
+  subscriber classes; wrote extensive docs, with a minimal working example, on
+  how to wire up the new pub/sub mechanism without touching the Publisher class
+  ---the docs became the go-to reference whenever someone needed to connect a new
+  component.
++ Implemented a topological sort for folder-hierarchy organisation.
++ Wrote an accessible & interactive handbook documenting our tools and processes
+  (using AngularJS), and got the team to assist in maintaining it.
++ As Engineering Manager (about 1 year): pushed for quality initiatives (unit testing,
+  E2E testing, extensive documentation, automation); wrote scripts against the
+  Jira API to summarise progress across 5 dev teams; organised training sessions
+  and held Team Lead standups; explored project methodologies including agile
+  with story points.
+#+end_details
+
+** Research Engineer :entry:
+:PROPERTIES:
+:CUSTOM_ID: research-engineer
+:YEAR: 2020
+:AT: McSCert
+:END:
+
++ Reorganised a theory of delta lenses using a terse categorical presentation,
+  aiming at a categorical foundation for machine learning.
+
+** Ph.D. research :entry:
+:PROPERTIES:
+:CUSTOM_ID: phd-research
+:YEAR: 2016--2021
+:AT: McMaster University
+:END:
+
++ Built a DSL, an editor extension, and an editor tactic, plus a monadic
+  counterpart in Agda (“Haskell on steroids”), for a first-class module system
+  for dependently-typed languages.
+
+** Computer Science Lecturer :entry:
+:PROPERTIES:
+:CUSTOM_ID: computer-science-lecturer
+:YEAR: 2017--2020
+:AT: McMaster University
+:END:
+
++ Taught [[https://alhassy.github.io/CalcCheck/][“Discrete Math with Applications”]] and [[http://www.cas.mcmaster.ca/~alhassm/3ea3_2018/][“Specifications and Correctness”]].
++ Wrote programs to assist in grading, in presenting content, and in reifying
+  theoretical languages, e.g. Dijkstra's GCL.
++ Ran multiple feedback sessions where students could request topics ---resulting
+  in a [[http://www.cas.mcmaster.ca/~alhassm/3ea3_2018/3ea3_2017_feedback.pdf][95% approval rating]].
+#+begin_details "More: DSLs & a theorem-prover assignment"
++ The DSLs, in C and Agda, implement Dijkstra's Guarded Command Language.
++ Designed an assignment where students built an equational theorem prover for
+  functional programs from scratch, given a specification, examples, and a few
+  helper functions.
+#+end_details
+
+** Software Team Lead :entry:
+:PROPERTIES:
+:CUSTOM_ID: software-team-lead
+:YEAR: 2015
+:AT: Blocher Consulting
+:END:
+
++ Project lead for maintenance software for the Department of Defence;
+  architected an optimal equipment-lifetime tracking system, reducing substantial
+  costs for the client.
++ Wrote code contracts complemented by unit and integration tests, plus a
+  functional-programming approach in C#, aiming at accessibility, extensibility,
+  and reduced technical debt.
++ Applied the theory of monads to reduce code density and complexity for another
+  dev team.
+
+#+begin_details "Earlier teaching & tutoring roles (2010 -- 2020)"
+*Teaching Assistant*, McMaster University, January 2010 -- April 2015, September 2016 -- 2020
++ Explained technical material in an accessible fashion ---via usage of analogies.
++ Generated class content and solution sets; managed a team of undergraduate TAs yearly since 2016.
++ Wrote scripts to automate certain tasks for grading.
++ Over 10 years across: Programming Fundamentals (CS 1MD3), Mathematics for Computing (CS 1FC3),
+  Discrete Mathematics I & II (CS/SFWR 2DM3, 2FA3), Computer Architecture (CS/SFWR 2GA3),
+  Software Specifications & Correctness (CS 3EA3), and Discrete Mathematics & Logic for graduate
+  students (CAS 701).
+
+*Tutor*, [[http://oncourseeducation.com/][OnCourse Education]], February 2015 -- August 2018
++ Weekly educational assistance to Mohawk and McMaster students on software development,
+  primarily in Java; personally taught “Data Management and Applications” per the school-board
+  curriculum (2015).
+
+*Content Designer for [[http://calccheck.mcmaster.ca/][CalcCheck]]*, McMaster University, March -- September 2016
++ Built a library for propositional & predicate logic, combinatorics, and the formalisation of
+  Raymond Smullyan's puzzles into calculational proofs.
++ Generated logic and mathematical education content using CalcCheck, which became a core
+  component of CS/SFWR 2DM3 at McMaster University.
+#+end_details
+
+* Education
+:PROPERTIES:
+:CUSTOM_ID: education
+:END:
+
+** Ph.D., Computer Science :entry:
+:PROPERTIES:
+:CUSTOM_ID: phd-computer-science
+:YEAR: 2021
+:AT: McMaster University
+:END:
+
+[[https://alhassy.github.io/next-700-module-systems][/A ‘do-it-yourself’ module system for dependently-typed programming languages/]]
+
+** M.Sc., Computer Science :entry:
+:PROPERTIES:
+:CUSTOM_ID: msc-computer-science
+:YEAR: 2015
+:AT: McMaster University
+:END:
+
+[[https://macsphere.mcmaster.ca/handle/11375/17276][/A Mechanisation of Internal Galois Connections In Order Theory Formalised Without Meets/]]
+
+** Hon. B.Sc., Mathematics and Computer Science :entry:
+:PROPERTIES:
+:CUSTOM_ID: hon-bsc-mathematics-and-computer-science
+:YEAR: 2013
+:AT: McMaster University
+:END:
+
+* More
+:PROPERTIES:
+:backend: html
+:CUSTOM_ID: more
+:END:
+
+#+begin_details "Research ---publications & reviewing"
+*Publications*
+
+Musa Al-hassy and Wolfram Kahl. “[[http://relmics.mcmaster.ca/RATH-Agda/AContext-2.1.pdf][Order Theory and Concept Lattices in Ordered Categories
+Without Meets, Formalised in Agda]]”. In: /Relational and Algebraic Methods in Computer Science
+15th International Conference/ (RAMiCS 2015). Braga, Portugal.
+
+Musa Al-hassy, Jacques Carette, and Wolfram Kahl. “[[https://alhassy.github.io/next-700-module-systems/papers/gpce19_a_language_feature_to_unbundle_data_at_will.pdf][A Language Feature to Unbundle Data at
+Will (Short Paper)]]”. In: /Proceedings of the 18th ACM SIGPLAN International Conference on
+Generative Programming: Concepts and Experiences/ (GPCE 2019). Athens, Greece.
+
+*Review of research papers*
+
+*Reviewer*, [[http://www.ramics-conference.org/][Relational and Algebraic Methods in Computer Science]] 17th International Conference
+(RAMiCS 2018), Groningen, Netherlands.
+
+*Reviewer*, [[http://www.ramics-conference.org/][Relational and Algebraic Methods in Computer Science]] 14th International Conference
+(RAMiCS 2014), Marienstatt, Germany.
+#+end_details
+
+#+begin_details "Community experience & interests"
++ Co-founder and first president of the graduate student organisation [[https://lics.cas.mcmaster.ca][“Life in Computing &
+  Software”]] (LICS), McMaster's only graduate student group for the Computing and Software
+  department; 2016 -- 2018.
++ Attended and presented at the 2018 [[https://deepspec.org/event/dsss18/][DeepSpec Summer School]] ---the Coq intensive at Princeton
+  University.
++ [[https://www.deltahacks.com/][DeltaHacks]] keynote speaker, 2016 -- 2019.
++ Assisted with community outreach teaching highschool students programming with Elm; 2016 -- 2018.
++ Personal computing blog at [[https://alhassy.github.io][alhassy.github.io]] ---long-running posts on category theory,
+  type theory, Emacs/Org-mode tooling, and Arabic; see [[file:about.org][About]] for the full overview.
++ Correct-by-Construction, functional, and dependently-typed programming.
++ The oriental board game of strategy [[https://en.wikipedia.org/wiki/Go_(game)][Go]], goju-ryu [[https://alhassy.github.io/GojuRyuCheatSheet/CheatSheet.pdf][karate]], soccer, cross-country
+  running, and frisbee.
+#+end_details
+
+#+begin_details "Why work with me, in others' words"
++ “You approach research problems with eagerness. [...] a good example of this are your
+  cheatsheets; although they are an informal research topic, they show a prolonged interest, and
+  that you take a 'deep dive' into research.” ---Mark
++ “Your math background is unique [...] You're pretty open to ideas and like discussing things,
+  including differing opinions. You're also pretty exploring [...] a pretty good trait when it
+  comes to research and exploring what is currently possible and where improvements can be
+  made.” ---Gabe
++ “Your breadth of CS knowledge and depth on certain key topics makes you a wealth of
+  knowledge. [...] Your network and connections makes you ideal to guide others as you can seek
+  expertise when needed.” ---a former student
+#+end_details
+
+#+begin_export html
+</main>
+</div>
+#+end_export
+* COMMENT TODO add to resume about making subscriptions/publicatiosn stuff for Weever's conditional logic form type
+:PROPERTIES:
+:CUSTOM_ID: add-to-resume-about-making-subscriptionspublicatiosn-stuff-for-weevers-conditional-logic-form-type
+:END:
+
+:PROPERTIES:
+:CREATED:  [2026-10-15 Thu 14:02]
+:END:
