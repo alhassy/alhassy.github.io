@@ -1183,6 +1183,15 @@ the site, yet turns the run red ---and so we hear of the regression.
   (should-not (seq-difference (seq-remove #'blog--page-p (blog--listed-posts))
                               (mapcan (lambda (topic) (copy-sequence (blog--topic-posts topic))) blog-topics))))
 
+(ert-deftest blog-every-article-has-a-description ()
+  "Checks that every article has a description of its own, as its card and masthead show it; sans ones not yet in Git."
+  (blog--refresh-posts)
+  (let* ((default-directory blog-posts-directory)
+         (uncommitted (process-lines-ignore-status "git" "ls-files" "--others" "--exclude-standard")))
+    (should-not (cl-loop for post in blog-posts
+                         unless (or (blog--blurb post) (member (map-elt post "source") uncommitted))
+                         collect (or (@slug post) (@file post))))))
+
 (ert-deftest blog-index-rejects-mistakes ()
   "Checks that a mistake in __index.org is an error that leaves the settings alone."
   (blog--refresh-posts)
