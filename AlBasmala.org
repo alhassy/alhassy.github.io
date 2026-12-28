@@ -1094,9 +1094,9 @@ the site, yet turns the run red ---and so we hear of the regression.
   (pcase-dolist (`(,image . ,tip) `(("rdd-benefits.png 350 350" . nil)
                                     ("rdd-benefits.png 350 350 Photo by Dora" . "Photo by Dora")
                                     ("toolbox.jpg" . "Image credit: “Toolbox” by florianric, CC BY 2.0.")
-                                    (,(concat (blog--url "resources/") "karbala.png") . nil)
+                                    (,(blog--url "karbala.png") . nil)
                                     ("https://x.org/a.png" . "Image credit https://x.org/a.png")))
-    (let ((html (@image `(("image" . ,image)) (blog--url "resources/"))))
+    (let ((html (@image `(("image" . ,image)) (blog--url))))
       (should (equal tip (cadr (s-match "class=\"tooltip\" title=\"\\([^\"]*\\)\"" html))))
       (should (s-contains? "<img src=" html)))))
 
@@ -2116,8 +2116,8 @@ Credits live in one place: =resources/credits.org= holds a table, one row per fi
     (unless (or (equal blog-default-image (f-filename image)) (equal image (car (s-split " " default))))
       (cond ((blog--youtube-thumbnail image))
             ((blog--url-p image) image)
-            ;; The site is flat, and local images live in resources/.
-            (t (blog--url "resources/" (f-filename image)))))))
+            ;; The site is flat, images and all.
+            (t (blog--url (f-filename image)))))))
 
 (defun blog--image-tooltip (image tip)
   "Returns the HTML attributes of a link showing TIP, or else where IMAGE is from; none for our own, uncredited, images."
@@ -2150,7 +2150,7 @@ Here are 3 example uses:
 + (To make the first approach work in previews regardless of where the
    buffer's file lives, we need the variable EXPLICIT-IMAGE-PATH-PREFIX,
    which `blog--inner-template' sets to the deployed
-   https://alhassy.com/resources/ URL rather than a local relative path.
+   https://alhassy.com/ URL rather than a local relative path.
    This requires a slash at the end.)
 "
   (-let* (((image width height . rest) (s-split " " (map-elt json "image")))
@@ -2531,7 +2531,7 @@ The pieces that turn an Org file into a blog page:
 :END:
 
 Every article opens with the site nav and our CSS/JS stack; =blog--inner-template= emits them.  To style /any/ Org file this way, blog or not, just kbd:M-x_my/blogging-mode ---there's no
-per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alhassy.com/resources/=
+per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alhassy.com=
 ---so we need internet--- and the history link dangles.
 #+begin_src emacs-lisp :exports code
 (defun blog--header-html ()
@@ -2557,7 +2557,7 @@ below.  Its looks are in =__style.org=.
           (if-let ((blurb (blog--blurb post))) (format "<p class=\"standfirst\">%s</p>\n" blurb) "")
           (blog--meta-line post minutes)
           "</div>\n"
-          (@image post (blog--url "resources/"))
+          (@image post (blog--url))
           "\n</header>\n"))
 #+end_src
 
@@ -3041,7 +3041,7 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
   <a xmlns:cc=\"https://creativecommons.org/ns#\" href=\"%5$s\" property=\"cc:attributionName\" rel=\"cc:attributionURL\">%6$s</a>
   is licensed under a <a rel=\"license\" href=\"%1$s\">%2$s</a>
 </center>"
-             url (xml-escape-string name) (blog--url "resources/" blog-license-badge)
+             url (xml-escape-string name) (blog--url blog-license-badge)
              (xml-escape-string blog-title) (blog--url) (xml-escape-string blog-author)))))
 #+end_src
 
@@ -3240,16 +3240,16 @@ Every page loads the styles and script below.
   (cl-flet ((css (url) (format "<link href=\"%s\" rel=\"stylesheet\" type=\"text/css\" />" url)))
     (concat
      (format "<meta name=\"author\" content=\"%s\"> <meta name=\"referrer\" content=\"no-referrer\">" (xml-escape-string blog-author))
-     (css (blog--url "resources/usual-org-front-matter.css")) (ref:usualCSS)
-     (css (blog--url "resources/org-notes-style.css")) (ref:orgNotesCSS)
+     (css (blog--url "usual-org-front-matter.css")) (ref:usualCSS)
+     (css (blog--url "org-notes-style.css")) (ref:orgNotesCSS)
      ;; Hovering over a src block shows its language's name; these are the languages that Org's own CSS doesn't know of.
      "<style>pre.src-agda:before { content: 'Agda'; } pre.src-ghci:before { content: 'Interactive Haskell Console'; }</style>"
-     (css (blog--url "resources/floating-toc.css")) (ref:tocCSS)
-     (css (blog--url "resources/blog-banner.css")) (ref:bannerCSS)
+     (css (blog--url "floating-toc.css")) (ref:tocCSS)
+     (css (blog--url "blog-banner.css")) (ref:bannerCSS)
      (css "https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap")
-     (when article (concat (css "https://fonts.googleapis.com/css?family=Amiri:400,400i,700,700i") (css (blog--url "resources/arabic.css")))) (ref:arabicCSS)
-     (format "<script defer src=\"%s\"></script>" (blog--url "resources/blog.js")) (ref:blogJS)
-     (format "<link rel=\"icon\" href=\"%s\">" (blog--url "resources/favicon.png")))))
+     (when article (concat (css "https://fonts.googleapis.com/css?family=Amiri:400,400i,700,700i") (css (blog--url "arabic.css")))) (ref:arabicCSS)
+     (format "<script defer src=\"%s\"></script>" (blog--url "blog.js")) (ref:blogJS)
+     (format "<link rel=\"icon\" href=\"%s\">" (blog--url "favicon.png")))))
 #+end_src
 
 + [[(usualCSS)][usual-org-front-matter.css]] badge:||success|resources/usual-org-front-matter.css|css3 ::
@@ -4088,12 +4088,12 @@ We keep two branches: =master= holds the sources, and CI owns all the HTML.
   resources/                    ──►  tag-emacs.html
   AlBasmala.el                       tag-programming-language.html
   (NO .html files here)              rss.xml
-                                     resources/  ...
+                                     musa.jpg  ...
 #+end_example
 
 - =master= holds only sources: =.org= files, =resources/=, and config.
 - Every push makes CI export every post, =index.html=, the =tag-*.html= pages,
-  and =rss.xml= into =public/=, alongside a copy of =resources/=.
+  and =rss.xml= into =public/=, alongside our images and such, all at its root.
 - =peaceiris/actions-gh-pages= force-pushes =public/= to =gh-pages=, which
   GitHub Pages serves at the root; so URLs are flat: =alhassy.com/foo=.
 
@@ -4128,15 +4128,12 @@ for us alone.  So an article may keep its images beside itself, say in =emacs/=,
 Our sources, and previews, name files by where they are; only once all pages are made does =blog--surface-files= rewrite
 the URLs in them.  Hence, as with articles, file names must be unique: a clash is an error.
 
-The old URLs, =alhassy.com/resources/foo.png=, work still, since other sites and repos use them: we copy =resources/= as is, too.
 #+begin_src emacs-lisp
 (defun blog--sync-assets ()
-  "Tangles __style.org's CSS, then copies resources/ and CNAME into `blog-publish-directory', so it's deployable as is."
+  "Tangles __style.org's CSS, then copies CNAME and our files into `blog-publish-directory', so it's deployable as is."
   (org-babel-tangle-file (expand-file-name "__style.org" blog-posts-directory))
-  (let ((dist (file-name-as-directory (expand-file-name blog-publish-directory))))
-    (copy-directory (expand-file-name "resources" blog-posts-directory) (concat dist "resources") t t t)
-    ;; GitHub Pages reads our domain from the deployed copy.
-    (copy-file (expand-file-name "CNAME" blog-posts-directory) (concat dist "CNAME") t))
+  ;; GitHub Pages reads our domain from the deployed copy.
+  (copy-file (expand-file-name "CNAME" blog-posts-directory) (expand-file-name "CNAME" blog-publish-directory) t)
   (blog--surface-files))
 
 (defun blog--surface-files ()
