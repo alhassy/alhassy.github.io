@@ -989,7 +989,7 @@ Mirrors blog--preview-subtree but for files without #+article_style: multiple."
     (message "=> Previewing standalone %s..." (buffer-name))
     (let ((blog--previewing t)
           (org-export-use-babel t)) ;; As in CI, so an article's own `org-defblock's take effect.
-      (org-export-to-file 'blog html))
+      (blog--export-article html))
     (when (file-exists-p html)
       (blog--show-preview (concat "file://" html)))))
 
@@ -1492,6 +1492,23 @@ the site, yet turns the run red ---and so we hear of the regression.
             (should-error (blog--surface-files) :type 'user-error))
         (delete-directory blog-posts-directory t)))))
 
+(ert-deftest blog-articles-may-use-other-backends ()
+  "Checks that `#+export_with: jeopardy' yields a game, the same one each time, and that an unknown backend is an error."
+  (let ((out (make-temp-file "game" nil ".html")))
+    (cl-flet ((export (backend)
+                (with-temp-buffer
+                  (insert "#+title: Quiz\n#+export_with: " backend "\n\n* Sums\n** 1 + 1? :100:\nIt's two.\n")
+                  (org-mode)
+                  (blog--export-article out)
+                  (f-read-text out))))
+      (let ((game (export "jeopardy")))
+        (should (s-contains? "id=\"question-modal\"" game))
+        (should (s-contains? "two" game))
+        (should (equal game (export "jeopardy"))))
+      (should-error (export "nonesuch") :type 'user-error)))
+  (should (s-contains? "🎮" (blog--card '(("title" . "Quiz") ("tags" . "islam") ("date" . "2026-12-28") ("image" . "")
+                                          ("url" . "https://alhassy.com/quiz") ("export_with" . "jeopardy"))))))
+
 (ert-deftest blog-resume-pdf-is-one-page ()
   "Checks that the published resume.pdf, which its page calls “1-page”, is a single page."
   (let ((pdf (expand-file-name "resume.pdf" blog-publish-directory)))
@@ -1926,6 +1943,7 @@ These are ignored for ordinary standalone files (regex yields nil, fallback appl
                       "history_url"          "^\\#\\+history_url:[ ]*\\(.+\\)$"          nil
                       "htmlized_source_url"  "^\\#\\+htmlized_source_url:[ ]*\\(.+\\)$"  nil
                       "modified"             "^\\#\\+modified:[ ]*\\(.+\\)$"             nil
+                      "export_with"          "^\\#\\+export_with:[ ]*\\([^ \n]+\\)"       nil
                       )
                   by 'cdddr
                   ;; See: https://stackoverflow.com/questions/19774603/convert-alist-to-from-regular-list-in-elisp
@@ -2327,6 +2345,7 @@ Returns an alist with the same keys as blog--info plus \"slug\" and \"container\
               (cons "draft"       (if draft? "t" nil))
               (cons "redirect"    redirect)
               (cons "load"        (org-element-property :LOAD headline-node))
+              (cons "export_with" (org-element-property :EXPORT_WITH headline-node))
               (cons "modified"    (org-element-property :MODIFIED headline-node)))))))
 
 (defun blog--info-multiple (container-file)
@@ -3535,8 +3554,9 @@ A TERSE card has neither date nor tags."
      (format "<h2><a href=\"%s\">%s</a></h2>\n" (@url post) title)
      (if blurb (format "<p>%s</p>\n" blurb) "")
      (if terse ""
-       (format "<p class=\"card-meta\"><time>%s</time>%s</p>\n"
+       (format "<p class=\"card-meta\"><time>%s</time>%s%s</p>\n"
                (blog--pretty-date post)
+               (if-let ((badge (nth 2 (assoc (map-elt post "export_with") blog-export-backends)))) (concat " " badge) "")
                (mapconcat (lambda (tag) (concat " " (blog--tag-link tag))) tags "")))
      (if rest (format "<p class=\"card-series\"><a href=\"%s\">📚 %d more articles in this series</a></p>\n"
                       (blog--url "tag-" (car (rassoc (or (@slug post) (@file post)) blog-series)) ".html") (length rest))
@@ -3795,6 +3815,36 @@ see §[[Deployment via CI]].
 =blog--publish-single-subtree= turns each heading into a synthetic temp file and exports it just as a
 standalone article; see §[[#how-the-export-pipeline-connects-the-two-styles][How the export pipeline connects the two styles]].
 
+*** blog--export-article: games and such, by backends other than =blog= :details:
+:PROPERTIES:
+:CUSTOM_ID: blog-export-article-games-and-such-by-backends-other-than-blog
+:END:
+
+[[file:imam-ali.org][imam-ali.org]] is a quiz, so we want it as a playable board rather than as prose; whence its line =#+export_with: jeopardy=.
+Its page is then wholly the work of that backend, =ox-jeopardy=, without our menu and footer; yet the index, tag pages, and RSS
+list it like any other article, with a badge saying it is a game.  In a container, a heading says =:EXPORT_WITH: jeopardy=.
+
+To support another backend, say =foo=, add a row below: its name, where =ox-foo.el= lives, and its badge.  CI must have it too; see
+§[[#ci-workflow-githubworkflowsciyml][our CI workflow]].
+#+begin_src emacs-lisp
+(defconst blog-export-backends
+  '(("jeopardy" "~/ox-jeopardy" "🎮 Game"))
+  "The backends an article may name by `#+export_with:', each with the directory of its library and its badge on cards.")
+
+(defun blog--export-article (file)
+  "Exports the current buffer's article to FILE, by the backend that its `#+export_with:' names, or else by `blog'."
+  (let* ((name (blog--file-keyword nil "export_with"))
+         (backend (assoc name blog-export-backends)))
+    (cond
+     ((not name) (org-export-to-file 'blog file))
+     ((not backend) (user-error "%s has “#+export_with: %s”, yet that's not among `blog-export-backends'" (buffer-name) name))
+     (t (add-to-list 'load-path (expand-file-name (nth 1 backend)))
+        (require (intern (concat "ox-" name)))
+        ;; ox-jeopardy keeps scores in the browser under a random id; seeded, it's the same upon each rebuild.
+        (random (f-base file))
+        (org-export-to-file (intern name) file)))))
+#+end_src
+
 *** blog--publish-pdf: an article's PDF, beside its page              :details:
 :PROPERTIES:
 :CUSTOM_ID: blog-publish-pdf-an-articles-pdf-beside-its-page
@@ -3891,7 +3941,7 @@ Dispatches on #+article_style: per file:
             ;; Export directly to public/<base>.html so that #+export_file_name:
             ;; entries pointing at ~/blog/ (valid locally, absent on CI) never
             ;; become the output destination.
-            (org-export-to-file 'blog target)
+            (blog--export-article target)
             (when (equal (blog--file-keyword nil "pdf") "t") (blog--publish-pdf f))))))
     (blog-make-index-page)
     (blog--make-rss-feed)
@@ -3961,6 +4011,7 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
              "#+filetags: "            (cdr (assoc "tags"         info)) "\n"
              "#+description: "        (cdr (assoc "description"  info)) "\n"
              (if (equal "t" (cdr (assoc "draft" info))) "#+draft: t\n" "")
+             (if-let ((backend (cdr (assoc "export_with" info)))) (format "#+export_with: %s\n" backend) "")
              ;; Synthetic overrides ---blog--info prefers these over auto-derived values.
              "#+history_url: "         (cdr (assoc "history"      info)) "\n"
              "#+htmlized_source_url: " (blog--url slug ".org.html") "\n"
@@ -4019,7 +4070,7 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
             (with-current-buffer tmp-buf
               (let ((blog--link-base-directory (file-name-directory (expand-file-name container-file)))
                     (blog--source-page (concat (or (cdr (assoc "redirect-slug" info)) slug) ".org.html")))
-                (org-export-to-file 'blog html-out))))
+                (blog--export-article html-out))))
 
           ;; 4. Per-article colourised source: the vendored file for a redirect, else the subtree.
           (if (cdr (assoc "redirect" info))
@@ -4337,6 +4388,10 @@ jobs:
             --eval "(dolist (d (cdr (assq 'org-special-block-extras package-alist))) (package-delete d t))" \
             --eval "(package-vc-install (quote (org-special-block-extras :url \"https://github.com/alhassy/org-special-block-extras\" :lisp-dir \"lisp\")))" \
             --eval "(package-upgrade-all)"
+
+      # Articles with #+export_with: jeopardy need it, where `blog-export-backends' says it lives.
+      - name: Fetch ox-jeopardy, for our games
+        run: git clone --depth 1 https://github.com/alhassy/ox-jeopardy ~/ox-jeopardy
 
       - name: Build all articles
         run: |
