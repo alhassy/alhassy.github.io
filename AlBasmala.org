@@ -1504,7 +1504,9 @@ the site, yet turns the run red ---and so we hear of the regression.
       (let ((game (export "jeopardy")))
         (should (s-contains? "id=\"question-modal\"" game))
         (should (s-contains? "two" game))
-        (should (equal game (export "jeopardy"))))
+        (should (equal game (export "jeopardy")))
+        (should-not (s-contains? "/blog.js" game)))
+      (should (s-contains? "/blog.js" (blog--tooltips-elsewhere "<head></head><abbr class=\"tooltip\">" 'jeopardy nil)))
       (should-error (export "nonesuch") :type 'user-error)))
   (should (s-contains? "🎮" (blog--card '(("title" . "Quiz") ("tags" . "islam") ("date" . "2026-12-28") ("image" . "")
                                           ("url" . "https://alhassy.com/quiz") ("export_with" . "jeopardy"))))))
@@ -3265,6 +3267,7 @@ Every page loads the styles and script below.
      "<style>pre.src-agda:before { content: 'Agda'; } pre.src-ghci:before { content: 'Interactive Haskell Console'; }</style>"
      (css (blog--url "floating-toc.css")) (ref:tocCSS)
      (css (blog--url "blog-banner.css")) (ref:bannerCSS)
+     (css (blog--url "blog-tooltips.css")) (ref:tooltipsCSS)
      (css "https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap")
      (when article (concat (css "https://fonts.googleapis.com/css?family=Amiri:400,400i,700,700i") (css (blog--url "arabic.css")))) (ref:arabicCSS)
      (format "<script defer src=\"%s\"></script>" (blog--url "blog.js")) (ref:blogJS)
@@ -3287,6 +3290,10 @@ Every page loads the styles and script below.
 
   A beautiful welcome mat, see §[[blog-banner]], and most of our other styles.
 
++ [[(tooltipsCSS)][blog-tooltips.css]] badge:||success|resources/blog-tooltips.css|css3 ::
+
+  Tooltips that look like cards, in our Jeopardy games too.
+
 + [[(arabicCSS)][arabic.css]] badge:||success|resources/arabic.css|css3 ::
 
   Fonts that make Arabic legible, see §[[#arabic-font-setup][Arabic fonts]].
@@ -3295,7 +3302,7 @@ Every page loads the styles and script below.
 
   The cards' filter, the site's status, and the highlighting of referenced lines of code.
 
-The last three of our own stylesheets are tangled from [[https://github.com/alhassy/alhassy.github.io/blob/master/__style.org][=__style.org=]], which follows.
+The last four of our own stylesheets are tangled from [[https://github.com/alhassy/alhassy.github.io/blob/master/__style.org][=__style.org=]], which follows.
 
 #+include: "__style.org" :minlevel 2
 
@@ -3832,8 +3839,28 @@ To support another backend, say =foo=, add a row below: its name, where =ox-foo.
   '(("jeopardy" "~/ox-jeopardy" "🎮 Game"))
   "The backends an article may name by `#+export_with:', each with the directory of its library and its badge on cards.")
 
+(defun blog--load-holy-books ()
+  "Loads the latest holy-books.el, for `quran:' and `Quran:' links, when the current buffer has some; else such a link is mere text."
+  (when (and (not (featurep 'holy-books))
+             (save-excursion (goto-char (point-min)) (re-search-forward "\\_<quran:[0-9]+:[0-9]" nil t)))
+    (load (expand-file-name (blog--vendor-one-redirect "holy-books-in-org-mode"
+                                                       "https://raw.githubusercontent.com/alhassy/holy-books/main/holy-books.el" ".el")
+                            blog-posts-directory)
+          nil t)))
+
+(defun blog--tooltips-elsewhere (html _backend _info)
+  "Returns HTML, a page made by a backend other than `blog', with our tooltips' scripts if it has tooltips."
+  (if (not (string-match-p "class=\"tooltip\\>" html))
+      html
+    (org-html-head-require 'org--tooltip-html-head)
+    ;; blog.js readies each title= for tooltips.js.  A game has its own colours, and a heavy font.
+    (string-replace "</head>" (format "<link href=\"%s\" rel=\"stylesheet\"><script defer src=\"%s\"></script>
+<style>abbr.tooltip { color: inherit; white-space: nowrap } .tooltip-box { font: 1.1rem/1.4 sans-serif }</style>
+</head>" (blog--url "blog-tooltips.css") (blog--url "blog.js")) html)))
+
 (defun blog--export-article (file)
   "Exports the current buffer's article to FILE, by the backend that its `#+export_with:' names, or else by `blog'."
+  (blog--load-holy-books)
   (let* ((name (blog--file-keyword nil "export_with"))
          (backend (assoc name blog-export-backends)))
     (cond
@@ -3843,7 +3870,10 @@ To support another backend, say =foo=, add a row below: its name, where =ox-foo.
         (require (intern (concat "ox-" name)))
         ;; ox-jeopardy keeps scores in the browser under a random id; seeded, it's the same upon each rebuild.
         (random (f-base file))
-        (org-export-to-file (intern name) file)))))
+        ;; Ours goes first, since org-special-block-extras' own filter then loads what we ask for.
+        (let ((org-export-filter-final-output-functions
+               (cons #'blog--tooltips-elsewhere org-export-filter-final-output-functions)))
+          (org-export-to-file (intern name) file))))))
 #+end_src
 
 *** blog--publish-pdf: an article's PDF, beside its page              :details:
