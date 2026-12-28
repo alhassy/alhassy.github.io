@@ -1159,6 +1159,30 @@ the site, yet turns the run red ---and so we hear of the regression.
                          "One a & two.")))
       (delete-file file))))
 
+(ert-deftest blog-containers-may-have-drafts ()
+  "Checks that a redirected container's article is a draft when its heading says so, or when the whole container is one."
+  (let* ((blog-posts-directory (file-name-as-directory (make-temp-file "blog" t)))
+         (vendored (expand-file-name (concat blog-redirects-subdir "c.org") blog-posts-directory))
+         (drafts (lambda (draft?)
+                   (mapcar (lambda (post) (and (@draft? post) t))
+                           (blog--redirected-container-infos
+                            `(("slug" . "c") ("redirect" . "x.org") ("draft" . ,draft?) ("date" . "2026-12-28") ("tags" . "")))))))
+    (unwind-protect
+        (progn
+          (make-directory (file-name-directory vendored) t)
+          (f-write-text "#+article_style: multiple\n\n* A\n:PROPERTIES:\n:CUSTOM_ID: a\n:END:\n\n* B :draft:\n:PROPERTIES:\n:CUSTOM_ID: b\n:END:\n"
+                        'utf-8 vendored)
+          (should (equal (funcall drafts nil) '(nil t)))
+          (should (equal (funcall drafts "t") '(t t))))
+      (delete-directory blog-posts-directory t))))
+
+(ert-deftest blog-youtube-videos-play ()
+  "Checks that a page's YouTube <iframe>s, and no others, send YouTube our address, sans which it won't play them."
+  (let ((html (org-export-string-as "#+html: <iframe width=\"9\" src=\"https://www.youtube.com/embed/x\"></iframe><iframe src=\"a.pdf\"></iframe>"
+                                    'blog-page t)))
+    (should (s-contains? "<iframe referrerpolicy=\"strict-origin-when-cross-origin\" width=\"9\" src=\"https://www.youtube" html))
+    (should (s-contains? "<iframe src=\"a.pdf\"" html))))
+
 (ert-deftest blog-has-no-tweet-badges ()
   "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
   (with-temp-buffer
@@ -2246,7 +2270,8 @@ Each inherits INFO's redirect, load, history, draft, and tags, and remembers INF
                               ;; Undated articles take the heading's date, lest they default to today and top the index.
                               (cons "date" (@date (if (map-elt article "modified") article info)))
                               (cons "tags" (s-join " " (seq-uniq (s-split " " (concat (map-elt info "tags") " " (map-elt article "tags")) t)))))
-                        (map-filter (lambda (key _) (member key '("redirect" "load" "history" "draft"))) info)
+                        ;; Sans nils, lest a published container hide that one of its articles is a :draft:.
+                        (map-filter (lambda (key value) (and value (member key '("redirect" "load" "history" "draft")))) info)
                         article))
               (blog--info-multiple vendored)))))
 
@@ -2459,7 +2484,8 @@ That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
 (org-export-define-derived-backend 'blog-page 'html
   :options-alist '((:html-prefer-user-labels nil nil t))
   :filters-alist '((:filter-parse-tree blog--stable-headline-ids blog--load-tooltips)
-                   (:filter-final-output blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges)))
+                   (:filter-final-output blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges
+                                         blog--youtube-knows-us)))
 
 (defun blog--escape-maths (maths _backend _info)
   "Returns MATHS with its < and > as entities, which MathJax reads back; else browsers take $List<A>$'s <A> for a tag."
@@ -2471,6 +2497,12 @@ That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
 (defun blog--axe-tweet-badges (html _backend _info)
   "Returns HTML sans its “tweet this” badges, which articles from other repos may yet have: we no longer use Twitter."
   (replace-regexp-in-string "<a href=\"https://twitter\\.com/intent/tweet[^>]*>\\(?:<img[^>]*>\\)?</a>" "" html t t))
+
+(defun blog--youtube-knows-us (html _backend _info)
+  "Returns HTML whose YouTube <iframe>s send our address, else YouTube says “video player configuration error”, 153.
+Our pages' <meta name=\"referrer\"> sends it to nobody else."
+  (replace-regexp-in-string "<iframe\\( [^>]*youtube[^>]*>\\)"
+                            "<iframe referrerpolicy=\"strict-origin-when-cross-origin\"\\1" html t))
 
 (defun blog--load-tooltips (tree _backend _info)
   "Returns TREE, having asked for tooltips.js in this page's <head>."
