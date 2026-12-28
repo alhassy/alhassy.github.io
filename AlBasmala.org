@@ -263,8 +263,9 @@ Publishing is then just axing the marker ---or moving the file out of =draft/=--
 bumped =:MODIFIED:= makes it new on the index and in RSS that day.  Mind that unlisted isn't secret:
 the =.org= source is on GitHub, and its colourised copy is deployed beside the article.
 
-** The =#+begin_abstract= is an Org-mode Special Block :details_orange:
+** The =#+begin_abstract= is an Org-mode Special Block :details:
 :PROPERTIES:
+:BACKGROUND-COLOR: #FFCC99
 :CUSTOM_ID: the-beginabstract-is-an-org-mode-special-block
 :END:
 
@@ -1268,6 +1269,18 @@ the site, yet turns the run red ---and so we hear of the regression.
         (while (re-search-forward "^\\(?:\\*+ \\|#\\+title:\\).*<\\([a-z]+\\)\\(?: [^>\n]*\\)?>.*</\\1>.*" nil t)
           (unless (string-match-p "\\`\\*+ \\([A-Z]+ \\)?COMMENT " (match-string 0))
             (push (format "%s:%d: %s" file (line-number-at-pos) (match-string 0)) offenders)))))
+    (should-not offenders)))
+
+(ert-deftest blog-details-tags-name-no-color ()
+  "Checks that no :details_TITLE: tag ends in a color, such as :details_python_#add8e6:, since it'd be shown in the title."
+  (let (offenders)
+    (dolist (file (blog--org-files))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (while (re-search-forward "^\\*+ .*:details_\\(?:[^:\n]*_\\)?\\([^:_\n]+\\):" nil t)
+          (let ((end (match-string 1)))
+            (when (or (string-prefix-p "#" end) (assoc (downcase end) color-name-rgb-alist))
+              (push (format "%s:%d: use the property :BACKGROUND-COLOR: for %s" file (line-number-at-pos) end) offenders))))))
     (should-not offenders)))
 
 (ert-deftest blog-read-next-suggests-three-others ()
