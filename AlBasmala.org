@@ -263,9 +263,9 @@ Publishing is then just axing the marker ---or moving the file out of =draft/=--
 bumped =:MODIFIED:= makes it new on the index and in RSS that day.  Mind that unlisted isn't secret:
 the =.org= source is on GitHub, and its colourised copy is deployed beside the article.
 
-** The <code>#+begin_abstract</code> is an Org-mode Special Block :details_orange:
+** The =#+begin_abstract= is an Org-mode Special Block :details_orange:
 :PROPERTIES:
-:CUSTOM_ID: the-codebeginabstractcode-is-an-org-mode-special-block
+:CUSTOM_ID: the-beginabstract-is-an-org-mode-special-block
 :END:
 
 An article's =Abstract= section previews it on the index page; see §[[new-article]] for a template.
@@ -1251,6 +1251,24 @@ the site, yet turns the run red ---and so we hear of the regression.
                 (should (s-contains? tag (org-export-as 'blog))))
               (set-buffer-modified-p nil)))
         (delete-directory blog-publish-directory t)))))
+
+(ert-deftest blog-headings-show-org-markup ()
+  "Checks that a heading's emphasis is rendered in the TOC, the heading, and its details drawer, and is absent from its URL."
+  (let ((html (org-export-string-as "* /Wait, what!/ :details:\nHello" 'blog-page t '(:with-toc 2 :section-numbers nil))))
+    (should (s-contains? "<li><a href=\"#wait-what\"><i>Wait, what!</i></a></li>" html))
+    (should (string-match-p "<h2 id=\"wait-what\">.*<i>Wait, what!</i>.*</h2>" html))
+    (should (string-match-p "<summary>.*<i>Wait, what!</i>.*</summary>" html))))
+
+(ert-deftest blog-headings-use-org-markup-not-html ()
+  "Checks that no title or heading is typed with HTML, such as <em>x</em>, which Org shows as typed and puts in its URL."
+  (let ((case-fold-search t) offenders)
+    (dolist (file (blog--org-files))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (while (re-search-forward "^\\(?:\\*+ \\|#\\+title:\\).*<\\([a-z]+\\)\\(?: [^>\n]*\\)?>.*</\\1>.*" nil t)
+          (unless (string-match-p "\\`\\*+ \\([A-Z]+ \\)?COMMENT " (match-string 0))
+            (push (format "%s:%d: %s" file (line-number-at-pos) (match-string 0)) offenders)))))
+    (should-not offenders)))
 
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
