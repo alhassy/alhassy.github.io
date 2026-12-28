@@ -3,6 +3,19 @@
 // An article's title may hold Org export snippets, `@@backend:...@@'; the browser tab's title shan't.
 document.title = document.title.replace(/@@.*@@/, '');
 
+// tooltips.js shows a word's <template>; so we move there each `title', which the browser would show in a box of its own.
+// We run before tooltips.js awakens, on DOMContentLoaded.
+document.querySelectorAll('.tooltip[title]').forEach(function (word) {
+  if (!word.querySelector(':scope > template')) {
+    var tip = document.createElement('template');
+    tip.content.append(word.title);
+    word.append(tip);
+  }
+  // Screen readers name a link around a lone image by its title.
+  if (!word.textContent.trim()) word.setAttribute('aria-label', word.title);
+  word.removeAttribute('title');
+});
+
 // The filter box: shows only the cards that contain every word in it.
 (function () {
   var box = document.getElementById('card-filter'), cards = Array.from(document.getElementsByClassName('card'));
