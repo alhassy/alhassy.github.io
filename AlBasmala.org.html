@@ -42,7 +42,7 @@ Here are some notable features of my blog.
 + Article titles may contain arbitrary ~<span style="color: #a0a1a7;">@@</span><span style="font-weight: bold;">html:</span> ...<span style="color: #a0a1a7;">@@</span>~ <span style="font-style: italic;">/yet/</span> still render nicely in both the frame tab and page title,
   thanks to =blog--title-text= and =blog--title-html= ---&#167;<span style="text-decoration: underline;"><a href="#blog-header-html-the-site-nav-and-styles-atop-every-article">the header</a></span>.
 + Each article says how long it takes to read, beside its date and tags ---&#167;<span style="text-decoration: underline;"><a href="footers">footers</a></span>
-+ Style inline code and tables ---&#167;<span style="text-decoration: underline;"><a href="curvy-blocks">curvy-blocks</a></span>
++ Style inline code and tables ---&#167;<span style="text-decoration: underline;"><a href="code-blocks">code-blocks</a></span>
 + Unfurling links ---&#167;<span style="text-decoration: underline;"><a href="unfurling">unfurling</a></span>
 
 <span style="color: #0184bc; font-weight: bold;">* The name: </span><span style="color: #0184bc; font-weight: bold; text-decoration: underline;"><a href="https://en.wikipedia.org/wiki/Basmala">al-bas-mala</a></span>
@@ -271,7 +271,6 @@ the =.org= source is on GitHub, and its colourised copy is deployed beside the a
 
 <span style="color: #8b4513; font-weight: bold;">** The </span><span style="color: #8b4513; font-weight: bold;">=#+begin_abstract=</span><span style="color: #8b4513; font-weight: bold;"> is an Org-mode Special Block </span><span style="color: #8b4513; font-weight: bold;">:details:</span>
 <span style="font-weight: bold;">:PROPERTIES:</span>
-<span style="color: #a626a4;">:BACKGROUND-COLOR:</span> <span style="color: #383a42; background-color: #fafafa;">#FFCC99</span>
 <span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">the-beginabstract-is-an-org-mode-special-block</span>
 <span style="font-weight: bold;">:END:</span>
 
@@ -1201,6 +1200,16 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (= 1 (s-count-matches <span style="color: #50a14f;">"background-color: #fffdf8"</span> html)))
       (should (= 1 (s-count-matches <span style="color: #50a14f;">"background-color: #CCFFFF"</span> html)))
       (should (= 2 (s-count-matches <span style="color: #50a14f;">"border-radius: 15px;font-size: 0.9em"</span> html))))))
+
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-articles-have-one-introduction</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that an article's masthead has its description exactly when it has no abstract."</span>
+  (blog--refresh-posts)
+  (<span style="color: #a626a4;">let</span> ((posts (seq-filter #'blog--blurb (blog--listed-posts))))
+    (should (seq-some #'@abstract posts))
+    (should-not (seq-every-p #'@abstract posts))
+    (<span style="color: #a626a4;">dolist</span> (post posts)
+      (should (eq (not (org-string-nw-p (@abstract post)))
+                  (s-contains? <span style="color: #50a14f;">"class=\"standfirst\""</span> (blog--masthead post 1)))))))
 
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-has-no-tweet-badges</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that a page shows no &#8220;tweet this&#8221; badge, though its source, perhaps from another repo, has one."</span>
@@ -2498,13 +2507,14 @@ per-file incantation to remember.  Outside =~/blog/=, CSS and JS load from =alha
 
 An article opens as its card on the home page does, like a newspaper's story: a serif headline and an italic blurb,
 beside its image.  By sharing a row, they leave the article itself on the first screen.  On a phone, the image drops
-below.  Its looks are in =__style.org=.
+below.  An article with an abstract omits the blurb, since one introduction is enough.  Its looks are in =__style.org=.
 <span style="color: #a0a1a7;">#+begin_src emacs-lisp
 </span>(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--masthead</span> (post minutes)
-  <span style="color: #50a14f; font-style: italic;">"Returns the HTML opening POST, which takes MINUTES to read: title, description, and date at the left; image at the right."</span>
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML opening POST, which takes MINUTES to read: title, description, and date at the left; image at the right.
+An abstract, which follows, introduces POST already; so then we omit the description, lest the two compete."</span>
   (concat <span style="color: #50a14f;">"&lt;header class=\"masthead\"&gt;\n&lt;div&gt;\n"</span>
           (format <span style="color: #50a14f;">"&lt;h1 class=\"post-title\"&gt;%s&lt;/h1&gt;\n"</span> (blog--title-html (@title post)))
-          (<span style="color: #a626a4;">if-let</span> ((blurb (blog--blurb post))) (format <span style="color: #50a14f;">"&lt;p class=\"standfirst\"&gt;%s&lt;/p&gt;\n"</span> blurb) <span style="color: #50a14f;">""</span>)
+          (<span style="color: #a626a4;">if-let</span> ((blurb (<span style="color: #a626a4;">and</span> (not (org-string-nw-p (@abstract post))) (blog--blurb post)))) (format <span style="color: #50a14f;">"&lt;p class=\"standfirst\"&gt;%s&lt;/p&gt;\n"</span> blurb) <span style="color: #50a14f;">""</span>)
           (blog--meta-line post minutes)
           <span style="color: #50a14f;">"&lt;/div&gt;\n"</span>
           (@image post (blog--url <span style="color: #50a14f;">"resources/"</span>))
