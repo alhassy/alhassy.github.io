@@ -42,7 +42,7 @@ Here are some notable features of my blog.
 + Articles have images and abstracts, shown as cards on the index ---&#167;<span style="text-decoration: underline;"><a href="Images">Images</a></span>, &#167;<span style="text-decoration: underline;"><a href="Index">Index</a></span>
 + Each article links its colourised Org source and its Github history, right under its image ---&#167;<span style="text-decoration: underline;"><a href="footers">footers</a></span>
 + Article titles may contain arbitrary ~<span style="color: #a0a1a7;">@@</span><span style="font-weight: bold;">html:</span> ...<span style="color: #a0a1a7;">@@</span>~ <span style="font-style: italic;">/yet/</span> still render nicely in both the frame tab and page title,
-  thanks to =resources/blog.js= ---&#167;<span style="text-decoration: underline;"><a href="#org-linkblog-using-my-blog-styles-anywhere">the header</a></span>.
+  thanks to =blog--title-text= and =blog--title-html= ---&#167;<span style="text-decoration: underline;"><a href="#org-linkblog-using-my-blog-styles-anywhere">the header</a></span>.
 + A reading-time clock that adjusts as you scroll ---&#167;<span style="text-decoration: underline;"><a href="footers">footers</a></span>
 + Style inline code and tables ---&#167;<span style="text-decoration: underline;"><a href="curvy-blocks">curvy-blocks</a></span>
 + Unfurling links ---&#167;<span style="text-decoration: underline;"><a href="unfurling">unfurling</a></span>
@@ -1237,6 +1237,29 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (s-contains? (format <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"<a href="https://x.org">https://x.org</a>\"&gt;%s&lt;/a&gt;&lt;/h2&gt;"</span> shown) (blog--card post)))
       (should-not (s-contains? <span style="color: #50a14f;">"&amp;amp;amp;"</span> (blog--card post))))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-tabs-and-feeds-show-plain-titles</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a title's Org markup is axed, not shown as typed, in its article's browser tab and its feeds."</span>
+  (blog--refresh-posts)
+  (<span style="color: #a626a4;">pcase-dolist</span> (`(,title . ,shown) '((<span style="color: #50a14f;">"Repls: /for *all* languages/ &#128257;"</span> . <span style="color: #50a14f;">"Repls: for all languages &#128257;"</span>)
+                                      (<span style="color: #50a14f;">"The ~this~ =keyword="</span>           . <span style="color: #50a14f;">"The this keyword"</span>)
+                                      (<span style="color: #50a14f;">"One @@html:&lt;br&gt;@@ Two"</span>          . <span style="color: #50a14f;">"One Two"</span>)
+                                      (<span style="color: #50a14f;">"Emacs &amp; snake_case, and/or 1/2"</span> . <span style="color: #50a14f;">"Emacs &amp;amp; snake_case, and/or 1/2"</span>)))
+    (<span style="color: #a626a4;">let*</span> ((blog-publish-directory (file-name-as-directory (make-temp-file <span style="color: #50a14f;">"blog"</span> t)))
+           (file (expand-file-name <span style="color: #50a14f;">"x.org"</span> blog-publish-directory))
+           (tag  (format <span style="color: #50a14f;">"&lt;title&gt;%s&lt;/title&gt;"</span> shown)))
+      (<span style="color: #a626a4;">unwind-protect</span>
+          (<span style="color: #a626a4;">progn</span>
+            (f-write-text (format <span style="color: #50a14f;">"#+title: %s\n#+date: 2026-12-27\n\nHello\n"</span> title) 'utf-8 file)
+            (blog--make-one-rss-feed (list (blog--info file)) <span style="color: #50a14f;">"x.xml"</span> <span style="color: #50a14f;">"Feed"</span>)
+            (should (s-contains? tag (f-read-text (expand-file-name <span style="color: #50a14f;">"x.xml"</span> blog-publish-directory))))
+            (<span style="color: #a626a4;">with-temp-buffer</span>
+              (insert-file-contents file)
+              (org-mode)
+              (<span style="color: #a626a4;">let</span> ((blog--previewing t) (buffer-file-name file))
+                (should (s-contains? tag (org-export-as 'blog))))
+              (set-buffer-modified-p nil)))
+        (delete-directory blog-publish-directory t)))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-read-next-suggests-three-others</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that each article suggests three distinct articles, none being itself."</span>
   (blog--refresh-posts)
@@ -1719,13 +1742,31 @@ Since "accessor" begins with 'a', and '@' looks like one, every accessor starts 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--title-html</span> (title)
   <span style="color: #50a14f; font-style: italic;">"Returns TITLE's Org markup as HTML: `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">/x/</span><span style="color: #50a14f; font-style: italic;">' is emphasised, and `@@html: &lt;br&gt;@@' is a line break.
 
-Links stay as typed, since cards place titles within links of their own.  RSS feeds should instead
-call (esc (@title post)): they'd show our tags as text."</span>
+Links stay as typed, since cards place titles within links of their own.  Browser tabs and RSS
+feeds show tags as text; so they want `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog--title-text</span><span style="color: #50a14f; font-style: italic;">'."</span>
+  (blog--title-as 'html title (list <span style="color: #e44649;">:html-text-markup-alist</span> org-html-text-markup-alist)))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--title-as</span> (backend title <span style="color: #c18401;">&amp;optional</span> info)
+  <span style="color: #50a14f; font-style: italic;">"Returns TITLE's Org markup transcoded by BACKEND, whose options are INFO; links stay as typed."</span>
   (substring-no-properties
    (org-export-data-with-backend
     (org-element-parse-secondary-string
      title '(bold code entity export-snippet italic strike-through underline verbatim))
-    'html (list <span style="color: #e44649;">:html-text-markup-alist</span> org-html-text-markup-alist))))
+    backend info)))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--title-text</span> (title)
+  <span style="color: #50a14f; font-style: italic;">"Returns TITLE sans Org markup: `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">/x/</span><span style="color: #50a14f; font-style: italic;">' is just x, and an `@@html: ...@@' is a space."</span>
+  (<span style="color: #a626a4;">cl-flet</span> ((contents (_ contents _) contents)
+            (value    (it _ _) (org-element-property <span style="color: #e44649;">:value</span> it)))
+    (s-collapse-whitespace
+     (string-trim
+      (blog--title-as
+       (org-export-create-backend
+        <span style="color: #e44649;">:transcoders</span> `((bold . ,#'contents) (italic . ,#'contents) (strike-through . ,#'contents) (underline . ,#'contents)
+                       (code . ,#'value) (verbatim . ,#'value)
+                       (entity . ,(<span style="color: #a626a4;">lambda</span> (it _ _) (org-element-property <span style="color: #e44649;">:utf-8</span> it)))
+                       (export-snippet . ,(<span style="color: #a626a4;">lambda</span> (_ _ _) <span style="color: #50a14f; font-style: italic;">" "</span>))))
+       title)))))
 
 <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">TODO: Consider using: (format-time-string "%d %b %Y" &#8943;) to have the same format across all articles.
 </span>(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">@date</span> (json)
@@ -2349,7 +2390,7 @@ That global aside, &#12308;<a href="kbd:C-c_C-e_h_h">C-c</a> <a href="kbd:C-c_C-
                    (<span style="color: #e44649;">:html-postamble</span> nil <span style="color: #50a14f;">"html-postamble"</span> nil)
                    (<span style="color: #e44649;">:html-table-caption-above</span> nil nil nil)
                    (<span style="color: #e44649;">:html-format-headline-function</span> nil nil #'blog--format-headline))
-  <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-options</span> . blog--draft-noindex))
+  <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-options</span> blog--draft-noindex blog--plain-tab-title))
   <span style="color: #e44649;">:translate-alist</span> '((headline . blog--headline)
                      (link . blog--link)
                      (inner-template . blog--inner-template)))
@@ -2360,6 +2401,12 @@ That global aside, &#12308;<a href="kbd:C-c_C-e_h_h">C-c</a> <a href="kbd:C-c_C-
     (plist-put info <span style="color: #e44649;">:html-head-extra</span>
                (concat (plist-get info <span style="color: #e44649;">:html-head-extra</span>) <span style="color: #50a14f;">"\n&lt;meta name=\"robots\" content=\"noindex\"&gt;"</span>)))
   info)
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--plain-tab-title</span> (info _backend)
+  <span style="color: #50a14f; font-style: italic;">"Returns INFO with its title sans Org markup, since Org places a title as typed in the browser tab's &lt;title&gt;."</span>
+  (<span style="color: #a626a4;">if-let</span> ((title (plist-get info <span style="color: #e44649;">:title</span>)))
+      (plist-put info <span style="color: #e44649;">:title</span> (list (blog--title-text (org-element-interpret-data title))))
+    info))
 
 (<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog--link-base-directory</span> nil
   <span style="color: #50a14f; font-style: italic;">"Directory that relative file links resolve against; nil means the exported file's own directory.
@@ -3414,7 +3461,7 @@ and descriptions do not break feed readers."</span>
                 <span style="color: #50a14f;">"&lt;language&gt;en-us&lt;/language&gt;\n"</span>)
         (<span style="color: #a626a4;">dolist</span> (post posts)
           (insert <span style="color: #50a14f;">"&lt;item&gt;\n"</span>
-                  <span style="color: #50a14f;">"&lt;title&gt;"</span>       (esc (@title post))       <span style="color: #50a14f;">"&lt;/title&gt;\n"</span>
+                  <span style="color: #50a14f;">"&lt;title&gt;"</span>       (esc (blog--title-text (@title post))) <span style="color: #50a14f;">"&lt;/title&gt;\n"</span>
                   <span style="color: #50a14f;">"&lt;link&gt;"</span>        (esc (@url post))         <span style="color: #50a14f;">"&lt;/link&gt;\n"</span>
                   <span style="color: #50a14f;">"&lt;guid&gt;"</span>        (esc (blog--rss-guid post)) <span style="color: #50a14f;">"&lt;/guid&gt;\n"</span>
                   <span style="color: #50a14f;">"&lt;pubDate&gt;"</span>     (blog--rss-date (@date post)) <span style="color: #50a14f;">"&lt;/pubDate&gt;\n"</span>

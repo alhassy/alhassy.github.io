@@ -1,8 +1,5 @@
 // Every page's scripts, loaded with `defer', hence run once the page is parsed.  See AlBasmala.org.
 
-// An article's title may hold Org export snippets, `@@backend:...@@'; the browser tab's title shan't.
-document.title = document.title.replace(/@@.*@@/, '');
-
 // tooltips.js shows a word's <template>; so we move there each `title', which the browser would show in a box of its own.
 // We run before tooltips.js awakens, on DOMContentLoaded.
 document.querySelectorAll('.tooltip[title]').forEach(function (word) {
