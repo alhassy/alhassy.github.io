@@ -19,7 +19,7 @@ Here are some notable features of my blog.
 + Tags and per-tag RSS feeds ---§[[#rss-feeds-one-per-tag-plus-a-global-one][RSS feeds]]
 + A nice blog banner ---§[[blog-banner]]
 + /Dynamically/ highlighting code from references in prose ---§[[blog-banner]]
-+ Tooltips, folded regions, and badges ---badge:org-special-block-extras|2.0|informational|https://alhassy.github.io/org-special-block-extras/|Gnu-Emacs
++ Tooltips, folded regions, and badges ---badge:org-special-block-extras|2.0|informational|https://alhassy.com/org-special-block-extras|Gnu-Emacs
 + Overall nice looking HTML style ---[[http://taopeng.me/org-notes-style/][org-notes-style]]
 + Beautiful math using LaTeX notation, $\forall \phi ⇒ \exists \phi$
   ---§[[MathJax-Support]]
@@ -1376,6 +1376,24 @@ the site, yet turns the run red ---and so we hear of the regression.
             (push (format "%s:%d: %s" file (line-number-at-pos) (match-string 0)) offenders)))))
     (should-not offenders)))
 
+(ert-deftest blog-code-has-no-unfollowable-links ()
+  "Checks that a link shown within a code block is a link on the page only when a browser can follow it."
+  (should (equal "[[expr]] <a href=\"https://x.org\">x</a>"
+                 (blog--axe-unfollowable-links "<a href=\"expr\">[[expr]]</a> <a href=\"https://x.org\">x</a>"))))
+
+(ert-deftest blog-tags-sans-pages-are-not-links ()
+  "Checks that a tag is a link precisely when it has a page, which a tag of only drafts lacks."
+  (let ((blog-tags '("dependent_types")))
+    (should (s-contains? "href=" (blog--tag-link "dependent_types")))
+    (should-not (s-contains? "href=" (blog--tag-link "csharp")))))
+
+(ert-deftest blog-src-blocks-look-as-in-my-emacs ()
+  "Checks that CI colours code as my Emacs does: with leuven's keywords, and coloured numbers and brackets."
+  (skip-unless (getenv "CI"))
+  (let ((html (org-export-string-as "#+begin_src haskell\nf x = case x of _ -> [3]\n#+end_src" 'html t)))
+    (dolist (span '("color: #0000FF;\">case" "color: #DA3B01;\">3" "color: #707183;\">["))
+      (should (s-contains? span html t)))))
+
 (ert-deftest blog-agda-blocks-colour-agda-keywords ()
   "Checks that an Agda block's own keywords are coloured, yet not within a comment nor a longer name."
   (skip-unless (locate-library "haskell-mode"))
@@ -1980,9 +1998,12 @@ with dashes for display and URLs so the reader sees kebab-case everywhere:
   (s-split " " (map-elt json "tags") t))
 
 (defun blog--tag-link (tag)
-  "Returns the HTML link to TAG's page, styled the same wherever a tag is shown; e.g., on cards and atop articles."
+  "Returns the HTML link to TAG's page, or just its name when it has no page; styled the same on cards and atop articles."
   (let ((slug (blog--tag-slug tag)))
-    (format "<a class=\"tag-link\" href=\"%s\">%s</a>" (blog--url "tag-" slug ".html") slug)))
+    ;; A tag that only drafts carry has no page.
+    (if (member slug (mapcar #'blog--tag-slug blog-tags))
+        (format "<a class=\"tag-link\" href=\"%s\">%s</a>" (blog--url "tag-" slug ".html") slug)
+      (format "<span class=\"tag-link\">%s</span>" slug))))
 
 (defun @tags (json)
   "Returns the HTML links to the pages of the tags of the article JSON, or the empty string when it has none.
@@ -2710,12 +2731,16 @@ refuse to publish: its URL would change on every export."
               (if few (concat " · " (s-join " " (mapcar #'blog--tag-link few))) "")
               (if (> rest 0) (format " <a class=\"tooltip\" href=\"#article-tags\" title=\"All of this article's tags\">+%d</a>" rest) "")))))
 
+(defvar blog--source-page nil
+  "The file name of the colourised source of the container's article being exported, if any.
+Articles of one redirected container share their source's page.")
+
 (defun blog--article-links (post post-file-name)
   "Returns the HTML closing POST, whose source is POST-FILE-NAME: its tags, then links to its source, history, and my support."
   (format "<div class=\"article-links\">%s<a href=\"%s\">Org source</a> · <a href=\"%s\">Edit history</a> · <a href=\"%s\">Buy me a coffee</a></div>\n"
           (@tags post)
-          ;; A container's article has its source htmlized separately, to <slug>.org.html.
-          (or (@htmlized_source_url post) (blog--htmlize-file post-file-name))
+          ;; A container's article has its source htmlized separately, to `blog--source-page'.
+          (or (and blog--source-page (blog--url blog--source-page)) (@htmlized_source_url post) (blog--htmlize-file post-file-name))
           (map-elt post "history") blog-support))
 
 (defun blog--find-posts (slugs)
@@ -2778,24 +2803,27 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
 :END:
 
 A colourised =.org.html= page is only as colourful as the faces Emacs has when it is made.  CI runs
-Emacs in batch, with no theme, so we load =tsdh-light= ---and =org-modern=, when available--- to give
-every source view, and every exported =#+begin_src= block, the same look we get in-buffer.
+Emacs in batch, with no theme, so we load what I use: the =leuven= theme, =rainbow-delimiters= for brackets, and
+=highlight-numbers= ---and =org-modern=, when available.  So every source view, and every exported =#+begin_src= block,
+has the same look we get in-buffer.
 
 #+begin_src emacs-lisp
 ;; Load a colour theme so htmlize has real colours (not just bold/italic)
 ;; to bake into the `#+begin_src' blocks of every exported article, and
 ;; into the per-article `.org.html' colourised-source views.
 ;;
-;; In batch mode no theme is active by default ---font-lock faces then
-;; carry only weight/slant attributes, which is why Elisp blocks looked
-;; monochrome on deployed AlBasmala.html.  Most built-in themes
-;; (`tango', `leuven', `wombat', …) leave `font-lock-keyword-face' et al
-;; with `:foreground unspecified', so loading them is a no-op for
-;; htmlize.  `tsdh-light' is the exception among shipped themes: it
-;; assigns explicit colours to the full font-lock face family ---which is
-;; exactly what we want baked into the HTML via `inline-css'.
+;; Themes, `leuven' among them, colour only those displays that have colours, and batch Emacs claims to have none; so we have
+;; it claim to be a light display with plenty.
 (when noninteractive
-  (load-theme 'tsdh-light t)
+  (define-advice face-spec-set-match-display (:around (orig display frame) blog--batch-has-colours)
+    "Returns whether DISPLAY, a face's condition, holds of FRAME, were it a light one with all colours; as ORIG would say."
+    (funcall orig (if (listp display)
+                      (seq-remove (lambda (it) (or (eq 'min-colors (car-safe it)) (member it '((class color) (background light))))) display)
+                    display)
+             frame))
+  (load-theme 'leuven t)
+  (when (require 'rainbow-delimiters nil t) (add-hook 'prog-mode-hook #'rainbow-delimiters-mode))
+  (when (require 'highlight-numbers nil t)  (add-hook 'prog-mode-hook #'highlight-numbers-mode))
   ;; org-special-block-extras stores documentation strings as tooltips
   ;; using `font-lock-comment-face'; make sure the theme has taken effect
   ;; before any export buffer is created.
@@ -2816,7 +2844,7 @@ every source view, and every exported =#+begin_src= block, the same look we get 
 :END:
 
 Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs shows it, with the
-=tsdh-light= colours, set up above, baked into the spans.
+=leuven= colours, set up above, baked into the spans.
 
 #+begin_src emacs-lisp
 ;; htmlize is chatty; hush it.
@@ -2854,6 +2882,15 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
 
 (defvar blog--previewing nil
   "Non-nil during a C-x C-s preview, which skips the colourised source: htmlizing it dominates the preview's time.")
+
+(defun blog--axe-unfollowable-links (html)
+  "Returns HTML, of htmlized Org, keeping the text of links that only Emacs can follow, such as [[expr]], but not the links."
+  (replace-regexp-in-string "<a href=\"\\([^\"]*\\)\">\\(\\(?:.\\|\n\\)*?\\)</a>"
+                            (lambda (link)
+                              (if (string-match-p "\\`\\(?:https?\\|ftp\\|mailto\\):" (match-string 1 link)) link (match-string 2 link)))
+                            html t t))
+
+(advice-add 'org-html-fontify-code :filter-return #'blog--axe-unfollowable-links)
 
 (defvar blog--fontified-src-cache (make-hash-table :test #'equal)
   "Memo of `org-html-fontify-code' during previews, keyed by code, language, htmlize settings, and theme.")
@@ -2911,6 +2948,7 @@ We use `write-region', not `write-file': the latter visits the file, firing `mht
           (inhibit-message t))
       (outline-show-all)
       (with-current-buffer (htmlize-buffer)
+        (let ((html (blog--axe-unfollowable-links (buffer-string)))) (erase-buffer) (insert html))
         (write-region nil nil (expand-file-name (concat name ".org.html") blog-publish-directory))
         (kill-buffer)))))
 
@@ -3900,7 +3938,8 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
           ;;    `blog-publish-all'; nothing else copies it there, so CI would never deploy it.
           (let* ((html-out (expand-file-name (concat slug ".html") blog-publish-directory)))
             (with-current-buffer tmp-buf
-              (let ((blog--link-base-directory (file-name-directory (expand-file-name container-file))))
+              (let ((blog--link-base-directory (file-name-directory (expand-file-name container-file)))
+                    (blog--source-page (concat (or (cdr (assoc "redirect-slug" info)) slug) ".org.html")))
                 (org-export-to-file 'blog html-out))))
 
           ;; 4. Per-article colourised source: the vendored file for a redirect, else the subtree.
@@ -4143,7 +4182,7 @@ jobs:
             --eval "(setq package-archives '((\"gnu\" . \"https://elpa.gnu.org/packages/\") (\"melpa\" . \"https://melpa.org/packages/\")) package-install-upgrade-built-in t)" \
             --eval "(package-initialize)" \
             --eval "(package-refresh-contents)" \
-            --eval "(dolist (p '(dash f s htmlize clojure-mode graphviz-dot-mode haskell-mode purescript-mode racket-mode tuareg yaml-mode)) (unless (package-installed-p p) (package-install p)))" \
+            --eval "(dolist (p '(dash f s htmlize clojure-mode graphviz-dot-mode haskell-mode highlight-numbers leuven-theme purescript-mode racket-mode rainbow-delimiters tuareg yaml-mode)) (unless (package-installed-p p) (package-install p)))" \
             --eval "(dolist (d (cdr (assq 'org-special-block-extras package-alist))) (package-delete d t))" \
             --eval "(package-vc-install (quote (org-special-block-extras :url \"https://github.com/alhassy/org-special-block-extras\" :lisp-dir \"lisp\")))" \
             --eval "(package-upgrade-all)"
