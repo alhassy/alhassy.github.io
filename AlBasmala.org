@@ -1117,6 +1117,24 @@ the site, yet turns the run red ---and so we hear of the regression.
     (dolist (p posts) (should (s-contains? (format "<h2><a href=\"%s\">" (@url p)) html)))
     (should (= (1- (length series)) (s-count-matches "data-tucked hidden" html)))))
 
+(ert-deftest blog-tags-look-alike-everywhere ()
+  "Checks that a tag is the same link on a card, atop its article, and on the page of all tags."
+  (blog--refresh-posts)
+  (let ((post (seq-find #'@tag-list (blog--listed-posts))))
+    (dolist (tag (@tag-list post))
+      (dolist (html (list (blog--card post) (@tags post) (blog--tags-html)))
+        (should (s-contains? (blog--tag-link tag) html))))))
+
+(ert-deftest blog-has-no-tweet-badges ()
+  "Checks that a page shows no “tweet this” badge, though its source, perhaps from another repo, has one."
+  (with-temp-buffer
+    (insert "Hello tweet:https://x.org badge:a|b|green World")
+    (org-mode)
+    (org-special-block-extras-mode 1)
+    (let ((html (org-export-as 'blog-page nil nil t)))
+      (should-not (string-match-p "twitter" html))
+      (should (string-match-p "Hello\\(?:.\\|\n\\)*img.shields.io/badge/a-b-green\\(?:.\\|\n\\)*World" html)))))
+
 (ert-deftest blog-front-page-leads-with-start-here ()
   "Checks that the home page's columns hold every listed article's card once, the first “Start here” article's foremost."
   (blog--refresh-posts)
@@ -1849,9 +1867,9 @@ feeds show tags as text; so they want `blog--title-text'."
 
 #+end_src
 
-*** @tags: Get an HTML listing of tags, as shields.io bages, associated with the given file :details:
+*** @tags: Get an HTML listing of tags associated with the given file :details:
 :PROPERTIES:
-:CUSTOM_ID: tags-get-an-html-listing-of-tags-as-shieldsio-bages-associated-with-the-given-file
+:CUSTOM_ID: tags-get-an-html-listing-of-tags-associated-with-the-given-file
 :END:
 
 Org forbids dashes in tags, so we write =:programming_language:= and readers see
@@ -1872,28 +1890,20 @@ with dashes for display and URLs so the reader sees kebab-case everywhere:
   "JSON ↦ its space-separated \"tags\" as a list, sans empty strings."
   (s-split " " (map-elt json "tags") t))
 
+(defun blog--tag-link (tag)
+  "Returns the HTML link to TAG's page, styled the same wherever a tag is shown; e.g., on cards and atop articles."
+  (let ((slug (blog--tag-slug tag)))
+    (format "<a class=\"tag-link\" href=\"%s\">%s</a>" (blog--url "tag-" slug ".html") slug)))
+
 (defun @tags (json)
-  "Get an HTML listing of tags, as shields.io badges, associated with the given file.
+  "Returns the HTML links to the pages of the tags of the article JSON, preceded by one to the page of all tags.
 
-Tag names are stored with underscores (Org syntax requirement) but rendered with
-dashes everywhere ---display label, URL slug--- so readers see kebab-case.
-
-Example use:  (@tags (seq-elt blog-posts 0))
-"
-  (concat
-  ;; Badges implementation
-   (concat
-    (format "<a href=\"%s\" title=\"All tags\"> %s </a>"
-            (blog--url "tags.html")
-            ;; GitHub's “tag” OctoIcon; org-special-block-extras axed its octoicon: link.
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 15 16\" width=\"15\" height=\"16\"><path fill-rule=\"evenodd\" d=\"M7.73 1.73C7.26 1.26 6.62 1 5.96 1H3.5C2.13 1 1 2.13 1 3.5v2.47c0 .66.27 1.3.73 1.77l6.06 6.06c.39.39 1.02.39 1.41 0l4.59-4.59a.996.996 0 000-1.41L7.73 1.73zM2.38 7.09c-.31-.3-.47-.7-.47-1.13V3.5c0-.88.72-1.59 1.59-1.59h2.47c.42 0 .83.16 1.13.47l6.14 6.13-4.73 4.73-6.13-6.15zM3.01 3h2v2H3V3h.01z\"></path></svg>")
-    (s-join " "
-            (--map  (let ((slug (blog--tag-slug it)))
-                      (org--badge-link
-                       (format "|%s|grey|%stag-%s.html"
-                               slug (blog--url) slug)
-                       nil 'html))
-                    (@tag-list json))))))
+Example use:  (@tags (seq-elt blog-posts 0))"
+  (format "<span class=\"article-tags\"><a href=\"%s\" title=\"All tags\"> %s </a>%s</span>"
+          (blog--url "tags.html")
+          ;; GitHub's “tag” OctoIcon; org-special-block-extras axed its octoicon: link.
+          "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 15 16\" width=\"15\" height=\"16\"><path fill-rule=\"evenodd\" d=\"M7.73 1.73C7.26 1.26 6.62 1 5.96 1H3.5C2.13 1 1 2.13 1 3.5v2.47c0 .66.27 1.3.73 1.77l6.06 6.06c.39.39 1.02.39 1.41 0l4.59-4.59a.996.996 0 000-1.41L7.73 1.73zM2.38 7.09c-.31-.3-.47-.7-.47-1.13V3.5c0-.88.72-1.59 1.59-1.59h2.47c.42 0 .83.16 1.13.47l6.14 6.13-4.73 4.73-6.13-6.15zM3.01 3h2v2H3V3h.01z\"></path></svg>"
+          (s-join " " (mapcar #'blog--tag-link (@tag-list json)))))
 #+end_src
 
 *** @image                                                          :details:
@@ -2421,7 +2431,11 @@ That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
 (org-export-define-derived-backend 'blog-page 'html
   :options-alist '((:html-prefer-user-labels nil nil t))
   :filters-alist '((:filter-parse-tree blog--stable-headline-ids blog--load-tooltips)
-                   (:filter-final-output blog--no-random-ids blog--mirrored-images-online)))
+                   (:filter-final-output blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges)))
+
+(defun blog--axe-tweet-badges (html _backend _info)
+  "Returns HTML sans its “tweet this” badges, which articles from other repos may yet have: we no longer use Twitter."
+  (replace-regexp-in-string "<a href=\"https://twitter\\.com/intent/tweet[^>]*>\\(?:<img[^>]*>\\)?</a>" "" html t t))
 
 (defun blog--load-tooltips (tree _backend _info)
   "Returns TREE, having asked for tooltips.js in this page's <head>."
@@ -3312,7 +3326,7 @@ its title, date, description, and tags; and an image only when the article chose
      (if blurb (format "<p>%s</p>\n" blurb) "")
      (format "<p class=\"card-meta\"><time>%s</time>%s</p>\n"
              (string-trim (format-time-string "%e %b %Y" (date-to-time (@date post))))
-             (mapconcat (lambda (tag) (format " <a href=\"%s\">%s</a>" (blog--url "tag-" tag ".html") tag)) tags ""))
+             (mapconcat (lambda (tag) (concat " " (blog--tag-link tag))) tags ""))
      (if rest (format "<p class=\"card-series\"><a href=\"%s\">📚 %d more articles in this series</a></p>\n"
                       (blog--url "tag-" (car (rassoc (or (@slug post) (@file post)) blog-series)) ".html") (length rest))
        "")
@@ -3352,8 +3366,7 @@ its title, date, description, and tags; and an image only when the article chose
   (let ((by-tag (blog--posts-by-tag)))
     (concat "<ul class=\"tags\">\n"
             (mapconcat (lambda (tag)
-                         (format "<li><a href=\"%s\">%s</a> %d</li>\n" (blog--url "tag-" (blog--tag-slug tag) ".html")
-                                 (blog--tag-slug tag) (length (gethash tag by-tag))))
+                         (format "<li>%s %d</li>\n" (blog--tag-link tag) (length (gethash tag by-tag))))
                        blog-tags "")
             "</ul>\n")))
 
@@ -3637,7 +3650,7 @@ Dispatches on #+article_style: per file:
     (blog--validate-index)
     (dolist (f (seq-filter #'blog--publishable-p (blog--org-files)))
       (with-current-buffer (find-file-noselect f)
-        ;; badge:/doc:/tweet: links in articles are registered as Org link types
+        ;; badge:/doc: links in articles are registered as Org link types
         ;; by org-special-block-extras-mode.  It's a buffer-local minor mode, so
         ;; turn it on per buffer ---without it those links leak verbatim to HTML.
         (org-special-block-extras-mode 1)
