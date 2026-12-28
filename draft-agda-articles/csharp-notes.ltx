@@ -1,0 +1,1846 @@
+\documentclass{article}
+
+%{{{ header
+\usepackage[hmargin=20mm,top=12mm,bottom=20mm]{geometry}
+\usepackage{amssymb, amsmath}
+\usepackage{CalcStyleV7}
+
+\usepackage{listings}
+\usepackage{color}
+%{{{ code listing enviornemnt setups
+% \definecolor{mygreen}{rgb}{0,0.6,0}
+% \definecolor{mygray}{rgb}{0.5,0.5,0.5}
+% \definecolor{mymauve}{rgb}{0.58,0,0.82}
+\lstset{%
+ backgroundcolor=\color{white},   % choose the background color; you must add \usepackage{color} or \usepackage{xcolor}
+ basicstyle=\footnotesize,        % the size of the fonts that are used for the code
+ breakatwhitespace=false,         % sets if automatic breaks should only happen at whitespace
+ breaklines=true,                 % sets automatic line breaking
+ captionpos=b,                    % sets the caption-position to bottom
+% commentstyle=\color{mygreen},    % comment style
+% deletekeywords={...},            % if you want to delete keywords from the given language
+ escapeinside={\%*}{*)},          % if you want to add LaTeX within your code
+ extendedchars=true,              % lets you use non-ASCII characters; for 8-bits encodings only, does not work with UTF-8
+ frame=single,	                   % adds a frame around the code
+ keepspaces=true,                 % keeps spaces in text, useful for keeping indentation of code (possibly needs columns=flexible)
+% keywordstyle=\color{blue},       % keyword style
+ language=Octave,                 % the language of the code
+ % otherkeywords={*,...},            % if you want to add more keywords to the set
+% numbers=left,                    % where to put the line-numbers; possible values are (none, left, right)
+ numbersep=5pt,                   % how far the line-numbers are from the code
+ numberstyle=\tiny\color{mygray}, % the style that is used for the line-numbers
+ rulecolor=\color{black},         % if not set, the frame-color may be changed on line-breaks within not-black text (e.g. comments (green here))
+ showspaces=false,                % show spaces everywhere adding particular underscores; it overrides 'showstringspaces'
+ showstringspaces=false,          % underline spaces within strings only
+ showtabs=false,                  % show tabs within strings adding particular underscores
+% stepnumber=2,                    % the step between two line-numbers. If it's 1, each line will be numbered
+% stringstyle=\color{mymauve},     % string literal style
+ tabsize=2,	                   % sets default tabsize to 2 spaces
+ title=\lstname                   % show the filename of files included with \lstinputlisting; also try caption instead of title
+}
+%% From :: https://en.wikibooks.org/wiki/LaTeX/Source_Code_Listings
+
+% C# code enviornment
+\lstnewenvironment{code}[1][]{%
+  \lstset{language={[Sharp]C}, 
+    otherkeywords={*, from, where, select}, % putting 'in' causes problems 
+    #1}%
+}{\vspace{-2em}}
+% See :: http://tex.stackexchange.com/questions/250666/defining-a-synonym-for-an-environment-name
+%}}}
+
+%% cn ::= courier new (font)
+\newcommand{\cn}[1]{\texttt{#1}}
+
+\usepackage{hyperref}
+\begin{document}
+
+\centerline{\sc \large Learning Notes}
+\vspace{.5pc}
+\centerline{\sc Musa Alhassy}
+\centerline{\it (rough draft)}
+\vspace{2pc}
+
+These rough notes are what I am learning to be a competent Microsoft Windows
+developer.
+%}}}
+
+%% In AucTex mode, use C-C C-C (and possibly write LaTeX, if not default).
+%% cheatsheet: ftp://ftp.gnu.org/gnu/auctex/11.86-extra/tex-ref.pdf
+
+\part{Continuations, yet again}
+
+\subsection{Return keyword is nothing more than a continuation}
+The \cn{return} keyword in imperative languages is nothing more than an
+implicit continuation. That is,
+\begin{code}
+Func<A, B> f = a => {...; return x;};
+...
+g(f(a));
+\end{code}
+can be thought of as syntactic sugar for
+\begin{code}
+Action<A, Action<B>> f = (a, g) => {...; g(x);};
+...
+f(a, g);
+\end{code}
+
+It is said the former is an `implicit continuation', while the latter is an
+`explicit continuation'.
+
+{\bf Conversely,} whenever a continuation is called within the method body, it
+can be thought of as exiting there and then and performing the continuation.
+
+That is, in this continuation-passing programming style, a function always "returns" its result by "sending" it to another function. This is the key idea.
+--- Gerald Sussman in Scheme: An Interpreter for Extended Lambda Calculus.
+
+\subsection{Category Theory in OOP}
+A category is an interface: members are interfaces and methods between them.
+--- with the usual proof obligations as documentation.
+
+A set-functor is a class implementing a category:
+each member interface is reified with a concrete implementation and each
+method between them is also realized.
+
+A natural transformation between functors $F$ and $G$ is a a way to cast the
+class $F$ to the class $G$ such that for any method of the implemented category,
+it doesn't matter whether
+we invoke its implementation directly as a method of F and then cast or
+cast and then invoke its implementation as a method of G.
+
+\subsection{CPS is just the Yoneda embedding}
+
+The CPS transform is the operation of turning a \cn{f : A -> B} into a paramterized
+$f<X> : (B -> X) -> A -> X$.
+
+The Yoneda embedding realizes a category in terms of set-valued morphisms:
+$f : B <- A$ (note the contravaraince!) becomes
+$(\circ f) : (B \to) \to (A \to)$; that is, by uncurrying,
+$(\circ_X f) : (B \to X) \to A \to X$ and this is the CPS transform again!
+
+\subsubsection{Continuations are logical contraposition}
+We can define negation as $\lnot p \equiv p \implies \false$ then the
+contrapositive of $p \implies q$ is $(q \implies \false) \implies (p \implies \false)$.
+
+If we do not have $\false$, then let $X$ be any type and define negation-wrt-$X$
+$P \to X$ and then the contrapositive of $P \to Q$ --a function space-- is
+$(Q \to X) \to (P \to X)$. This is nothing more than the Yoneda Lemma, and so is
+just a continuation!
+
+\part{await and do}
+
+Just as the Haskell code \cn{m >>= \ x -> expr} is made more readable by
+do-notation, as \cn{do\{ x <- m ; expr\}}, we have that the C\# code
+\cn{MyAsyncMethod().Then(result => AsyncExpr)} can be made more readable
+by the async-await notation by delcaring the method with the async modifier and
+then writing \cn{var result = await MyAsyncMethod(); await AsyncExpr;}.
+
+Hence, the csharp await is similar to the haskell do notation.
+
+\begin{verbatim}
+
+async and await: “sign up the rest of method as the continuation, and then return to your caller immediately; the task will invoke the continuation when it completes.” Asynchronous Programming for C#
+
+\part{I'm back!}
+$(X \implies Y) \implies Y \iff (X \land Y) \lor Y \iff X$ 
+--a sort of double-negation.
+
+Let
+\begin{code
+type DN y x = (x -> y) -> y
+\end{code}
+Note that
+$DN \ Y \ X \cong (y_f : Y \where f : X \to Y)$, a tuple indexed by
+functions.
+
+Then,
+\begin{code}
+unit :: x -> DN y x  -- evaluation map
+unit x = \f -> f x
+\end{code}
+That is, $(f x \where f : X \to Y)$, a tuple indexed by functions.
+
+\begin{code}
+bind :: DN y a -> (a -> DN y b) -> DN y b
+bind f g = \ h -> f $ \a -> g a h
+-- perform f and tell it to continue by passing its result to g which then
+-- also gets a continuation.
+\end{code}
+\end{verbatim}
+
+\part{Continuations}
+We leave part of what to do as a function parameter and then
+someone else can `continue' where we left off --hence the name
+continuations.
+
+If we do this repeatedly, then we may have many functions as
+paramteres. However, if we insist on only one function as a
+paramter, then we can compose such continuations to form
+larger ones and so obtain a sepration of concerns.
+The composition is provided by the Kleisli composition for
+continuations.
+
+Since $a \to Continuation \ r \ b
+\cong a \to (b \to r) \to r
+\cong (b \to r) \to (a \to r)$,
+we may think of the Kleisli arrow for continuations as a
+handler transform: we transform a function that handles
+$b$s to a function that handles $a$s.
+
+%{{{ Continuations results when you eliminate the stack
+\section{Continuations results when you eliminate the stack}
+
+When one calls a subroutine, we push where we are on the
+stack, then perform the subroutine, then pop back to where
+we where. To remove the stack, we must restrict routines to
+either terminate the program or call another routine; nothing
+more. Now there is no stack needed: either you finish, or
+let another routine finish.
+
+Problem: what if you want to do some stuff after a subroutine
+gets called? You cannot since such a subroutine will terminate
+the program ---remember, calling another routine has to be the
+last thing you do since control never comes back, and so no
+point in having code after a function call.
+Hence, we need to tell the subroutine what to
+do after its done its own work; i.e., how to \emph{continue}
+after it has performed its own work. Thus, subroutines need
+to accept a function indicating what to do next.
+
+Theoretically, we cannot have stack-overflow errors in this
+style, since there's no stack to begin with ;)
+
+This idea of non-returning routines and passing in functions
+about what to do next is called \emph{Continuation Passing
+Style}, or CPS.
+
+For example, if a routine just computes a value using
+primitives, then to indicate what to do \emph{after} the
+computation, we pass in just that.
+\begin{code}
+// expression E is just primitives, no function calls
+Func<A,B> f = a => return E;
+
+Func<A, Func<B,C>, C> fcps = (a, afterf) => afterf(E);
+\end{code}
+%
+What if our routine calls two subroutines in sequence?
+Then we recursivey turn those into CPS variants, then
+indicate what we wanted done \emph{after} --possibly
+termination, say, via identity function--- our routine by
+passing in just that.
+\begin{code}
+Func<A,B> f = x => {var y = g(x); return h(x,y);};
+
+Func<A, Func<B,C>, C> fcps = (x, afterf) => gcps(x, y => hcps(x,y,afterf));
+\end{code}
+
+Notice that in both cases the return-keyword has been
+eliminated. \emph{The only way to `return' is to pass the
+return-value to the `continuation' ---the thing we're supposed
+to do after the current function is done.}
+
+What if we have a recursive routine?
+Well this is precisely the same as the sequencing case but
+it happens that all functions involved have the same name!
+\begin{code}
+// expressions E,F involve only primitives, no calls, * primitive
+public B f(A x){
+  if isBaseCase
+  then return baseCaseValue;
+  else { var l = f(E); var r = f(F); return l * r; }
+}
+
+public C fcps(A x, Func<B,C> afterf){
+  if isBaseCase
+  then afterf(baseCaseValue);
+  else fcps(E, l => fcps(F, r => afterf(l * r)));
+}
+\end{code}
+%}}}
+
+%{{{ Continuations let us build new control flow as methods
+\section{Continuations let us build new control flow as methods}
+
+For example, $C\#$ does not have an boolean implication
+operator. We can rectify this as follows
+\begin{code}
+public static bool Implies(this bool p, bool q){return !p || q;}
+\end{code}
+But this is eager and the boolean operators are by default
+lazy in their second argument.
+Let's not deviate from the convention.
+\begin{code}
+public static bool Implies(this bool p, Func<bool> q){return !p || q();}
+
+// example usage: f(p.Implies(q())) , for some f
+\end{code}
+We perform some operation on the implication, wo might as
+well pass it in as a continuation ;)
+\begin{code}
+public static bool ImpliesThen(this bool p, Func<Func<bool,B>, B> q, Func<bool, B> continuation)
+{ return continuation(!p) || q(continuation); }
+
+// example usage: p.ImpliesThen(q, f) , for some f
+\end{code}
+That is, $p \implies q$ evaluates $p$ and if it is false then the whole implication is true
+and we perform the continuation on this result; otherwise, the value of the implication is
+just that of the second argument and so we continue there if $p$ is true.
+\\
+(
+The name `p.ImpliesThen(q, f)' is so we can read `p implies q, then do f'.
+)
+
+\emph{Continuations are the reification of control flow.}
+
+%{{{ Continuations are lazy elements
+\subsection{Continuations are lazy elements}
+
+Recall that a lazy element is of the form
+$\lambda () \to a$ where it wont evaluate until it is given
+the signal $()$ to do so. Then for a lazy element $l$, we
+can apply an operation on it by $f(l())$.
+\\
+The extra pair of parentheses is unpleasent.
+\\
+We can recitfy the situation by saying a lazy element is of
+the form $(a \to b) \to a$ then we can apply a function
+$f$ to a lazy $l$ by $l(f)$ ---``l into f''.
+Hence a value can be construed as lazy if we do not know how
+to give it: as is after evaluation via $f = id$, or
+transformed via some other $f$.
+
+Hence continuation can be thought of as lazy elements!
+%}}}
+
+
+%}}}
+
+
+\section{Continuations and yield}
+
+\subsection{Closures}
+Consider
+\begin{code}
+Func<A,Func<B,C>> f = a => { ...m... ; return (b => ...m...);}
+\end{code}
+Then this is essentially
+\begin{code}
+public static class f_class{
+
+  // called automatically before any static members are referenced
+  public f_class(){ ...m... }
+
+  private static T m;
+  public static C f(B b) { ...m... } 
+}
+\end{code}
+That is, anywhere \texttt{f()} appears can be thought of as
+\texttt{f\_class.f()}, and so any changes $f$ makes to the variable
+$m$ are remembered since it is, in the transformed code, static.
+---of course, the user has no access to this static variable; note that
+it is private!
+
+The \emph{returned function} of such an $f$ is called a
+\emph{closure.}
+
+\begin{code}
+ public static IEnumerable<long> fib()
+        {
+            yield return 0;
+            long i = 0, j = 1;
+            while (true)
+            {
+                yield return j;
+                long temp = i;
+                i = j; j = temp + j;
+            }
+            
+        }
+
+// without yield
+public static Func<long, long> fib2()
+        {
+            long i = 0, j = 1;
+            return delegate()
+            {
+                long result = i;
+                i = j;
+                j = result + j;
+                return result;
+            };
+ 
+        }
+\end{code}
+
+\part{Monads as a design pattern}
+This is a design pattern that descripts ``the shape'' of a
+solution to a number of problems.
+\part{old}
+\begin{enumerate}
+\item
+LINQ, take two – Realizing the LINQ to Everything dream
+\url{https://channel9.msdn.com/events/TechDays/TechDays-2011-Belgium/TD026}
+
+%{{{ Polymorphism
+
+\section{Polymorphism}
+
+\item
+Polymorphism in OOP is characterized as follows,
+\begin{itemize}
+\item at run time, objects of a derived class may be treated as objects of a base
+  class and so an object's declared type and run time type may differ.
+  \footnote{The usage of the word type may be justified if we suppose that the
+    derived types are being `embedded' into base types.}
+\item Base classes may allow methods to be overriden by marking them
+  \verb+virtual+ and derived classes may override them by defining methods marked
+  \verb+override+. At run-time, the overriden method belonging to the run-time
+  type is invoked. Hence, \emph{we may call a method on a base class and cause
+    the derived class' version to be executed!}
+\end{itemize}
+
+{\bf Observe!} OOP polymorphism is at the levels of object-(de)reference ---say
+by interface implementation--- and function-parameters ---say by overloading---,
+while mathematical, e.g. Haskell, polymorphism is at the value level
+---which may be accomplished by OOP interfaces and type arguments:
+a magma, for example, is a type with a binary endomap may be phrased as an
+interface:
+\\
+\verb+public interface Magma<Carrier> { Carrier op(Carrier x, Carrier y); }+
+\\
+Now the type of an expression \verb+op(x,y)+ is ``any instance of \verb+Magma+'',
+(given $x,y$ are of that instance).
+\footnote{Notice my code is fancifully similar to a Haskell type-class ;)}
+
+Moreover, this notion of `subtyping', while a mathematically loose convention,
+is not a feature of the strict typing of formal type theory, say that of Haskell.
+For example, if I define a generic relation \verb+T -> T -> Bool+ then only data of
+type \verb+T+ can be given ---as expected. However, in classical mathematics, if
+\verb+S+ \emph{can be embedded in, or identified with a subset of,} \verb+T+,
+then we can mix and match data ---this is also allowed in \verb+C#+, and is called
+\emph{subtyping}. Such convenience is may be costly for reasoning.
+
+For example, constructive polymorphic identity would be
+\verb+id : forall type a. a -> a+ ---for any type $a$, given an element of that type
+we return an element of that type. Whereas classical polymorphic identity is
+\verb+<T> Id<T>(T x)+ ---in the former the type $a$ is implicit and can be
+\emph{inferred} from the argument, whereas the latter this fails: for example,
+what is the type of \verb+Id(s)+ for \verb+s : S+ and \verb+S+ is a subtype of
+\verb+T+? The return type cannot be inferred and so must be given explicitly!
+
+Another example, with subtyping our magma's method is in peril! The arguments
+are not enough to infer the return type!
+\begin{center}
+  \fbox{subtyping $\Rightarrow$ arguments aren't enough to infer thereturn type}
+\end{center}
+
+
+%}}}
+
+
+\url{http://stackoverflow.com/questions/20707317/polymorphism-through-extension-methods}
+
+%%  \section{Validation}
+%% whenever .validate is called, these rules are checked to make sure they hold; 
+%% you get back a validation result from such a result: invalid or valid.
+
+
+\part{The C\# Language}    
+%{{{ {The Abstract Keyword}
+\section{The Abstract Keyword}
+
+\item
+Recall,
+with inheritance, a derived class can override a method --by preceding it with
+\texttt{override}--- if the base clase marks the method as \texttt{virtual}.
+
+\item
+An \emph{abstract} class is used as a base for a hierarchy, in that it cannot be
+instantiated. Usually, an abstract class is a concept that is at the top of a
+hierarchy, eg `four legged animal' may be an abstract class that `dog' would
+inherit from. Usually, methods in an abstract class are marked virtual.
+
+\item
+A method signature ---no body!--- marked \texttt{abstract} means that all derived
+class must implement it. This can only be done in an abstract class.
+
+\item
+Note that a virtual method \emph{permits} you to override it, while an abstract
+method \emph{compels} you to define it.
+
+\subsection{Difference between interfaces and abstract classes}
+It seems that an abstract class is essentially an interface.
+What's the difference?
+
+\item
+\verb+C#+ interfaces do not permit default definitions of methods, nor any method
+definitions at all. While abstrat classes do.
+---extension methods may be defined on an interface, but would necessairly be
+object methods, not type methods which is integral if you, say want to use a
+factory method, you wont have an instance of the type to begin with and it would
+be silly to \verb+new+ one up just to use the factory method to get another.
+\footnote{ \url{http://stackoverflow.com/questions/9415257/how-can-i-implement-static-methods-on-an-interface} }
+
+\item
+While an interface may be construed as an abstract class whose methods are all
+marked abstract, in \verb+C#+ class \emph{inheritance} is unary while interface 
+\emph{implementation} is unbounded: a class can implement any number of
+interfaces but only inherit from one class.
+Hence, interfaces permit more behavior from multiple sources.
+
+\item
+Moreover, interfaces are limited in that they can only contain methods,
+properties, events ---not arbitrary constants!---, and indexers;
+all of which cannot be static and are by default public.
+While an abstract class has no such limitations.
+
+\item
+Heuristic: use abstract classes and inheritance if you can truthify ``A is a B'',
+and use interfaces if you can truthify ``A is capable of doing B''.
+\begin{center}
+  \fbox{inheritance = what it can do} \\
+  \fbox{abstraction = what it is}
+\end{center}
+%}}}
+
+%{{{ The Sealed Keyword
+\section{The Sealed Keyword}
+\item
+A class marked \verb+sealed+ means it is non-inheritable; i.e., a leaf node in a
+hierarchy tree.
+
+\item
+A derived class overriding a virtual (overrideable) member may precede the
+\verb+override+ keyword by \verb+sealed+ to make the method no longer overrideable
+for any further derived class.
+
+\item
+Hence, the word sealed means end-of-the line; no more inheritance and no more
+overriding.
+%}}}
+%{{{ Safe Typecasting: is and as
+\section{Safe Typecasting: \texttt{is} and \texttt{as}}
+The former checks if an object can be cast to a specfic type and returns a
+boolean; while the latter actually attempts to cast an object to a specfic type
+and returns null if it fails. Usage: \\
+\begin{verbatim}
+if(a is B){...
+
+B b = a is B; // return a casted into a B, if possible, else null.
+if(b != null){...
+\end{verbatim}
+
+This is similar to casting \\
+\verb+B b = (B)a;+ \\
+which attempts to cast an object to a specfic type and \emph{throws an expection}
+if it fails.
+
+(*)Note that: \verb+a as B+ equivales \verb+a is B ? (B)a : (B)null+ \\
+and (!) \verb+a is B+ equivales \verb+(a as B) != null+ \\
+However, the specfication
+\footnote{\ref{http://blogs.msdn.com/b/ericlippert/archive/2010/09/16/is-is-as-or-is-as-is.aspx}{Is is as or is as is?}}
+indicates that \verb+as+ is syntactic sugar for \verb+is+.
+
+Note: \verb+is+ must be used with non-nullable types, using \verb+as+ may fail
+and yield a null, which is not valid for such types: for example,
+\verb+x as int+ will fail, since if $x$ is not an integer the result will be
+null which is not an integer either!
+In such cases, one uses the RHS of equivalence (*).
+
+Note: \verb+is+ performs a typecheck only.
+
+First, "as" means "I expect that sometimes this will not succeed, give me null in those cases". A cast means "I expect that this will always succeed; if I am wrong, then please crash the program".
+(\ref{http://blogs.msdn.com/b/ericlippert/archive/2009/10/08/what-s-the-difference-between-as-and-cast-operators.aspx}{What's the difference between "as" and "cast" operators?})
+
+Excessive usage of \verb+as+ may be indicative of poor architecture design.
+For example, if you have a method \\
+\begin{verbatim}
+T DoIt(A a)
+{
+  if(a is B) (a as B).DoItB();
+  else if (a is C) (a as C).DoItC();
+  else if (a is D (a as D).DoItD();
+  else throw new NotImplementedException();
+}
+\end{verbatim}
+then the type indicates \verb+DoIt+ can handle any given \verb+A+, but then has
+a trap at the bottom! Essentially, you're simulating a virutal call and so class
+verb+A+ should probably have a virutal method named \verb+DoIt+.
+%}}}
+
+%{{{ Delegates
+\section{Delegates}
+(Delegation is a process in which a task is handed over to some other process so
+as to accomplish it; a form of task redirection.
+Of course a task may be handed over to many other processes for handling;
+see multicasting below.)
+
+The \verb+C#+ type system is closed under function-space formation:
+if $A$ and $B$ are types, then the collection of \emph{methods} between them is
+also an object of \verb+C#+'s type system ---\emph{hence C\#'s type system
+  is a category with exponential objects!}
+
+Such a type ---exponential object--- is introduced with the syntax:
+\begin{center}
+  \texttt{delegate B name(A);}
+\end{center}
+Now \texttt{name} is a synonym for the set of \emph{methods}(!) from $A$ to $B$
+and is a type former for that `method space'.
+
+Of course, delegate's are essentially pointers to methods.
+
+Examples.
+\begin{verbatim}
+delegate int IntUnaryOp(int x);
+
+int succ(int x){ return x+1; }
+int pred(int x){ return x-1; }
+
+static void main
+{
+  // declaration
+  IntUnaryOp first  = new IntUnaryOp(succ);
+  IntUnaryOp second = pred; // shorthand
+
+  // usage
+  int three = first(2);
+}
+\end{verbatim}
+
+One more thing,
+\begin{center}
+\fbox{\texttt{delegate B Name(A a)} is essentially
+  \texttt{interface Name{ B Invoke(A a);}}}
+\end{center}
+But the \verb+C#+ system lets us write \verb+F(x)+ as syntactic sugar for
+\verb+F.Invoke(x)+.
+\\
+Hence if you ever have a one method interface, it may be clearer to just use a
+delegate.
+
+
+Delegates permit us to treat methods as first class citizens; i.e., as data
+available for usage and manipulation.
+
+\subsection{Func, Action, Predicate}
+
+Of course it would be nice to have a standard name, and via generics, we may
+make
+\begin{center} \texttt{delegate B Meth<A,B>(A a);} \end{center}
+a standard name for \verb+C#+ \emph{methods}
+---the libraries call this \verb+Func<A,B>+;
+which is okay, categorically speaking.
+
+The particular cases of the return type being void and bool are called
+\texttt{Action, Predicate} respectively.
+That is,
+\begin{center} 
+\fbox{\texttt{delegate B    Func<A,B>(A a)}} \end{center}
+\begin{center} \fbox{\texttt{delegate void Action<A>(A a);}} \end{center}
+\begin{center} \fbox{\texttt{delegate bool Predicate<A>(A a);}} \end{center}
+
+  These are commonly used delegates and so the generic names save us the trouble
+  of creating a custome delegate type for each instance.
+
+  The delegate construct would be used when these families of methods are not
+  applicable. Otherwise, these methods keep things clear and simple.
+
+  \verb+Action+ is more commonly used for things like \verb+List<T>.ForEach+,
+  to execute the given action for each item in the list.
+  Likewise, \verb+Predicate+ is used in, say, \verb+List<T>.FindAll+.
+
+  The words Func, Action, Predicate in a method signature also make it clear
+  and easy to read and understand the method's type.
+
+  Moreover the libraries give us overloaded versions:
+  \verb+Func<A1,A2,...,AN,B> , Action<A1,...,An>, Predicate<A1,...,AN>+,
+  for $N \in 0 .. 16$ :-)
+
+  We can abstract code blocks into methods with parameters, and now we can
+  abstract not just simple expressions but sub-code-blocks, and method calls,
+  via delegates as parameters.
+  
+\subsection{Eliminating if-else-ifs}
+
+Now \\
+\begin{verbatim}
+     if(x == value1) DoIt1();
+else if(x == value2) DoIt2();
+...
+else if(x == valueN) DoItN();
+\end{verbatim}
+May be replaced by \\
+\begin{verbatim}
+IDictionary<typeof(value1), Action> dict = new Dictionary<string, Action>;
+dict[value1] = delegate{ DoIt1() };
+...
+dict[valueN] = delegate{ DoItN() };
+\end{verbatim}
+(note we are using Action with N=0 type parameters; ie a void-to-void method.)
+
+Moreover, note that if the nested-ifs had code that wasn't enough to warrant
+its own method but was repeative enough to be a nusance, then this strategy
+helps us remove it. For example, if \texttt{DoIt-M := ...DoIt-I..DoIt-J...}
+then we have \texttt{dict[value-M] = delegate\{...dict[value-I]...dict[value-j]\}}. Neato!
+
+More specically, the case \texttt{DoIt-M := \{DoIt-I(); DoIt-J();\}}
+then we have, due to multicasting (see below),
+\texttt{dict[value-M] = delegate\{ dict[value-i] + dict[value-j];\}}.
+
+\subsection{Multicasting}
+
+Just as delegates are methods at the object level, method sequencing is captured
+at the object level via the \verb-+, +=- operators
+---dually, \verb+-, -=+ is for removing the last method object from the sequence.
+
+If the sequnced methods have a non-void return type, but we still want them to
+affect some values, then we do so via the \verb+ref+ keyword.
+\ref{ref-keyword}.
+
+If \verb+f1, f2, ..,+ are of type \verb+Func<A,B>+ then
+\verb-Func<A,B> f = f1 + f2 + ...;- is their method composition and it's input
+
+\begin{center} \fbox{\texttt{($f_1 + \cdots + f_n$)(x)
+      := \{ $f_1(x); \cdots ; f_{n-1}(x);$ return $f_n(x)$\} }} \end{center}
+
+\subsection{Events}
+
+Delegates are useful for event driven implementation.
+
+Events are nothing but change of state.
+Usually we have a `manager' who gives a state-space to a `client', who can then
+make an `event' occur: request that the state be modified. This is handled by
+delegates: a way for the client to give the manager methods that
+should be called when the event occurs.
+
+In \verb+C#+, events are declared as \\
+\begin{verbatim}
+event delegate_name event_name;
+\end{verbatim}
+
+??\\
+An Event declaration adds a layer of abstraction and protection on the delegate instance. This protection prevents clients of the delegate from resetting the delegate and its invocation list and only allows adding or removing targets from the invocation list.
+
+If course, this protection layer also prevents "clients" (code outside the defining class/struct) from invoking the delegate, and from obtaining in any way the delegate object "behind" the event. 
+
+n addition to the syntactic and operational properties, there's also a semantical difference.
+
+Delegates are, conceptually, function templates; that is, they express a contract a function must adhere to in order to be considered of the "type" of the delegate.
+
+Events represent ... well, events. They are intended to alert someone when something happens and yes, they adhere to a delegate definition but they're not the same thing.
+
+Even if they were exactly the same thing (syntactically and in the IL code) there will still remain the semantical difference. In general I prefer to have two different names for two different concepts, even if they are implemented in the same way (which doesn't mean I like to have the same code twice).
+
+The event
+\\??
+
+The event keyword is essentially:
+delegate variable with AddXXXHandler and RemoveXXXHandler methods.
+\\
+??
+\\
+but with a guaranteed convention (generated by the compiler and backed by extra flags in the IL) and a "free" implementation if you're happy with the semantics that field-like events give you. Subscribing to and unsubscribing from events is encapsulated without allowing arbitrary access to the list of event handlers, and languages can make things simpler by providing syntax for both declaration and subscription.
+
+* Events can't directly be assigned, only += and -= aviable, = is not. \\
+* No one outside of your class can raise the event. Which makes sense in real life too!
+\\
+Events can only be risen from inside the class, maybe I've been not clear explaining that. With events you can call the function that raise the event (encapsulation), but it can only be risen from inside the class defining it.
+\\
+* Events can be included in an interface declaration, whereas a field cannot
+\\
+Interface can contain events, but not delegates.
+\\ ??
+
+\subsection{Summary}
+
+??\\
+A Delegate is a class. When you create an instance of it, you pass in the function name (as a parameter for the delegate's constructor) to which this delegate will refer.
+\\??
+(( of course we have the syntactic sugar!))
+(( Hence a delegate can be construed as an inteface with a single method or as
+a class as just mentioned ))
+
+\subsection{Further Readings, or things I may want to read}
+
+chapter excerpted from Learning \verb+C#+ 3.0: Master the fundamentals of \verb+C#+
+\\
+\url{https://msdn.microsoft.com/en-us/library/orm-9780596521066-01-17.aspx}
+
+\url{http://www.codeproject.com/Articles/834/Delegates-And-Events-The-Uncensored-Story-Part}
+
+\url{http://www.codeproject.com/Articles/4776/Delegates-and-Events}
+
+\url{http://www.codeproject.com/Articles/85296/important-uses-of-Delegates-and-Events}
+
+$C\#$ in Depth article :: Delegates and Events \\
+\url{http://csharpindepth.com/Articles/Chapter2/Events.aspx}
+
+%}}}
+
+%{{{ Dynamic
+\section{Dynamic}
+\emph{
+Essentially this keyword let's us declare a varaible that behaves as if its
+type is the union of all types available, but formally in the $C\#$ system
+its type is \texttt+dynamic+. Hence, there is no technical issue if we assign
+a dynamic variable a string then later assign it an integer, as both are
+subtypes of the union type of all exisiting types! Moreover, if we attempt
+to call an object method on a dynamic variable, the system will look at the
+actual type during runtime and call such a method, if it exists and crash
+otherwise. ---at compile time, a dynamic varaible is assumed to support any
+operation.
+}
+
+For example, we may make and work with hetreogenous arrays
+---which are technicallly homogenous arrays over the single union type!
+\begin{verbatim}
+dynamic[] hetro = {1,"b",3};
+foreach (var v in hetro){
+  if (v is int) Console.WriteLine(v + " is an int, add 2: {0}", v+2);
+  else if (v is string) Console.WriteLine(v + " is a string, as upper case: " + v.ToUpper());
+}
+\end{verbatim}
+Note that this would not even compile had we used \verb+object+ instead of
+\verb+dynamic+, since the type of object does not support addition with ints
+nor supports a ToUpper method! ---whereas values of the union type \emph{may}
+support such operations, and it's up to us to make sure they do!
+Note that we may circument this by typecasting:
+\verb#(v as int?)+2# and 
+\verb+(v as string).ToUpper()+.
+\marginpar{!}
+So it seems that dynamic is just object but with some syntactic sugar?
+
+\verb+C#+ is statically typed, but the \verb+dynamic+ keyword let us
+declare a type at run-time! Usually a variable declared of a type cannot
+be assigned anything besides values of subtypes, disjoint type values would
+result in compiler errors. However, if we declare a variable to have type
+`dynamic', then there is no problem if, say, I assign it an string and
+then immediately thereafter assign it an int. This is ``dynamic typing''.
+
+Remember, there is no compile-time checking for dynamics; which is a bit
+dangerous if you call methods that do not exist, as there will be a
+run-time exception.
+
+\subsection{Vs. var}
+\item
+Keyword \verb+var+ is statically checked, while dynamic is, well,
+dynamically checked. This is why var variables need to be initialized
+during declaration, so type inference may occur, but dynamic variables do
+not need such a constraint since the type is not decided till run time.
+
+\item
+The \emph{type} dynamic can occur in method signatures, whereas the
+\emph{keyword} var, whose purpose is syntactic clarity, cannot.
+
+\item
+\emph{var indicates static (compile time) typying be applied, wheras dynamic 
+indicates, well, dynamic (run time) typing be applied.}
+\item
+var is a shorthand for a normal type declaration, while dynamic is a type
+whose checks are done at runtime, not by the compiler.
+
+\subsection{Vs. Reflection}
+[to do]
+
+[\url{https://www.google.com/webhp?sourceid=chrome-instant&ion=1&espv=2&ie=UTF-8#q=C%23+dynamic+dispatch+and+delegates}]
+
+[\url{http://www.codeproject.com/Tips/875393/Static-Dynamic-Dispatch-ReExplained}]
+\subsection{Vs. object}
+
+\emph{Dynamic is like object, but with dynamic dispatch.}
+
+\emph{single dispatch}: the decision of which version of a method to call
+is based entirly on the class of the object; the implementation is chosen
+based on a \emph{single type}: the type of the instance.
+More commonly known as `virtual methods'. 
+
+\emph{Multiple dispatch}: the decision of which version of a method to call
+is based not only on the type of the instance but also on the type of the
+input. For example \verb+x.y(z)+ the implementation of \verb+y+ depends on
+the type of \verb+x+ ---say \verb+y+ is an interface method--- and on the
+type of \verb+z+ ---say \verb+y+ is overloaded---.
+{\bf C-sharp, Java, C++, only support single dispatch!
+This problem is solved by the visitor pattern :-)}
+
+Static dispatch is dispatch during compile time.
+
+Dynamic dispatch is like these but the decision is made during run-time.
+
+An example of these would be overloading (static dispatch) and
+overriding (dynamic dispatch).
+For example, if classes \verb+B, C+ inherit from class \verb+A+, which has
+a method \verb+foo()+, then if \verb+x+ is of type \verb+A+, then at run-time,
+due to subtyping, \verb+x+ may have type \verb+B+ or \verb+C+.
+With static dispathch \verb+x.foo()+ refers to the implementation of
+\verb+A.foo()+ since static binding only looks at the declared type of an
+object, while dynamic dispatch looks at the \emph{instance type} and call
+the version of \verb+foo()+ that is associated with whatever the type the
+value has, whether \verb+A, B, C+.
+
+
+
+[\url{https://www.google.com/webhp?sourceid=chrome-instant&ion=1&espv=2&ie=UTF-8#q=what%20is%20dynamic%20typing}]
+
+[\url{https://www.google.com/webhp?sourceid=chrome-instant&ion=1&espv=2&ie=UTF-8#q=C%23+dynamic+vs+object}]
+
+[\url{https://www.google.com/webhp?sourceid=chrome-instant&ion=1&espv=2&ie=UTF-8#q=C%23+dynamic+return+type}]
+
+\subsection{ExpandoObject}
+
+\verb+System.Dynamic.ExpandoObject+ allows us to add properties to a dynamic
+during run-time and assing to them whatever we need.
+For example,
+\begin{verbatim}
+dyanmic test = new ExpandoObject();
+// Now create properties at run time.
+test.Name = "Mike"; test.Age = 35;
+\end{verbatim}
+
+\subsection{Further Readings, or things I may want to read}
+
+\href{http://www.onlinebuff.com/article_complete-tutorial-on-dynamic-keyword-in-c-40-with-an-example_53.html}{Dynamic Keyword in C\# 4.0 with example}
+
+\href{https://msdn.microsoft.com/en-us/library/dd264741.aspx}{dynamic (C\# Reference)}
+
+\href{https://msdn.microsoft.com/en-us/library/ee461504.aspx}{Walkthrough: Creating and Using Dynamic Objects}
+
+\href{http://www.codeproject.com/Articles/69407/The-Dynamic-Keyword-in-C}{The Dynamic Keyword in C\# 4.0}
+
+\href{http://www.c-sharpcorner.com/UploadFile/b1df45/var-vs-dynamic-keywords-in-C-Sharp/}{Var vs Dynamic Keywords in C\#}
+
+\href{http://www.dotnet-tricks.com/Tutorial/csharp/5LQ6210314-Differences-between-Object,-Var-and-Dynamic-type.html}{Differences between Object, Var and Dynamic type}
+
+%}}}
+
+%{{{ Asynchronous
+\section{Asynchronous}
+
+\url{http://www.dotnetperls.com/action}
+
+the async keyword simply marks a method as being asynchronous and permits it to await other methods,
+and be await upon.
+
+\begin{verbatim}
+async Musa
+{
+  A;
+  var b = B; // assume B is async
+  C;
+  D(await b);
+}
+\end{verbatim}
+Semantics :: A runs sequentially, then B begins concurrently with C ---so C might finish before B---,
+but D wont start till B is done; it is `awaiting B'. Async methods return values wrapped in the Task class, and await unwraps the value
+from the Task class. Usually such a D would be thread safe.
+
+\begin{verbatim}
+async Joe
+{
+  Sam;
+  var x = Musa;
+  Josh;
+
+  await x;
+}
+\end{verbatim}
+Semantics :: Run Sam and wait for it to return, then rush Musa concurrently with Josh.
+Now, if we didn't have the last line, Musa might still be running when Joe returns!
+The last line fixes this. However, we could have simply preceded Musa with the keyword await,
+but then Josh would have to wait for Musa to finish before it could run; placing the await at
+the end let's us get both desires: concurrent and completion.
+
+\subsection{To read}
+
+Introduction to Asynchronous Programming
+\url{http://cs.brown.edu/courses/cs168/f12/handouts/async.pdf}
+
+Part 1: Understand Async and Await
+\url{http://www.c-sharpcorner.com/UploadFile/dacca2/asynchronous-programming-in-C-Sharp-5-0-part-1-understand-async/}
+
+\url{http://blogs.infosupport.com/c-5-0-async-explained-as-simple-as-possible/}
+
+\url{http://stackoverflow.com/questions/4057359/whats-the-new-c-sharp-await-feature-do}
+
+\url{http://www.dotnetperls.com/async}
+
+Lesson 1 - What is a thread?
+\url{https://www.youtube.com/watch?v=mkkcqQlIpeQ}
+
+Can somebody please explain async / await?
+\url{http://stackoverflow.com/questions/14177891/can-somebody-please-explain-async-await}
+
+Best Practices in Asynchronous Programming
+\url{https://msdn.microsoft.com/en-us/magazine/jj991977.aspx}
+
+\url{http://www.codeproject.com/Articles/786541/asynchronous-programming-features-and-models-in-Ne}
+
+Simple Async Await Example for Asynchronous Programming
+\url{http://stephenhaunts.com/2014/10/10/simple-async-await-example-for-asynchronous-programming/}
+
+Improving Your Asynchronous Code Using Tasks, Async and Await
+\url{http://www.infoq.com/articles/Tasks-Async-Await}
+
+(async and await)
+\url{https://www.youtube.com/watch?v=MCW_eJA2FeY}
+
+\url{https://medium.com/@chadstever/asynchronous-programming-in-c-6d92b50fa91b}
+
+\url{http://www.developer.com/net/csharp/asynchronous-programming-in-c.html}
+
+\url{http://www.codeproject.com/Tips/591586/Asynchronous-Programming-in-Csharp-using-async}
+
+\url{http://www.codeproject.com/Articles/739345/async-and-await-Simplified-Internals}
+
+\url{https://msdn.microsoft.com/en-us/library/hh191443.aspx}
+
+Asynchronous Programming Patterns
+\url{https://msdn.microsoft.com/en-us/library/jj152938(v=vs.110).aspx}
+
+\url{http://www.codeproject.com/Articles/660482/Insides-Of-Async-Await}
+
+\url{http://www.codeproject.com/Articles/14898/Asynchronous-design-patterns#_Toc140900674}
+
+\verb+semaphores in C#+
+\url{https://www.google.com/search?q=semaphores+in+C%23&oq=semaphores+in+C%23&aqs=chrome..69i57j0l5.5927j0j7&sourceid=chrome&es_sm=93&ie=UTF-8}
+
+The performance impact of Asynchronous programming
+\url{http://apmblog.dynatrace.com/2014/10/09/behind-net-4-5-async-scene-performance-impact-asynchronous-programming-c/}
+
+%}}}
+
+%{{{ Yield
+\section{Yield}
+
+\subsection{To read}
+\url{https://www.youtube.com/watch?v=4fju3xcm21M}
+
+\url{http://stackoverflow.com/questions/2515796/deferred-execution-and-eager-evaluation}
+
+\url{http://programmers.stackexchange.com/questions/97295/a-practical-use-of-yield-keyword-in-c}
+
+\url{http://www.dotnetperls.com/yield}
+
+\url{http://www.codeproject.com/Articles/576345/e-yield-e-plusKeywordplusinplusC}
+
+\url{https://www.google.com/search?q=generators+with+C%23&oq=generators+with+C%23&aqs=chrome..69i57j0.3431j0j4&sourceid=chrome&es_sm=93&ie=UTF-8}
+
+\url{http://www.codeproject.com/Articles/702428/Yield-Reconsidering-APIs-with-Collections}
+
+\url{http://www.daedtech.com/getting-too-cute-with-c-yield-return}
+
+\url{https://www.google.com/search?q=is+C%23+yield+for+monads%3F&oq=is+C%23+yield+for+monads%3F&aqs=chrome..69i57.4613j0j7&sourceid=chrome&es_sm=93&ie=UTF-8}
+%}}}
+
+%{{{ Equality
+\section{Equality}
+content-equality (equivalence relation)
+vs. reference-equality (propositonal equality).
+
+{== is reference equality, while .equals is content equality}
+
+\url{https://www.youtube.com/v/3IReFdq5d7o}
+
+
+\verb+Guidelines for Overloading Equals() and Operator == (C# Programming Guide)+
+\url{https://msdn.microsoft.com/en-US/library/ms173147(v=vs.80).aspx}
+%}}}
+%{{{ Code Contracts
+\section{Code Contracts}
+
+How are these \emph{implemented} in C\#?
+
+\subsection{To read}
+
+\item Code Contracts \url{https://msdn.microsoft.com/en-us/library/dd264808(v=vs.110).aspx}
+
+\item ContractAbbreviatorAttribute Class
+\url{https://msdn.microsoft.com/en-us/library/system.diagnostics.contracts.contractabbreviatorattribute(v=vs.110).aspx}
+
+\item \url{https://www.google.com/search?q=how+do+contracts+work+with+C%23&cad=cbv&sei=Tt-eVcSwO8GwggTvkbXgCg}
+%}}}
+%{{{ To read
+\section{To read}
+
+\url{http://www.codeproject.com/Articles/832189/List-vs-IEnumerable-vs-IQueryable-vs-ICollection-v}
+
+Design Patterns for .NET Programmers
+\url{https://www.youtube.com/watch?v=S8XL1L_1Lyw}
+
+\url{http://csharp.net-tutorials.com/classes/more-abstract-classes/}
+
+\url{http://programmers.stackexchange.com/questions/53037/real-world-use-of-c-delegates}
+
+\url{http://stackoverflow.com/questions/29155/what-are-the-differences-between-delegates-and-events/29595337#29595337}
+
+\url{https://msdn.microsoft.com/en-us/library/system.eventhandler(v=vs.110).aspx}
+
+\url{https://www.youtube.com/watch?v=Xgs0ZD8wglg&list=PLQKPLm6pluP-KGu2u0x1LgiBZ6IkoPfPh}
+
+\url{http://www.blackwasp.co.uk/funcaction.aspx}
+
+\url{http://www.codeproject.com/Articles/4773/Events-and-Delegates-Simplified}
+
+\url{http://www.dotnetperls.com/linq}
+
+\item
+\url{https://www.google.ca/search?q=the%20difference%20between%20abstract%20class%20and%20interface&rct=j}
+
+\url{http://stackoverflow.com/questions/1913098/what-is-the-difference-between-an-interface-and-abstract-class}
+
+\url{http://stackoverflow.com/questions/479142/when-to-use-an-interface-instead-of-an-abstract-class-and-vice-versa}
+
+\url{http://www.csharp-station.com/tutorial.aspx}
+
+\href{https://channel9.msdn.com/Series/C-Sharp-Fundamentals-Development-for-Absolute-Beginners/Working-with-Collections-21}{reflection, polymorphism, regualr expressions}
+
+\href{https://channel9.msdn.com/Series/C-Sharp-Fundamentals-Development-for-Absolute-Beginners/Working-with-Collections-21}{21 Working with collections, 22 LINQ, 23 events}
+%}}}
+
+
+\part{LINQ}
+
+%{{{ Databases
+\section{Databases}
+
+\subsection{Why}
+We could use a spreadsheet program to keep our data and display it, but
+to \emph{extract} entries satisfying a certain constraint or computing
+new values based on entries that match a certain criterion would take
+a ghastly amount of manual labour. Whereas with a database program, we
+still have the functionality of storing and displaying our data, but now
+can extract and manipulate it with ease.
+
+\subsection{C\# and SQL Server}
+
+%{{{ Setup
+\subsubsection{Setup}
+
+We use the \texttt{System.Data.SqlClient} library to make SQL connections.
+After the connection is opened and used, it must be disposed of and closed;
+we can abbreviate the latter two operations by using the \verb+using+ keyword.
+\begin{code}
+using(SqlConnection conn = new SqlConnection())
+{
+  conn.ConnectionString = 
+  "Server=[server_name];Database=[database_name];Trusted_Connection=true";
+
+  conn.Open();
+}
+\end{code}
+
+Make a connection, then set it up via the string indicating where and how.
+In this case, we said it is truested and did  not indicating login information.
+See \url{http://www.connectionstrings.com/} for a connection string if you need one.
+
+The \verb+using+ clause lets the system handle the disposing and closing of
+resources, however it thinks is best ---like a garbage collector.
+%}}}
+
+\subsubsection{Running Commands and reading their output}
+An SQL command is expressed as a string into a \verb+SqlCommand+ object,
+with the database connection, and the string may contain parameters (via '@'), which
+then must be added to the command.
+\begin{code}
+SqlCommand command = new SqlComand(``select * from tablename where FirstColumn = @x'', conn);
+command.Parameters.Add(neq SqlParameter(``x'', 1));
+\end{code}
+%
+Then the output of a command
+
+\subsection{To read}
+
+\item \url{http://schoolofdata.org/2013/11/07/sql-databases-vs-excel/}
+
+\url{http://www.ehow.com/list_6606961_advantages-databases-over-spreadsheets.html}
+
+\item Installing and Using SQLite on Windows
+\url{http://www.codeproject.com/Articles/850834/Installing-and-Using-SQLite-on-Windows}
+
+\item \url{http://sql.learncodethehardway.org/book/ex8.html}
+
+\item SQLite tutorial \url{http://zetcode.com/db/sqlitecsharp/}
+
+\item GETTING STARTED, USING SQLITE WITH .NET
+\url{https://damienbod.wordpress.com/2013/11/14/using-sqlite-with-net/}
+
+\item USING SQLITE WITH ENTITY FRAMEWORK 6 AND THE REPOSITORY PATTERN
+\url{https://damienbod.wordpress.com/2013/11/18/using-sqlite-with-entity-framework-6-and-the-repository-pattern/}
+
+\item Entity framework on SQLite \url{http://www.bricelam.net/2012/10/entity-framework-on-sqlite.html}
+
+\item Code First to a New Database \url{https://msdn.microsoft.com/en-us/data/jj193542}
+
+\item
+\url{https://channel9.msdn.com/series/C-Fundamentals-for-Absolute-Beginners/22}
+%}}}
+
+%{{{ LINQ Notation
+\section{LINQ Notation}
+
+An equivalence of quantification, say for lists,
+\begin{align*}
+       & [x \with x \in xs \land R(x) \spot P(x) ] & (Mathematics) \\
+  = \; & \texttt{[P(x) | x <- xs, R(x)]} & (Haskell) \\
+  = \; & \texttt{from x in xs where R(xs) select P(xs)} & (C\#) \\
+  = \; & \texttt{xs.Where(x => R(x)).Select(x => P(xs)))} & (C\# LINQ)
+\end{align*}
+
+\subsection{To read}
+
+\item Introduction to LINQ Queries
+\url{https://msdn.microsoft.com/en-us/library/bb397906.aspx}
+
+\item
+\href{https://www.re-motion.org/blogs/mix/2010/04/18/linq-a-good-visitor-use-case-but-bad-implementation/}{LINQ: A good Visitor use case (but bad implementation)}
+
+\item http://tomasp.net/blog/reactive-ii-csevents.aspx/
+\url{http://tomasp.net/blog/reactive-ii-csevents.aspx/}
+
+\item The Secrets of LINQ: The Modern Day Houdini
+\url{http://www.infoq.com/presentations/linq-secrets?utm_source=infoq&utm_medium=related_content_link&utm_campaign=relatedContent_articles_clk}
+%}}}
+
+%{{{ Expressions
+\section{Expressions}
+A delegate is a computation, whereas an \verb+Expression+ is essentially a
+well-formed formula, a data structure:
+a tree with the inner nodes denoting operations, the
+children denoting arguments, and the leaves denoting constants. That is all.
+
+Of course, when the symbols are given an interpretation, an expression may be
+construed as a function of its free variables: given values for the free
+variables, we now know how to interpret the constant and function symbols and
+evaluate the result. In \verb+C#+, the standard interpretation of the language is
+used via the \verb+.Compile()+ method ---for lambda expressions.
+
+One can be given a graph of a function and can use it to determine an output for
+a given input and even formalize it algebraically: perhaps as a set of
+input-output pairs. However, if the function is computable, then it can be stated
+as an expression in the language and from there the ensuing computation may be
+obtained. Hence, when transmitting an operation whose definition may be utilized
+for other purposes besides computation, it is most efficient to present it as
+an expression.
+
+Likewise, in \verb+C#+, queries written as delegates are complied to raw IL or
+executable code and the resulting string of data is sent to other programs, say
+a database server, which then attempts to translate that string of executable
+code into an SQL query. Needless to say, had the query been given as a string to
+begin with, much overhead would be avoided. Hence, \verb+Expession+s.
+
+Rule of thumb: if the query expression needs to be translated into a string and
+passed to another process, eg LINQ to SQL, then we use expression trees.
+
+\subsection{To read}
+
+Expression Trees Intro
+\url{https://www.youtube.com/watch?v=P60pt5xlms0}
+
+\url{http://www.aboutmycode.com/net-framework/building-expression-evaluator-with-expression-trees-in-csharp-part-1/}
+
+Expression Trees 
+\url{https://msdn.microsoft.com/en-us/library/bb397951(VS.90).aspx}
+
+\url{https://github.com/Giorgi/Math-Expression-Evaluator}
+
+Using Expression Trees in Your APIs
+\url{https://visualstudiomagazine.com/articles/2011/04/01/pccsp_expression-trees.aspx}
+
+How to: Use Expression Trees to Build Dynamic Queries
+\url{https://msdn.microsoft.com/en-us/library/bb882637.aspx}
+
+Generating Dynamic Methods with Expression Trees in Visual Studio 2010
+\url{http://blogs.msdn.com/b/csharpfaq/archive/2009/09/14/generating-dynamic-methods-with-expression-trees-in-visual-studio-2010.aspx}
+
+
+%}}}
+
+
+\part{Design Patterns}
+
+A design pattern is a standard solution to a common programming problem
+---cf the notion of joseki in Go! These are tools for tackling certain problems.
+
+\href{https://en.wikipedia.org/wiki/Separation_of_concerns}{Separation of concerns}
+
+\href{https://patternsinfp.wordpress.com/2010/12/29/design-patterns-as-hodgps/}{Design patterns as higher-order datatype-generic programs}
+
+\href{http://blog.ezyang.com/2010/05/design-patterns-in-haskel/}{Design Patterns in Haskell}
+
+%{{{ Being Lazy
+\section{Being Lazy}
+
+The Haskell definition \verb+fix :: (a -> a) -> a ; fix f = f(fix f)+ works fine since that system
+is lazy by default, and so the direct translation into \verb+C#+ as
+\verb+A fix<A>(Func<A,A> f){ return f(fix(f));}+ would be stackoverflow as \verb+C#+ is eager by
+default. Of course, laziness can be mimicked by using the initial type of the system: ``void
+and its single inhabitant \verb+()+''. That is,
+\verb+A fix<A>(Func<Func<A>, A> f){ return f(() => fix(f)); }+ works.
+
+Remember,
+\begin{center}
+\fbox{(lazy type T) $\approx \texttt{Func<T>} \approx (1 \to T) \approx T \approx$ (eager type T)}
+\end{center}
+
+For example,
+\begin{verbatim}
+Func<int, int, int> DoIt = (x, y) => x;
+Func<Func<int>, Func<int>, int> DoItLazily = (x, y) => x();
+
+var compile_time_error = DoIt(1, 1/0); // Compile time error: division by zero
+var run_time_error = DoIt(1, possibly_unsafe_int_operation());
+var success = DoItLazily(() => 1, () => possibly_unsafe_int_operation());
+\end{verbatim}
+
+Besides \verb+possibly_unsafe_int_operation+, another useful case would be
+if we had \verb+operation_that_takes_ten_years_to_calculate()+!
+Ten years and \verb+DoIt+ doesn't even use the result! Hence get lazy ;)
+
+%}}}
+
+%{{{ Factory design pattern
+\section{Factory}
+
+When one needs to create objects based on some input, or index, then one makes
+a static class, a `factory', with a method that takes such input and returns
+an object. This usually occurs in the form of a factory for a base class that
+returns objects being any of its children classes; in this way, \emph{a factory
+provides an interface for creating families of related objects without specifying
+their concrete classes.}
+That is, a factory can be
+thought of as essentially (a family of) object-valued function(s); ie
+\emph{a factory is a place where people visit to get their favourite object
+bases}.
+
+Some uses of factory methods include readability
+---a method whose name indicates what kind of object is being created, eg
+\verb+Nothing{ return new Maybe(); }+ is indicative of the kind of \verb+Maybe+
+object being created. Another usage is for unit tests: the creation of objects
+is then already defined and uniform. Moreover, if one finds that objects of a
+certain form ---say the constructor varies in only one argument--- are created
+often, then such is a canadiate for a factory method ---this reduces code bloat
+and makes it easier to modify such object creation.
+%}}}
+
+%{{{ Visitory design pattern
+\section{Visitor}
+\href{http://www.jquantlib.org/index.php/A_better_implementation_of_Visitor_pattern}{The Visitor pattern is possibly the most complicated design pattern you will face.}
+
+The visitor design pattern is nothing more than pattern matching; which is very
+useful for implementing functions over recursive datatypes.
+
+Use of \verb+is+ operator and downcasting is a bad idea; for what would one do
+were the type extended, then the nest-if's no longer cover the extensions.
+
+A `visitor' interface describes the general pattern for writing cases of
+recursive functions over the variants of the base type:
+\begin{verbatim}
+public interface Visitor<T>
+   { T On(DerivedType1 d); ...; T On(DerivedTypeN d); }
+\end{verbatim}
+Then a function defined by pattern matching becomes, in this OOP setting, as a
+class that implements the visistor interface. To invoke the visitor class, we
+add to the base class ---and so to all its derived types--- a method
+\verb+public T Accept<T>(Visitor<T> v);+, with the implementatins being
+\verb+return v.OnDerivedType_i(this)+. This gives us static type checking.
+
+The visitor is usally placed within the BaseType's definition, usually with
+the name \verb+Visitor+.
+
+Then we put them together,
+\begin{verbatim}
+public static T DoMyMethod<T>(BaseType b){ return b.Accept(new MyMethod()); }
+\end{verbatim}
+
+Now if our abstract datatype suddenly was extended, then we extend the visitor
+appropriately and then any operation on this extended type necessairly considers
+the case of the extension since the visitor enforces it.
+
+\marginpar{!!!!!!!!!!!!!!!!!!!!!!!}
+How is this better than the \verb+Match+ methods I usually define?
+
+--
+
+Visitor as a kind of type switch.
+
+Type dispatch: a mechanism for looking at the actual type of an object and
+choosing which piece of code to run in response. Examples include a switch
+statement for enumerated types, a method call through an interface, and the
+visitor pattern.
+
+---
+
+Visitor as a function over a datatype.
+
+Already mentioned above.
+
+---
+
+Visitor as a kind of iterator.
+
+If our type is tree-like, then the visitor pattern effecively iteratees over it,
+\emph{visiting} each node ---hence the name.
+
+---
+
+%{{{ To read
+\subsection{To read}
+
+\href{http://www.dofactory.com/net/visitor-design-pattern}{Visitor}
+
+\href{https://sourcemaking.com/design_patterns/visitor/c-sharp-dot-net}{Visitor in C\#}
+
+\href{https://dvanderboom.wordpress.com/2008/04/09/the-visitor-pattern-in-c-30/}{The Visitor Design Pattern in C\# 3.0}
+
+\href{http://code.logos.com/blog/2010/03/the_visitor_pattern_and_dynamic_in_c_4.html}{The Visitor Pattern and dynamic in C\# 4}
+
+\href{http://blogs.msdn.com/b/devdev/archive/2005/08/29/457798.aspx}{The Visitor pattern and multiple dispatch}
+
+\href{http://butunclebob.com/ArticleS.UncleBob.IuseVisitor}{I use the Visitor pattern all the time}
+
+\href{http://programmers.stackexchange.com/questions/215350/understanding-visitor-pattern}{Understanding Visitor Pattern}
+
+\href{https://kar.kent.ac.uk/47470/1/local_143543.pdf}{The VISITOR Pattern as a Reusable, Generic, Type-Safe Component}
+
+\href{https://en.wikipedia.org/wiki/Visitor_pattern}{Wiki defn}
+\href{https://gist.github.com/anonymous/3879487}{and haskell implementation}
+
+\href{https://mail.haskell.org/pipermail/haskell-cafe/2009-June/062311.html}{Functors and the Visitor Pattern}
+
+\href{http://blog.coreycoogan.com/2009/06/16/visitor-pattern-real-world-example/}{Visitor Pattern: A Real World Example}
+
+\url{https://www.google.com/webhp?sourceid=chrome-instant&ion=1&espv=2&ie=UTF-8#q=do+C%23+extension+methods+replace+the+visitor+pattern?}
+
+\href{http://stackoverflow.com/questions/6935626/extension-methods-class-or-visitor-pattern}{Extension methods (class) or Visitor Pattern}
+
+\href{https://www.re-motion.org/blogs/mix/2010/04/10/virtual-methods-outside-of-classes-the-visitor-pattern}{Virtual methods outside of classes: The Visitor Pattern}
+
+\href{https://insightsdelight.wordpress.com/2014/10/24/a-generic-visitor-pattern-implementation-in-net-4-0/}{A Generic Visitor Pattern Implementation in .NET 4.0}
+
+\href{http://stackoverflow.com/questions/255214/when-should-i-use-the-visitor-design-pattern}{When should I use the Visitor Design Pattern?}
+
+\url{http://www.codeproject.com/Articles/667700/Visitor-Pattern}
+
+\href{http://www.codeproject.com/Articles/563043/Dynamic-Visitor-Pattern}{Dynamic Visitor Pattern}
+
+\href{http://www.codeproject.com/Articles/872151/Visitor-Pattern-ReExplained}{Visitor Pattern - ReExplained}
+
+\href{http://www.codeproject.com/Articles/588882/TheplusVisitorplusPatternplusExplained}{The Visitor Pattern Explained}
+
+\href{http://www.polyglotinc.com/reflection.html}{A Time for Reflection
+Java 1.2's reflection capabilities eliminate burdensome accept() methods from your Visitor pattern}
+
+\href{http://www.codeproject.com/Articles/42240/Visitor-Design-Pattern}{Visitor Design Pattern}
+
+\href{http://objectmentor.com/resources/articles/visitor.pdf}{“'T is some visitor,” I muttered, “tapping at my chamber door;
+Only this and nothing more.”}
+
+\href{http://www.cs.bham.ac.uk/~hxt/research/mfps-visitors.pdf}{A Type-theoretic Reconstruction of the Visitor
+Pattern}
+
+%}}}
+
+
+%}}}
+
+%{{{ To read
+\section{To read}
+
+\url{https://en.wikipedia.org/wiki/Software_design_pattern}
+
+\href{http://stackoverflow.com/questions/327955/does-functional-programming-replace-gof-design-patterns}{Does Functional Programming Replace GoF Design Patterns?}
+
+\url{http://www.codeproject.com/Articles/455228/Design-Patterns-of-Behavioral-Design-Patterns#Visitor}
+
+Head First Design Patterns
+
+\url{http://www.codeproject.com/Tips/298963/Understand-Lambda-Expressions-in-minutes}
+
+\url{http://stackoverflow.com/questions/315000/how-to-study-design-patterns}
+
+\url{http://stackoverflow.com/questions/1512386/awesome-c-sharp-code-to-learn-design-patterns-and-best-practices-from}
+
+\url{http://www.dotnet-tricks.com/Tutorial/designpatternslist}
+
+\url{http://www.abhisheksur.com/2010/05/design-patterns.html}
+
+\url{https://social.msdn.microsoft.com/Forums/en-US/c6d2ec88-f487-4697-8e9b-790f65a29856/the-best-way-to-learn-c-from-scatch?forum=Vsexpressvcs}
+
+\url{https://csharpdesignpatterns.codeplex.com/}
+
+\url{https://en.wikipedia.org/wiki/Futures_and_promises}
+
+\url{http://stackoverflow.com/questions/26136389/how-can-i-realize-pattern-promise-deffered}
+
+\url{https://en.wikipedia.org/wiki/Strategy_pattern}
+
+\url{https://msdn.microsoft.com/en-us/library/b1yfkh5e(v=vs.110).aspx}
+
+\url{https://en.wikipedia.org/wiki/Delegation_pattern}
+
+\url{https://en.wikipedia.org/wiki/Open/closed_principle}
+
+\url{https://en.wikipedia.org/wiki/Single_responsibility_principle}
+
+\url{https://en.wikipedia.org/wiki/SOLID_(object-oriented_design)}
+
+\url{https://en.wikipedia.org/wiki/God_object}
+
+\url{https://en.wikipedia.org/wiki/Dependency_inversion_principle}
+
+\url{http://www.avajava.com/tutorials/lessons/composite-pattern.html}
+%}}}
+
+
+\part{Construction Site}
+
+%{{{ Formalized Mathematics
+\section{Formalized Mathematics}
+
+Why?
+\begin{itemize}
+\item Certainity: resolves crisis induced by enourmous proofs;
+e.g., a proof that depends on tens to hundreds of lemmas.
+\item Explanation: all the details are there
+\item Instant verification of new results; peer-review is no
+longer as essential for proof checking.
+\item formal verification provides a sanity check
+\item industrial application; software verification for example.
+\end{itemize}
+(See \url{http://www.vdash.org})
+
+Why?\\
+From \url{http://relmics.mcmaster.ca/RATH-Agda/#AContext},
+\begin{quote}
+Developments of ``familiar theory'' in ``familiar, but reduced'' axiom systems
+easily fall into the trap of inadvertantly using derived laws that
+are not derivable anymore from the reduced axiom system.
+Since our development %, in particular of the proof of the
+%categoric duality between contexts and complete lower semilattices,
+is quite large,
+only a mechanically checkable formalisation can plausibly convince the reader
+that we did not ``cheat'', or overlook anything.
+We choose Agda \cite{Norell-2007} for our formalisation,
+which accepts as input an easily recognisable variant of the calculational proofs
+that would otherwise be written in \LaTeX{}.
+By also presenting our mathematical development in this Agda notation,
+we strive
+%
+    to demonstrate that mechanised developments (in Agda) can be readable
+    and writable, making the ``cost'' of switching to mechanically checked
+    proofs tolerable and well-spent, even for the development of new mathematics,
+    since the use of a proof-checking environment
+    significantly increases the confidence of both the developer and the reader.
+
+%  \item to argue the usefulness of a proof-checking environment
+%    for the development of new mathematics,
+%    by increasing confidence of both the developer and the reader.
+\end{quote}
+
+%}}}
+
+\url{http://stackoverflow.com/questions/595482/what-are-closures-in-c}
+
+%{{{ Bare bones you ought to know
+\section{Bare bones you ought to know}
+
+\subsection{$C\#$ Component Developers}
+
+\begin{itemize}
+\item Juxtapose the use of override with new. What is shadowing?
+\item Explain the use of virtual, sealed, override, and abstract.
+\item Explain the importance and use of each component of this string: Foo.Bar, Version=2.0.205.0, Culture=neutral, PublicKeyToken=593777ae2d274679d
+\item Explain the differences between public, protected, private and internal.
+\item What benefit do you get from using a Primary Interop Assembly (PIA)?
+\item By what mechanism does NUnit know what methods to test?
+What is the difference between: catch(Exception e){throw e;} and catch(Exception e){throw;}
+\item What is the difference between typeof(foo) and myFoo.GetType()?
+\item Explain what’s happening in the first constructor: public class c{ public c(string a) : this() {;}; public c() {;} } How is this construct useful?
+\item What is \emph{this}? Can this be used within a static method?
+
+\subsection{Developers using XML}
+
+\item What is the purpose of XML Namespaces?
+\item When is the DOM appropriate for use? When is it not? Are there size limitations?
+\item What is the WS-I Basic Profile and why is it important?
+\item Write a small XML document that uses a default namespace and a qualified (prefixed) namespace. Include elements from both namespace.
+\item What is the one fundamental difference between Elements and Attributes?
+\item What is the difference between Well-Formed XML and Valid XML?
+\item How would you validate XML using .NET?
+\item Why is this almost always a bad idea? When is it a good idea? myXmlDocument.SelectNodes("//mynode");
+\item Describe the difference between pull-style parsers (XmlReader) and eventing-readers (Sax)
+\item What is the difference between XPathDocument and XmlDocument? Describe situations where one should be used over the other.
+\item What is the difference between an XML "Fragment" and an XML "Document."
+\item What does it meant to say “the canonical” form of XML?
+\item Why is the XML InfoSet specification different from the Xml DOM? What does the InfoSet attempt to solve?
+\item Contrast DTDs versus XSDs. What are their similarities and differences? Which is preferred and why?
+\item Does System.Xml support DTDs? How?
+\item Can any XML Schema be represented as an object graph? Vice versa?
+
+  \subsection{Microsoft Certification exam list}
+  \url{https://www.microsoft.com/learning/en-us/exam-list.aspx}
+
+  Has prep videos and practice tests.
+
+
+  \subsection{Learn Code The Hard Way}
+  \url{http://learncodethehardway.org/}
+
+  Excercise based approached to learning ;)
+
+  Also ... \url{http://programming-motherfucker.com/become.html}
+  
+\end{itemize}
+%}}}
+
+%{{{ Miscellaneous
+\section{Miscellaneous}
+\subsection{GADTs and OOP}
+
+\verb+Encoding algebraic data types in C#+
+\url{http://bugsquash.blogspot.co.uk/2012/01/encoding-algebraic-data-types-in-c.html}
+
+Generalized Algebraic Data Types and Object-Oriented Programming
+\url{http://lambda-the-ultimate.org/node/1134}
+;
+\url{http://research.microsoft.com/en-us/um/people/akenn/generics/gadtoop.pdf}
+
+Microsoft Research Video 150315: Generalized Algebraic Data Types and Object-Oriented Programming
+\url{https://archive.org/details/Microsoft_Research_Video_150315}
+
+A GADT may be expressed in the OOP setting by making the datatype an abstract
+base class and every data constructor becomes a concrete subclass.
+
+See \url{http://programmers.stackexchange.com/a/228125/185815}
+
+%{{{ Recipe for Program Construction
+\section{Recipe for Program Construction}
+
+Three steps: design, test, code.
+
+Method: write the specfication ignoring implementation details, write test case
+that cover it, then finally implement it.
+
+Data type: design the supported methods, write tests for altering the state,
+the implement them.
+
+Program: choose your data types
+---``if you show me your data types, I can guess how your code works''---,
+divide the goal into steps, implement these steps while
+\emph{unit-test everything you can}, then finally put it all together:
+\emph{expect things to fail and so make only a small change at a time and then
+rerun \emph{all} your tests;} be incremental!
+%}}}
+
+
+
+
+
+%}}}
+
+\section{To do and read}
+
+
+\subsection{Validation}
+
+\item \url{http://www.codeproject.com/Tips/690130/Simple-Validation-in-WPF}
+
+\item How to use FluentValidation to display validation errors and warnings
+\url{http://www.pearson-and-steel.co.uk/how-to-use-fluentvalidation-to-display-validation-errors-and-warnings/}
+
+\subsection{Source control}
+
+\item
+\url{http://maryrosecook.com/blog/post/git-in-six-hundred-words}
+
+\item Getting started with Source Control
+\url{http://blog.tigrangasparian.com/2011/10/06/getting-started-with-source-control/}
+
+
+\subsection{Fluent}
+
+\item \url{http://programmers.stackexchange.com/questions/69519/when-to-go-fluent-in-c}
+
+\item Fluent Code \url{https://www.simple-talk.com/dotnet/.net-framework/fluent-code-in-c/}
+
+\item Generic Unique Entity Validator
+\url{http://tomaszdziurko.pl/2011/02/wicket-tutorial-part-5-generic-unique-entity-validator/}
+
+\item custom fluentvalidator
+\url{http://stackoverflow.com/questions/6706632/custom-fluentvalidator}
+
+\subsection{Monads and $C\#$}
+\item \verb+Category Theory via C#+
+\url{https://weblogs.asp.net/dixin/Tags/Category%20Theory?page=2}
+
+\item Thinking functionally wiht monads.net
+\url{http://blogs.claritycon.com/blog/2013/08/functional-concepts-c/}
+
+The With() method should be overloaded for value-types to just do the given action.
+
+\item Fabulous adventures in coding \url{http://ericlippert.com/2013/04/02/monads-part-twelve/}
+
+\url{http://ericlippert.com/2013/02/21/monads-part-one/}
+
+\item Tasks, Monads, and LINQ \url{http://blogs.msdn.com/b/pfxteam/archive/2013/04/03/tasks-monads-and-linq.aspx}
+
+\item Encoding monadic computations in C-sharp using iterators
+\url{http://tomasp.net/academic/papers/iterators/iterators.pdf}
+
+
+\subsection{XAML}
+
+\url{https://wpfdisciples.wordpress.com/}
+
+\href{https://www.microsoftpressstore.com/articles/article.aspx?p=2224057&seqNum=2}{F\# and Design Patterns for C\# Developers}
+
+\subsection{Enjoyable Reads}
+
+\href{http://dreamsongs.com/ObjectsHaveNotFailedNarr.html}{Objects have not failed}
+
+
+\url{http://www.quora.com/Why-do-programmers-talk-less-about-design-patterns-now}
+
+
+(Eta reduction)
+Note :: Assuming $x$ is free in the context and $f$ is a pure, side-effect
+free function, loosely put,
+$\llbracket\texttt{(x => f(x)).compile()}\rrbracket
+= \llbracket f \rrbracket$.
+For example,
+\begin{verbatim}
+[TestMethod]
+public void TestMethod1() {
+
+  Func<int, int> f = x => x + 1;
+  Expression<Func<int, int>> expr = x => f(x);
+  Func<int, int> fe = expr.Compile();
+
+  bool eq = Enumerable.Range(0, 1000).Select(i => f(i) == fe(i)).All(x => x);
+  Assert.IsTrue(eq);
+}
+\end{verbatim}
+Of course, this does not mean you should do this in code!
+Remember that expressions let us investagate the insides of a function,
+whereas a delegate only acts as a computation. They serve different roles!
+
+
+\url{http://stackoverflow.com/a/767740/3550444}
+
+\url{http://stackoverflow.com/questions/19390150/what-goes-into-writing-a-denotational-semantics-mapping-function}
+
+\url{http://stackoverflow.com/questions/125367/dynamic-type-languages-versus-static-type-languages}
+
+\url{http://www.thecoldsun.com/en/content/10-2008/net-introduction}
+
+\url{http://stackoverflow.com/questions/8531292/why-to-use-interfaces-multiple-inheritance-vs-interfaces-benefits-of-interface}
+
+\url{http://programmers.stackexchange.com/questions/236995/why-do-c-developers-newline-opening-brackets}
+
+\url{http://stackoverflow.com/questions/598714/implicit-vs-explicit-interface-implementation}
+
+\verb+spec#+
+\url{http://research.microsoft.com/en-us/projects/specsharp/}
+\\
+\url{http://hanselminutes.com/110/microsoft-research-spec}
+
+\url{http://www.mathmeth.com/leino/}
+
+Verification Corner
+\url{https://www.youtube.com/channel/UCP2eLEql4tROYmIYm5mA27A}
+
+A Dependently Typed Assembly Language
+\url{http://www.eecs.harvard.edu/~greg/cs255sp2004/xi2001dtal.pdf}
+
+\item OOP vs TypeClasses
+\url{https://wiki.haskell.org/OOP_vs_type_classes}
+
+Classes, Jim but not as we know them: Type classes in Haskell
+\url{http://research.microsoft.com/en-us/um/people/simonpj/papers/haskell-retrospective/ECOOP-July09.pdf}
+
+\verb+On (Haskell) Type Classes and (C#) Interfaces+
+\url{http://joeduffyblog.com/2010/02/28/on-haskell-type-classes-and-c-interfaces/}
+
+\item
+Polymorphism
+\url{https://msdn.microsoft.com/en-us/library/ms173152.aspx}
+
+Into
+\url{http://www.cs.cornell.edu/courses/cs411/2003fa/polymorphism.txt}
+
+\url{http://ivanitskyi.blogspot.ca/2013/06/linq-func-vs-expression.html}
+
+\item Software Foundations
+\url{http://www.cis.upenn.edu/~bcpierce/sf/current/index.html}
+
+\url{http://www.stephanboyer.com/post/86/theorem-proving-in-programming}
+
+\item The Perils of JavaSchools
+\url{http://www.joelonsoftware.com/articles/ThePerilsofJavaSchools.html}
+
+\url{https://www.masteringemacs.org/article/running-shells-in-emacs-overview}
+
+\item
+Contravariance
+\url{https://msdn.microsoft.com/en-us/library/dd799517(v=vs.110).aspx}
+
+\verb+Variance and Generalized Constraints for C# Generics+
+\url{http://research.microsoft.com/apps/pubs/default.aspx?id=64042}
+
+\item
+\url{http://www.codeproject.com/Tips/381509/Math-Parser-NET-Csharp}
+
+\url{http://www.blackbeltcoder.com/Articles/algorithms/a-c-expression-evaluator}
+
+
+
+\section{How to split a user story}
+\url{http://www.agileforall.com/wp-content/uploads/2012/01/Story-Splitting-Flowchart.pdf}
+  
+\url{http://www.dotnetperls.com/list-find}
+
+
+\url{http://blogs.msdn.com/b/wesdyer/archive/2007/02/02/anonymous-recursion-in-c.aspx}
+
+%{{{ Reccomended Books to Read
+\section{Reccomended Books to Read}
+
+\url{http://www.fromdev.com/2015/03/c-sharp-best-books.html}
+
+\begin{verbatim}
+C# in depth
+by Skeet, Jon, Published 2014
+Located: THODE LIBRARY: Thode Bookstacks
+QA 76.73 .C154 S58 2014
+\end{verbatim}
+   \url{http://www.amazon.com/Depth-Second-Edition-Jon-Skeet/dp/1935182471/ref=cm_cr_dp_asin_lnk}
+\\ \url{http://csharpindepth.com/Articles.aspx}
+
+\begin{verbatim}
+Building enterprise applications with Windows Presentation Foundation and the Model View ViewModel
+by Garofalo, Raffaele. Published 2011
+Located: THODE LIBRARY: Thode Bookstacks
+QA 76.76 .A65 G37 2011
+Item type: Book
+\end{verbatim}
+
+%}}}
+
+%{{{ On Learning
+\section{On Learning}
+\url{http://www.dotnetperls.com/enum}
+
+\url{http://tutsplus.com/}
+  %}}}
+  
+
+
+\end{enumerate}
+\end{document}
+
+% Local Variables:
+% folded-file: t
+% eval: (fold-set-marks "%{{{ " "%}}}")
+% eval: (fold-whole-buffer)
+% fold-internal-margins: 0
+% end:
