@@ -30,6 +30,17 @@ document.querySelectorAll('.tooltip[title]').forEach(function (word) {
   window.addEventListener('pageshow', filter); // The back button restores the box's text.
 })();
 
+// Packs the front page's cards like bricks, giving each as many 1px rows as it is tall; see __style.org.
+(function () {
+  var page = document.querySelector('.front-page'), gap = 26;
+  if (!page || !window.ResizeObserver) return;
+  page.classList.add('packed');
+  var watch = new ResizeObserver(function (entries) {
+    entries.forEach(function (e) { e.target.style.gridRowEnd = 'span ' + Math.ceil(e.target.offsetHeight + gap); });
+  });
+  Array.from(page.children).forEach(function (card) { watch.observe(card); });
+})();
+
 // The mark ending each page: a green ✓ when CI's last run passed, a red ✗ when it failed.
 (function () {
   var mark = document.getElementById('site-status'), repo = 'alhassy/alhassy.github.io', key = 'site-status';

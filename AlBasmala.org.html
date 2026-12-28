@@ -1125,6 +1125,16 @@ the site, yet turns the run red ---and so we hear of the regression.
     (<span style="color: #a626a4;">dolist</span> (p posts) (should (s-contains? (format <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"%s\"&gt;"</span> (@url p)) html)))
     (should (= (1- (length series)) (s-count-matches <span style="color: #50a14f;">"data-tucked hidden"</span> html)))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-front-page-leads-with-start-here</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that the home page's columns hold every listed article's card once, the first &#8220;Start here&#8221; article's foremost."</span>
+  (blog--refresh-posts)
+  (<span style="color: #a626a4;">let*</span> ((posts (blog--listed-posts))
+         (html  (blog--front-page posts))
+         (urls  (mapcar #'cadr (s-match-strings-all <span style="color: #50a14f;">"&lt;h2&gt;&lt;a href=\"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">\"]*</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\"&gt;"</span> html))))
+    (should (= 1 (s-count-matches <span style="color: #50a14f;">"&lt;div class=\"front-page\"&gt;"</span> html)))
+    (should (equal (car urls) (@url (car (blog--find-posts blog-start-here)))))
+    (should (equal (sort (copy-sequence urls) #'string&lt;) (sort (mapcar #'@url posts) #'string&lt;)))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-every-article-has-a-topic</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that every listed article is reachable from the menu, by a topic or by its own link."</span>
   (blog--refresh-posts)
@@ -1215,7 +1225,7 @@ the site, yet turns the run red ---and so we hear of the regression.
   (<span style="color: #a626a4;">pcase-dolist</span> (`(,link . ,shown) '((<span style="color: #50a14f;">"<a href="doc:blog-new-article">doc:blog-new-article</a>"</span>      . <span style="color: #50a14f;">"blog-new-article"</span>)
                                      (<span style="color: #50a14f;">"<a href="green:incrementally">green:incrementally</a>"</span>       . <span style="color: #50a14f;">"&lt;span style=\"<a href="color:green">color:green</a>;\"&gt;incrementally&lt;/span&gt;"</span>)
                                      (<span style="color: #50a14f;">"<a href="kbd:C-h_t">kbd:C-h_t</a>"</span>                 . <span style="color: #50a14f;">"&lt;kbd style=\"border-color: red\"&gt;C-h t&lt;/kbd&gt;"</span>)
-                                     (<span style="color: #50a14f;">"<a href="tip:Hello">[[tip:Hello][Salam]]</a>"</span>      . <span style="color: #50a14f;">"Salam"</span>)
+                                     (<span style="color: #50a14f;">"<a href="tooltip:Salam">[[tooltip:Salam][Hello]]</a>"</span>  . <span style="color: #50a14f;">"Salam"</span>)
                                      (<span style="color: #50a14f;">"<a href="https://x.org">[[https://x.org][a site]]</a>"</span> . <span style="color: #50a14f;">"a site"</span>)
                                      (<span style="color: #50a14f;">"<a href="https://x.org">https://x.org</a>"</span>             . <span style="color: #50a14f;">"<a href="https://x.org">https://x.org</a>"</span>)))
     (<span style="color: #a626a4;">let*</span> ((html  (org-export-string-as (format <span style="color: #50a14f;">"* Behold %s, here\n:PROPERTIES:\n:CUSTOM_ID: behold\n:END:"</span> link)
@@ -1292,14 +1302,14 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should-not offenders)))
 
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-tooltips-work-on-every-page</span> ()
-  <span style="color: #50a14f; font-style: italic;">"Checks that every page loads tooltips.js, even one with no tooltip in its prose, and that `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">tip:</span><span style="color: #50a14f; font-style: italic;">' relies on it, not on title=."</span>
+  <span style="color: #50a14f; font-style: italic;">"Checks that every page loads tooltips.js, even one with no tooltip in its prose, and that `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">tooltip:</span><span style="color: #50a14f; font-style: italic;">' relies on it, not on title=."</span>
   (<span style="color: #a626a4;">with-temp-buffer</span>
     (insert <span style="color: #50a14f;">"#+begin_export html\nHello\n#+end_export\n"</span>)
     (org-mode)
     (org-special-block-extras-mode 1)
     (should (= 1 (s-count-matches <span style="color: #50a14f;">"// tooltips\\.js ---"</span> (org-export-as 'blog-page)))))
-  (<span style="color: #a626a4;">let</span> ((html (org-export-string-as <span style="color: #50a14f;">"<a href="tip:Peace ---be upon you">[[tip:Peace ---be upon you][Salam]]</a>"</span> 'blog-page t '(<span style="color: #e44649;">:with-toc</span> nil))))
-    (should (string-match-p <span style="color: #50a14f;">"&lt;abbr class=\"tooltip\"[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;Salam&lt;template&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*Peace .*be upon you"</span> html))
+  (<span style="color: #a626a4;">let</span> ((html (org-export-string-as <span style="color: #50a14f;">"<a href="tooltip:Salam">[[tooltip:Salam][Peace be upon you]]</a>"</span> 'blog-page t '(<span style="color: #e44649;">:with-toc</span> nil))))
+    (should (string-match-p <span style="color: #50a14f;">"&lt;abbr class=\"tooltip\"[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;Salam&lt;template&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*Peace be upon you"</span> html))
     (should-not (s-contains? <span style="color: #50a14f;">"title="</span> html))))
 
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-read-next-suggests-three-others</span> ()
@@ -2892,15 +2902,6 @@ formula isn't what we see.
 The link types and glossaries that several articles share live here.  One that serves a single article stays in that
 article, in a source block that runs on export: =:exports both :results none :eval yes=; e.g., <span style="text-decoration: underline;"><a href="file:arabic-roots.org">Arabic Roots</a></span> makes its own =arabic:= links.
 
-=<span style="text-decoration: underline;"><a href="tip:&#10216;explanation&#10217;">[[tip:&#10216;explanation&#10217;][&#10216;text&#10217;]]</a></span>= shows the text with a dotted underline, and its explanation, itself Org, on hover; e.g.,
-the greeting opening the home page.
-
-<span style="color: #a0a1a7;">#+begin_src emacs-lisp
-</span>(<span style="color: #a626a4;">org-deflink</span> tip (label <span style="color: #c18401;">&amp;optional</span> description)
- <span style="color: #50a14f;">"Show the description, with the label as its tooltip."</span>
- (org--html-tooltip label (<span style="color: #a626a4;">or</span> description label)))
-<span style="color: #a0a1a7;">#+end_src
-</span>
 =<span style="text-decoration: underline;"><a href="image:&#10216;URL&#10217;|&#10216;width&#10217;|&#10216;height&#10217;|&#10216;center?&#10217;|&#10216;credit">image:&#10216;URL&#10217;|&#10216;width&#10217;|&#10216;height&#10217;|&#10216;center?&#10217;|&#10216;credit</a></span>?&#10217;= embeds a clickable image, with its credit as a tooltip.
 
 <span style="color: #a0a1a7;">#+begin_src emacs-lisp
@@ -3104,7 +3105,7 @@ their headings do, yet without their tooltips, nor any link: an entry is already
       (<span style="color: #a626a4;">let</span> ((case-fold-search t))
         (blog--axe-elements <span style="color: #50a14f;">"template"</span> <span style="color: #50a14f;">"script"</span> <span style="color: #50a14f;">"style"</span>)
         (goto-char (point-min))
-        (<span style="color: #a626a4;">while</span> (re-search-forward <span style="color: #50a14f;">"&lt;/?</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">a</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">abbr</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\\&gt;[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;"</span> nil t) (replace-match <span style="color: #50a14f;">""</span> t t)))
+        (<span style="color: #a626a4;">while</span> (re-search-forward <span style="color: #50a14f;">"&lt;/?</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">a</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">abbr</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\\&gt;[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">&amp;emsp13;"</span> nil t) (replace-match <span style="color: #50a14f;">""</span> t t)))
       (string-trim (buffer-string)))))
 
 (<span style="color: #a626a4;">define-advice</span> <span style="color: #0184bc;">org-html--format-toc-headline</span> (<span style="color: #e44649;">:around</span> (orig headline info) blog--links)
@@ -3324,7 +3325,10 @@ its title, date, description, and tags; and an image only when the article chose
                       (blog--url <span style="color: #50a14f;">"tag-"</span> (car (rassoc (<span style="color: #a626a4;">or</span> (@slug post) (@file post)) blog-series)) <span style="color: #50a14f;">".html"</span>) (length rest))
        <span style="color: #50a14f;">""</span>)
      <span style="color: #50a14f;">"&lt;/div&gt;\n"</span>
-     (<span style="color: #a626a4;">if</span> image (format <span style="color: #50a14f;">"&lt;a href=\"%s\"&gt;&lt;img src=\"%s\" alt=\"\" loading=\"lazy\"&gt;&lt;/a&gt;\n"</span> (@url post) image) <span style="color: #50a14f;">""</span>)
+     (<span style="color: #a626a4;">if</span> image (format <span style="color: #50a14f;">"&lt;a href=\"%s\"&gt;&lt;img src=\"%s\" alt=\"\" loading=\"lazy\"%s&gt;&lt;/a&gt;\n"</span> (@url post) image
+                       <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">A borderless image is a logo, which we show whole.
+</span>                       (<span style="color: #a626a4;">if</span> (s-contains? <span style="color: #50a14f;">"no-border"</span> (map-elt post <span style="color: #50a14f;">"image"</span>)) <span style="color: #50a14f;">" class=\"logo\""</span> <span style="color: #50a14f;">""</span>))
+       <span style="color: #50a14f;">""</span>)
      <span style="color: #50a14f;">"&lt;/article&gt;\n"</span>)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--cards</span> (posts <span style="color: #c18401;">&amp;optional</span> collapse)
@@ -3336,6 +3340,14 @@ its title, date, description, and tags; and an image only when the article chose
              (format <span style="color: #50a14f;">"&#128269; Filter %d articles by title or tag"</span> (length posts)))
      <span style="color: #50a14f;">"&lt;p id=\"card-filter-none\" hidden&gt;No article matches.&lt;/p&gt;\n"</span>
      (mapconcat (<span style="color: #a626a4;">lambda</span> (p) (blog--card p (cdr (assq p rests)) (memq p tucked))) posts <span style="color: #50a14f;">""</span>))))
+
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--front-page</span> (posts)
+  <span style="color: #50a14f; font-style: italic;">"Returns the HTML of POSTS' cards as a newspaper's columns, led by the first article of `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-start-here</span><span style="color: #50a14f; font-style: italic;">'."</span>
+  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Not by the newest, lest a typo's fix makes an old article the headline.
+</span>  (<span style="color: #a626a4;">let*</span> ((lead  (car (blog--find-posts blog-start-here)))
+         (posts (<span style="color: #a626a4;">if</span> (memq lead posts) (cons lead (remq lead posts)) posts)))
+    (replace-regexp-in-string <span style="color: #50a14f;">"&lt;article</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">.</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\n</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">*\\'"</span> (<span style="color: #a626a4;">lambda</span> (cards) (format <span style="color: #50a14f;">"&lt;div class=\"front-page\"&gt;\n%s&lt;/div&gt;\n"</span> cards))
+                              (blog--cards posts 'collapse) t t)))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--start-here</span> ()
   <span style="color: #50a14f; font-style: italic;">"Returns the HTML of the home page's opening: `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-introduction</span><span style="color: #50a14f; font-style: italic;">', then `</span><span style="color: #50a14f; font-weight: bold; font-style: italic; text-decoration: underline;">blog-start-here</span><span style="color: #50a14f; font-style: italic;">'."</span>
@@ -3390,7 +3402,7 @@ The caller kills the buffer when done."</span>
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--export-home-page</span> ()
   <span style="color: #50a14f; font-style: italic;">"Exports index.html."</span>
   (blog--export-page <span style="color: #50a14f;">"index.html"</span> blog-title
-                     (concat (blog--start-here) (blog--cards (blog--listed-posts) 'collapse))
+                     (concat (blog--start-here) (blog--front-page (blog--listed-posts)))
                      <span style="color: #e44649;">:rss</span> <span style="color: #50a14f;">"rss.xml"</span>))
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog-make-index-page</span> ()
