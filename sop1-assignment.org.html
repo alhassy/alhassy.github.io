@@ -30,6 +30,176 @@ The last import just brings into context the usual notions of propositional equa
 sums, products, function operations,
 and a small theory of natural number arithmetic.
 
+<span style="color: #a0a1a7;">#+begin_details "The import, =MyPrelude.lagda="
+</span>#+begin_src haskell -i :tangle MyPrelude.lagda
+---
+title: MyPrelude : some common exports for proving
+date: March 28, 2016
+tags: agda
+---
+
+This post discuss a file I intend to use for my daily proving needs in the Agda system.
+
+In particular, this file exports the usual notions of propositional equality,
+sums, products, function operations,
+and a small theory of natural number arithmetic.
+
+\begin{code}
+module MyPrelude where
+\end{code}
+
+There is a prelude for <span style="font-weight: bold;">*programming*</span> needs by \href{<span style="text-decoration: underline;"><a href="https://github.com/UlfNorell/agda-prelude}{Ulf">https://github.com/UlfNorell/agda-prelude}{Ulf</a></span> Norell}, but this file of mine is particularly for my own <span style="font-weight: bold;">*proving*</span> needs.
+
+Most likely I will add on more exports as the need arises.
+
+\section{Basics: levels, functions, sums, products, and existentials]
+
+\begin{code}
+open import Level public renaming (suc to &#8467;suc ; zero to &#8467;zero)
+open import Function public
+
+-- forwards composition
+<span style="text-decoration: underline;">_&#10814;_</span> : &#8704; {a b c}
+        {A : Set a} {B : A &#8594; Set b} {C : {x : A} &#8594; B x &#8594; Set c} &#8594;
+        (g : (x : A) &#8594; B x) &#8594; (&#8704; {x} (y : B x) &#8594; C y) &#8594; 
+        ((x : A) &#8594; C (g x))
+g &#10814; f = f &#8728; g
+
+open import Data.Sum     public hiding (map)
+open import Data.Product public hiding (map)
+
+-- Z-notation
+&#931;&#8758;&#8226; : &#8704; {a b} (A : Set a) (B : A &#8594; Set b) &#8594; Set _
+&#931;&#8758;&#8226; = &#931;
+infix -666 &#931;&#8758;&#8226;
+syntax &#931;&#8758;&#8226; A (&#955; x &#8594; B) = &#931; x &#8758; A &#8226; B
+\end{code}
+
+\section{Bot, Top, and Decidability}
+\begin{code}
+open import Data.Empty public        -- &#8869; , &#8869;-elim
+open import Data.Unit  public using (&#8868; ; tt)
+open import Relation.Nullary public  -- &#172; , Dec, yes, no
+
+-- if_then_else_ : &#8704; {a c} {A : Set a} {C : Set c} &#8594; Dec C &#8594; A &#8594; A &#8594; A
+-- if yes p then t else f = t
+-- if no &#172;p then t else f = f
+\end{code}
+
+\section{Equality and ordered algebraic structures}
+\begin{code}
+open import Relation.Binary.PropositionalEquality public
+  renaming(sym to &#8801;-sym ; refl to &#8801;-refl ; trans to <span style="text-decoration: underline;">_&#10216;&#8801;&#8801;&#10217;_</span> ; cong to &#8801;-cong ; cong&#8322; to &#8801;-cong&#8322;
+   ; subst to &#8801;-subst ; subst&#8322; to &#8801;-subst&#8322; ; setoid to &#8801;-setoid)
+\end{code}
+
+Notice that we renamed transitivity to be an infix combinator.
+
+Let us make equational-style proofs available for any type.
+This is similar to what was discussed in a
+\href{<span style="text-decoration: underline;"><a href="http://alhassy.bitbucket.org/posts/blogliterately.html#monoids}{previous">http://alhassy.bitbucket.org/posts/blogliterately.html#monoids}{previous</a></span> post}
+but much better.
+\begin{code}  
+module _ {i} {S : Set i} where
+    open import Relation.Binary.EqReasoning (&#8801;-setoid S) public
+
+-- synonym for readability
+definition : &#8704;{a} {A : Set a} {x : A} &#8594; x &#8801; x
+definition = &#8801;-refl
+\end{code}
+
+\begin{code}
+open import Relation.Binary hiding (<span style="text-decoration: underline;">_&#8658;_</span>)         public
+\end{code}
+
+The |Relation.Binary| module contains algebras for setoids, posets, and decidable variants thereof.
+Moreover, the following BNF rule names the other algebras, and a teency-bit more,
+\begin{spec}
+["Is"] [ "Pre" &#8739; [ "Dec" ] [ "Strict" ] ["Partial" &#8739; "Total"] ] "Order"
+\end{spec}
+Moreover,
+the module (in the core portion) also exports the notion of a binary relation and properties
+associated with them; e.g., |Decidability|
+
+\section{Natural numbers}
+\begin{code}
+-- when needed, rename other items and prefix them similarly
+open import Relation.Binary using (module DecTotalOrder)
+open import Data.Nat public renaming (<span style="text-decoration: underline;">_&#8804;_</span> to <span style="text-decoration: underline;">_&#8804;&#8469;_</span> ; <span style="text-decoration: underline;">_&lt;_</span> to <span style="text-decoration: underline;">_&lt;&#8469;_</span> ; <span style="text-decoration: underline;">_+_</span> to <span style="text-decoration: underline;">_+&#8469;_</span> ; <span style="text-decoration: underline;">_&#8799;_</span> to <span style="text-decoration: underline;">_&#8799;&#8469;_</span>) hiding (<span style="text-decoration: underline;">_&#8852;_</span>)
+open import Data.Nat.Properties.Simple public
+open import Data.Nat.Properties        public
+open DecTotalOrder decTotalOrder       public using ()
+  renaming (refl to &#8804;&#8469;-refl ; <span style="text-decoration: underline;">_&#8804;?_</span> to <span style="text-decoration: underline;">_&#8804;&#8469;?_</span> ; total to &#8469;-total)
+
+open import Data.Bool using (Bool ; true ; false)
+&#8970;_&#8971; : &#8704; {a} {A : Set a} &#8594; Dec A &#8594; Bool
+&#8970; yes p &#8971; = true
+&#8970; no &#172;p &#8971; = false
+\end{code}
+
+I have not included booleans, lists, nor vectors as they are more of a programming than a proving
+item and so will import them as needed.
+
+\begin{comment}
+everything below is questionable.
+\begin{code}
+
+infix 2 <span style="text-decoration: underline;">_&#8660;_</span>
+<span style="text-decoration: underline;">_&#8660;_</span> : &#8704; {a b} &#8594; Set a  &#8594; Set b &#8594; Set (b &#8852; a)
+A &#8660; B = (A &#8594; B) &#215; (B &#8594; A)
+-- thoughht about using a tagged record, tags "to" and "from",
+-- but the record-syntax is too much of an overhead; for now.
+
+-- {-# BUILTIN REWRITE <span style="text-decoration: underline;">_&#8660;_</span> #-}   -- allow rewriting for <span style="text-decoration: underline;">_&#8801;_</span> expressions
+-- cannot be used as a rewriting rule since its arguments are different types!
+-- heterogenous types is super lame. So we use a non-heterogenous version as well.
+infix 2 <span style="text-decoration: underline;">_&#8773;_</span>
+<span style="text-decoration: underline;">_&#8773;_</span> : &#8704; {a} &#8594; Set a  &#8594; Set a &#8594; Set a
+A &#8773; B = (A &#8594; B) &#215; (B &#8594; A)
+-- {-# BUILTIN REWRITE <span style="text-decoration: underline;">_&#8773;_</span> #-}   -- allow rewriting for <span style="text-decoration: underline;">_&#8773;_</span> expressions
+
+-- postulate univ : &#8704; {a} {P Q : Set a} &#8594; (P &#8660; Q) &#8594; (P &#8801; Q)
+-- post on agda forum :: desire to prove &#8801; by using &#8660;
+-- postulate eq : &#8704; {P Q : Set} &#8594; (P &#8801; Q) &#8801; {!lift {?} {?} (P &#8660; Q)!}
+-- {-# REWRITE eq #-}         -- x+0=x is a permited rewrite rule
+
+-- refl
+_&#8660;&#8718; : &#8704;{a} (P : Set a) &#8594; P &#8660; P
+P &#8660;&#8718; = (&#955; z &#8594; z) , (&#955; z &#8594; z)
+
+-- consider using preorder reasoning module
+
+-- trans
+infixr 5 <span style="text-decoration: underline;">_&#8660;&#10216;_&#10217;_</span>
+<span style="text-decoration: underline;">_&#8660;&#10216;_&#10217;_</span> : &#8704;{a b c} (P : Set a) {Q : Set b} {R : Set c}
+       &#8594; P &#8660; Q &#8594; Q &#8660; R &#8594; P &#8660; R
+P &#8660;&#10216; P&#8658;Q , Q&#8658;P &#10217; (Q&#8658;R , R&#8658;Q) = (&#955; z &#8594; Q&#8658;R (P&#8658;Q z)) , (&#955; z &#8594; Q&#8658;P (R&#8658;Q z))
+
+&#8660;-sym :  &#8704;{a b} {P : Set a} {Q : Set b}
+       &#8594; (P &#8660; Q) &#8594; (Q &#8660; P)
+&#8660;-sym (P&#8658;Q , Q&#8658;P) = Q&#8658;P , P&#8658;Q
+
+-- example equational proof: another form of trans
+<span style="text-decoration: underline;">_&#10216;&#8660;&#8660;&#728;&#10217;_</span> : &#8704;{a b c} {A : Set a} {B : Set b} {C : Set c}
+                &#8594; A &#8660; B &#8594; C &#8660; B &#8594; A &#8660; C
+<span style="text-decoration: underline;">_&#10216;&#8660;&#8660;&#728;&#10217;_</span> {A = A} {B} {C} A&#8660;B C&#8660;B =
+    A
+  &#8660;&#10216; A&#8660;B &#10217;
+    B
+  -- &#8660;&#10216; &#8660;-sym C&#8660;B &#10217;
+  -- equivalently, we may do a subproof
+  &#8660;&#10216;    B
+       &#8660;&#10216; &#8660;-sym C&#8660;B &#10217;
+         C
+       &#8660;&#8718;
+    &#10217;
+    C
+  &#8660;&#8718;
+
+\end{code}
+#+end_src
+<span style="color: #a0a1a7;">#+end_details
+</span>
 <span style="color: #0184bc; font-weight: bold;">* DataTypes</span>
 <span style="font-weight: bold;">:PROPERTIES:</span>
 <span style="color: #a626a4;">:CUSTOM_ID:</span> <span style="color: #383a42; background-color: #fafafa;">datatypes</span>

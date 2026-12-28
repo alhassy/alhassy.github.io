@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2026-12-28 Mon 02:01 -->
+<!-- 2026-12-28 Mon 02:13 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SoP1: Assignment</title>
@@ -255,6 +255,182 @@ The last import just brings into context the usual notions of propositional equa
 sums, products, function operations,
 and a small theory of natural number arithmetic.
 </p>
+
+<details class="code-details" style="padding: 1em; background-color: #e5f5e5; border-radius: 15px; color: hsl(157 75% 20%); font-size: 0.9em; box-shadow: 0.05em 0.1em 5px 0.01em #00000057;">
+<summary><strong><font face="Courier" size="3" color="green">The import, <code>MyPrelude.lagda</code></font></strong></summary>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell">---
+title: MyPrelude : some common exports for proving
+date: March 28, 2016
+tags: agda
+---
+
+This post discuss a file I intend to use for my daily proving needs in the Agda system.
+
+In particular, this file exports the usual notions of propositional equality,
+sums, products, function operations,
+and a small theory of natural number arithmetic.
+
+\begin{code}
+module MyPrelude where
+\end{code}
+
+There is a prelude for *programming* needs by \href{https://github.com/UlfNorell/agda-prelude}{Ulf Norell}, but this file of mine is particularly for my own *proving* needs.
+
+Most likely I will add on more exports as the need arises.
+
+\section{Basics: levels, functions, sums, products, and existentials]
+
+\begin{code}
+open import Level public renaming (suc to ℓsuc ; zero to ℓzero)
+open import Function public
+
+-- forwards composition
+_⨾_ : ∀ {a b c}
+        {A : Set a} {B : A → Set b} {C : {x : A} → B x → Set c} →
+        (g : (x : A) → B x) → (∀ {x} (y : B x) → C y) → 
+        ((x : A) → C (g x))
+g ⨾ f = f ∘ g
+
+open import Data.Sum     public hiding (map)
+open import Data.Product public hiding (map)
+
+-- Z-notation
+Σ∶• : ∀ {a b} (A : Set a) (B : A → Set b) → Set _
+Σ∶• = Σ
+infix -666 Σ∶•
+syntax Σ∶• A (λ x → B) = Σ x ∶ A • B
+\end{code}
+
+\section{Bot, Top, and Decidability}
+\begin{code}
+open import Data.Empty public        -- ⊥ , ⊥-elim
+open import Data.Unit  public using (⊤ ; tt)
+open import Relation.Nullary public  -- ¬ , Dec, yes, no
+
+-- if_then_else_ : ∀ {a c} {A : Set a} {C : Set c} → Dec C → A → A → A
+-- if yes p then t else f = t
+-- if no ¬p then t else f = f
+\end{code}
+
+\section{Equality and ordered algebraic structures}
+\begin{code}
+open import Relation.Binary.PropositionalEquality public
+  renaming(sym to ≡-sym ; refl to ≡-refl ; trans to _⟨≡≡⟩_ ; cong to ≡-cong ; cong₂ to ≡-cong₂
+   ; subst to ≡-subst ; subst₂ to ≡-subst₂ ; setoid to ≡-setoid)
+\end{code}
+
+Notice that we renamed transitivity to be an infix combinator.
+
+Let us make equational-style proofs available for any type.
+This is similar to what was discussed in a
+\href{http://alhassy.bitbucket.org/posts/blogliterately.html#monoids}{previous post}
+but much better.
+\begin{code}  
+module _ {i} {S : Set i} where
+    open import Relation.Binary.EqReasoning (≡-setoid S) public
+
+-- synonym for readability
+definition : ∀{a} {A : Set a} {x : A} → x ≡ x
+definition = ≡-refl
+\end{code}
+
+\begin{code}
+open import Relation.Binary hiding (_⇒_)         public
+\end{code}
+
+The |Relation.Binary| module contains algebras for setoids, posets, and decidable variants thereof.
+Moreover, the following BNF rule names the other algebras, and a teency-bit more,
+\begin{spec}
+["Is"] [ "Pre" ∣ [ "Dec" ] [ "Strict" ] ["Partial" ∣ "Total"] ] "Order"
+\end{spec}
+Moreover,
+the module (in the core portion) also exports the notion of a binary relation and properties
+associated with them; e.g., |Decidability|
+
+\section{Natural numbers}
+\begin{code}
+-- when needed, rename other items and prefix them similarly
+open import Relation.Binary using (module DecTotalOrder)
+open import Data.Nat public renaming (_≤_ to _≤ℕ_ ; _&lt;_ to _&lt;ℕ_ ; _+_ to _+ℕ_ ; _≟_ to _≟ℕ_) hiding (_⊔_)
+open import Data.Nat.Properties.Simple public
+open import Data.Nat.Properties        public
+open DecTotalOrder decTotalOrder       public using ()
+  renaming (refl to ≤ℕ-refl ; _≤?_ to _≤ℕ?_ ; total to ℕ-total)
+
+open import Data.Bool using (Bool ; true ; false)
+⌊_⌋ : ∀ {a} {A : Set a} → Dec A → Bool
+⌊ yes p ⌋ = true
+⌊ no ¬p ⌋ = false
+\end{code}
+
+I have not included booleans, lists, nor vectors as they are more of a programming than a proving
+item and so will import them as needed.
+
+\begin{comment}
+everything below is questionable.
+\begin{code}
+
+infix 2 _⇔_
+_⇔_ : ∀ {a b} → Set a  → Set b → Set (b ⊔ a)
+A ⇔ B = (A → B) × (B → A)
+-- thoughht about using a tagged record, tags "to" and "from",
+-- but the record-syntax is too much of an overhead; for now.
+
+-- {-# BUILTIN REWRITE _⇔_ #-}   -- allow rewriting for _≡_ expressions
+-- cannot be used as a rewriting rule since its arguments are different types!
+-- heterogenous types is super lame. So we use a non-heterogenous version as well.
+infix 2 _≅_
+_≅_ : ∀ {a} → Set a  → Set a → Set a
+A ≅ B = (A → B) × (B → A)
+-- {-# BUILTIN REWRITE _≅_ #-}   -- allow rewriting for _≅_ expressions
+
+-- postulate univ : ∀ {a} {P Q : Set a} → (P ⇔ Q) → (P ≡ Q)
+-- post on agda forum :: desire to prove ≡ by using ⇔
+-- postulate eq : ∀ {P Q : Set} → (P ≡ Q) ≡ {!lift {?} {?} (P ⇔ Q)!}
+-- {-# REWRITE eq #-}         -- x+0=x is a permited rewrite rule
+
+-- refl
+_⇔∎ : ∀{a} (P : Set a) → P ⇔ P
+P ⇔∎ = (λ z → z) , (λ z → z)
+
+-- consider using preorder reasoning module
+
+-- trans
+infixr 5 _⇔⟨_⟩_
+_⇔⟨_⟩_ : ∀{a b c} (P : Set a) {Q : Set b} {R : Set c}
+       → P ⇔ Q → Q ⇔ R → P ⇔ R
+P ⇔⟨ P⇒Q , Q⇒P ⟩ (Q⇒R , R⇒Q) = (λ z → Q⇒R (P⇒Q z)) , (λ z → Q⇒P (R⇒Q z))
+
+⇔-sym :  ∀{a b} {P : Set a} {Q : Set b}
+       → (P ⇔ Q) → (Q ⇔ P)
+⇔-sym (P⇒Q , Q⇒P) = Q⇒P , P⇒Q
+
+-- example equational proof: another form of trans
+_⟨⇔⇔˘⟩_ : ∀{a b c} {A : Set a} {B : Set b} {C : Set c}
+                → A ⇔ B → C ⇔ B → A ⇔ C
+_⟨⇔⇔˘⟩_ {A = A} {B} {C} A⇔B C⇔B =
+    A
+  ⇔⟨ A⇔B ⟩
+    B
+  -- ⇔⟨ ⇔-sym C⇔B ⟩
+  -- equivalently, we may do a subproof
+  ⇔⟨    B
+       ⇔⟨ ⇔-sym C⇔B ⟩
+         C
+       ⇔∎
+    ⟩
+    C
+  ⇔∎
+
+\end{code}
+</pre>
+</div>
+</div>
+
+</details>
 <div id="outline-container-datatypes" class="outline-2">
 <h2 id="datatypes"><span class="section-number-2">1.</span> <a href="#datatypes">DataTypes</a></h2>
 <div class="outline-text-2" id="text-datatypes">
@@ -1339,7 +1515,7 @@ in future posts! Hope you've enjoyed the article!
 <ul>
 <li><a href="https://alhassy.com/sop3-guarded-commands">SoP3: Guarded Commands</a><br><small>This post discusses the addition of guarded commands to the small imperative language we&apos;ve been working on so far.</small></li>
 <li><a href="https://alhassy.com/sop2-interpreted-function-symbols">SoP2: Interpreted Function Symbols</a><br><small>This post discusses how to add arbitrary function symbols to the grammar introduced in the previous SoP article; thereby making the presentation of SoP1 more uniform!</small></li>
-<li><a href="https://alhassy.com/the-science-of-programming-why-be-correct">The Science of Programming: Why be correct?</a><br><small>This post discuss the importance of The Science of Programming and why one should prove a program correct rather than conclude correctness from a few test cases.</small></li>
+<li><a href="https://alhassy.com/the-science-of-programming-why-be-correct">The Science of Programming: Why be correct?</a><br><small>This post discusses the importance of The Science of Programming and why one should prove a program correct rather than conclude correctness from a few test cases.</small></li>
 </ul>
 </nav>
 <hr><center><strong> Generated by Emacs and Org-mode (•̀ᴗ•́)و </strong><center style="font-size: 12px"> <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/"><img alt="Creative Commons Attribution-ShareAlike 3.0 Unported License" style="border-width:0" src="https://alhassy.com/resources/cc-by-sa-3.0-88x31.png"/></a> <br/> <span xmlns:dct="https://purl.org/dc/terms/" href="https://purl.org/dc/dcmitype/Text" property="dct:title" rel="dct:type"><em>Life &amp; Computing Science</em></span> by <a xmlns:cc="https://creativecommons.org/ns#" href="https://alhassy.com/" property="cc:attributionName" rel="cc:attributionURL">Musa Al-hassy</a> is licensed under a <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/">Creative Commons Attribution-ShareAlike 3.0 Unported License</a> </center><div><a id="site-status" hidden></a></div>
