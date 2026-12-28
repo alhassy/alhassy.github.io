@@ -1,0 +1,185 @@
+#+title: The Greatest Triple, Calculated
+#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+#+modified: 2026-12-27
+#+filetags: science-of-programming program-derivation
+#+description: We derive a small program from its specification, and an awkward edge case, along with a hidden precondition, disappears.
+
+* Abstract :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+We split a list into consecutive triples and look for the one with the greatest sum. The direct program is littered with
+bounds checks, and quietly assumes that no number is negative. We calculate a program from the specification instead:
+the bounds checks shrink to one line, the assumption vanishes, and the loop turns out to be a fold.
+
+* The puzzle
+:PROPERTIES:
+:CUSTOM_ID: the-puzzle
+:END:
+
+By way of example, here are eight numbers, split into triples, with each triple's sum.
+
+| Triple |  0  |  1  |  2  |
+|--------+-----+-----+-----|
+| Numbers | 3 7 2 | 8 1 4 | 6 9 |
+| Sum    | 12  | 13  | 15  |
+
+The greatest triple is =6 9=, even though it is one number short of being a triple.
+
+In general: given a non-empty list =A= of =N= numbers, split it into runs of 3 consecutive numbers ---the last run may
+have only 1 or 2--- and find the run with the greatest sum. Should several runs tie, we want the leftmost.
+
+* The direct solution
+:PROPERTIES:
+:CUSTOM_ID: the-direct-solution
+:END:
+
+Just start typing, and we get something like this.
+
+#+begin_src csharp
+Func<int[], int> direct = xs => {
+  int max = 0, k = 0;
+  for (int i = 0; i < xs.Length; i += 3) {
+    int sum = xs[i] + (i + 1 < xs.Length ? xs[i + 1] : 0)
+                    + (i + 2 < xs.Length ? xs[i + 2] : 0);
+    if (max < sum) { max = sum; k = i / 3; }
+  }
+  return k;
+};
+
+direct(new[] {3, 7, 2, 8, 1, 4, 6, 9});  // ⇒ 2
+#+end_src
+
+It works, yet two things are unpleasant.
+
+1. The short last run leaks into the loop body, as bounds checks.
+2. The line =max = 0= is a bet that some run has a positive sum. With negative numbers around, we lose the bet:
+
+#+begin_src csharp
+direct(new[] {-5, -1, -1, -1});  // ⇒ 0, a run with sum -7; yet run 1 has sum -1!
+#+end_src
+
+Let's start again, this time from what we want rather than from what to type.
+
+* The derivation
+:PROPERTIES:
+:CUSTOM_ID: the-derivation
+:END:
+
+** Axe the edge case
+:PROPERTIES:
+:CUSTOM_ID: axe-the-edge-case
+:END:
+
+Pretend the list goes on forever, with zeros: =B i= is =A[i]= when =i < N=, and is =0= otherwise. Since 0 is the unit of
+addition, padding a short run with zeros does not alter its sum. Every run is now a genuine triple, and run =i= has sum
+
+#+begin_example
+T i  =  B(3 × i) + B(3 × i + 1) + B(3 × i + 2)
+#+end_example
+
+There are =M = ⌈N ÷ 3⌉= runs; and =M ≥ 1=, since the list is non-empty.
+
+** Say what we want
+:PROPERTIES:
+:CUSTOM_ID: say-what-we-want
+:END:
+
+We want the leftmost index =k= whose sum is greatest. That is, no run beats run =k=, and every run before it is strictly
+worse.
+
+#+begin_example
+R :   0 ≤ k < M
+    ∧ (∀ i ∣ 0 ≤ i < M • T i ≤ T k)
+    ∧ (∀ i ∣ 0 ≤ i < k • T i < T k)
+#+end_example
+
+** Find an invariant
+:PROPERTIES:
+:CUSTOM_ID: find-an-invariant
+:END:
+
+A classic trick is to /replace a constant by a variable/. We replace =M= by a fresh =n=, which says: =k= is the answer
+when we consider only the first =n= runs.
+
+#+begin_example
+P :   1 ≤ n ≤ M  ∧  0 ≤ k < n
+    ∧ (∀ i ∣ 0 ≤ i < n • T i ≤ T k)
+    ∧ (∀ i ∣ 0 ≤ i < k • T i < T k)
+#+end_example
+
+- It is easy to start :: with =k, n ≔ 0, 1= there is only one run to consider, and it is the best of the lot.
+- It is useful at the end :: when =n = M=, the invariant =P= is precisely our goal =R=.
+
+So we loop while =n ≠ M=, increasing =n= by 1 each time, and need only keep =P= true.
+
+** Calculate the loop body
+:PROPERTIES:
+:CUSTOM_ID: calculate-the-loop-body
+:END:
+
+Going from =n= to =n + 1= puts exactly one new run up for consideration: run =n=.
+
+- When =T n ≤ T k= :: run =k= is still unbeaten, so we leave =k= alone. This includes ties, since we want the leftmost.
+- When =T k < T n= :: every earlier run has =T i ≤ T k < T n=. So run =n= is unbeaten, and strictly better than
+  everything before it: we set =k ≔ n=.
+
+We did not /choose/ a strict =<=; the word "leftmost" in the specification chose it for us. Here is the whole program.
+
+#+begin_example
+k, n ≔ 0, 1
+while n ≠ M:
+    if T k < T n then k ≔ n
+    n ≔ n + 1
+#+end_example
+
+It terminates since =M - n= decreases at each step, and is never negative.
+
+* The loop is a fold
+:PROPERTIES:
+:CUSTOM_ID: the-loop-is-a-fold
+:END:
+
+The loop walks over =0, 1, …, M - 1= and carries along a single value, =k=. That is a fold, seeded with the first
+element; C# calls it =Aggregate=.
+
+#+begin_src csharp
+Func<int[], int> greatest = A => {
+  Func<int, int> B = i => i < A.Length ? A[i] : 0;
+  Func<int, int> T = i => B(3 * i) + B(3 * i + 1) + B(3 * i + 2);
+  int M = (A.Length + 2) / 3;
+  return Enumerable.Range(0, M).Aggregate((k, n) => T(k) < T(n) ? n : k);
+};
+
+greatest(new[] {3, 7, 2, 8, 1, 4, 6, 9});  // ⇒ 2
+greatest(new[] {1, 2, 3, 3, 2, 1});        // ⇒ 0, the leftmost of a tie
+greatest(new[] {-5, -1, -1, -1});          // ⇒ 1, negative numbers are fine
+#+end_src
+
+The definitions of =B=, =T=, and =M= are copied from the derivation; the last line is the loop.
+
+* What did we gain?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-gain
+:END:
+
+- The edge case lives in one place ::
+  =B= knows about the end of the list; nothing else does.
+- A precondition disappeared ::
+  We start with a genuine run, rather than with a made-up maximum of 0. So nowhere did the derivation need the numbers
+  to be non-negative, and nowhere does the program.
+- The number 3 is incidental ::
+  Only =T= and =M= mention it. In fact, the loop never looks inside =T=: it finds the leftmost maximum of /any/ function
+  on =0, …, M - 1=.
+
+There is a price: =T k= is recalculated at each step. Should that matter, we carry the pair =(k, T k)= along in the
+fold.
+
+I first tried this in 2015, while learning C#. I had the padding and the fold, but folded over the /numbers/ where I
+needed the /indices/, and my stated postcondition was about the greatest number, not the greatest triple. Writing =R=
+down properly would have caught both (•̀ᴗ•́)و
+
+For more in this spirit, see
+[[file:../the-science-of-programming-why-be-correct.org][The Science of Programming: Why be correct?]]
