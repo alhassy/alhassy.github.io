@@ -1155,6 +1155,17 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should (equal tip (cadr (s-match <span style="color: #50a14f;">"class=\"tooltip\" title=\"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">\"]*</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">\""</span> html))))
       (should (s-contains? <span style="color: #50a14f;">"&lt;img src="</span> html)))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-maths-survives-the-browser</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that maths' &lt; is no HTML tag, and that articles name MathJax 3's extensions as it does: a wrong name stops all maths."</span>
+  (should (equal (blog--escape-maths <span style="color: #50a14f;">"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">List&lt;A&gt; &#8804; List&lt;B&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">"</span> 'blog nil) <span style="color: #50a14f;">"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">List&amp;lt;A&amp;gt; &#8804; List&amp;lt;B&amp;gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">"</span>))
+  (<span style="color: #a626a4;">dolist</span> (html '(<span style="color: #50a14f;">"&lt;img src=\"x.png\"&gt;"</span> <span style="color: #50a14f;">"</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(</span><span style="color: #50a14f;">x</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">&lt;template&gt;A &lt;i&gt;tip&lt;/i&gt;&lt;/template&gt;"</span>))
+    (should (equal (blog--escape-maths html 'blog nil) html)))
+  (<span style="color: #a626a4;">dolist</span> (file (directory-files blog-posts-directory 'full <span style="color: #50a14f;">"\\`[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">.#].*\\.org\\'"</span>))
+    (<span style="color: #a626a4;">with-temp-buffer</span>
+      (insert-file-contents file)
+      <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">MathJax 3's extensions are all in lower case; e.g., =amscd=, not MathJax 2's AMScd.
+</span>      (<span style="color: #a626a4;">let</span> ((case-fold-search nil)) (should-not (re-search-forward <span style="color: #50a14f;">"\\\\require{[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">}]*[A-Z]"</span> nil t))))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-has-no-tweet-badges</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that a page shows no &#8220;tweet this&#8221; badge, though its source, perhaps from another repo, has one."</span>
   (<span style="color: #a626a4;">with-temp-buffer</span>
@@ -2492,6 +2503,13 @@ That global aside, &#12308;<a href="kbd:C-c_C-e_h_h">C-c</a> <a href="kbd:C-c_C-
   <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-parse-tree</span> blog--stable-headline-ids blog--load-tooltips)
                    (<span style="color: #e44649;">:filter-final-output</span> blog--no-random-ids blog--mirrored-images-online blog--axe-tweet-badges)))
 
+(<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--escape-maths</span> (maths _backend _info)
+  <span style="color: #50a14f; font-style: italic;">"Returns MATHS with its &lt; and &gt; as entities, which MathJax reads back; else browsers take $List&lt;A&gt;$'s &lt;A&gt; for a tag."</span>
+  <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Maths that's already HTML, such as an image of it, or one beside its tooltips' &lt;template&gt;s, is left be.
+</span>  (<span style="color: #a626a4;">if</span> (<span style="color: #a626a4;">or</span> (string-search <span style="color: #50a14f;">"&lt;/"</span> maths) (not (string-match-p <span style="color: #50a14f;">"\\`[ \t\n]*</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">\\\\[[(]</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\\\\begin</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">|</span><span style="color: #50a14f;">\\$</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">"</span> maths)))
+      maths
+    (string-replace <span style="color: #50a14f;">"&gt;"</span> <span style="color: #50a14f;">"&amp;gt;"</span> (string-replace <span style="color: #50a14f;">"&lt;"</span> <span style="color: #50a14f;">"&amp;lt;"</span> maths))))
+
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--axe-tweet-badges</span> (html _backend _info)
   <span style="color: #50a14f; font-style: italic;">"Returns HTML sans its &#8220;tweet this&#8221; badges, which articles from other repos may yet have: we no longer use Twitter."</span>
   (replace-regexp-in-string <span style="color: #50a14f;">"&lt;a href=\"<a href="https://twitter\\.com/intent/tweet[^&gt;">https://twitter\\.com/intent/tweet[</a></span><span style="color: #50a14f; font-weight: bold;"><a href="https://twitter\\.com/intent/tweet[^&gt;">^</a></span><span style="color: #50a14f;"><a href="https://twitter\\.com/intent/tweet[^&gt;">&gt;</a>]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">(?:</span><span style="color: #50a14f;">&lt;img[</span><span style="color: #50a14f; font-weight: bold;">^</span><span style="color: #50a14f;">&gt;]*&gt;</span><span style="color: #000000; font-weight: bold;">\\</span><span style="color: #000000; font-weight: bold;">)</span><span style="color: #50a14f;">?&lt;/a&gt;"</span> <span style="color: #50a14f;">""</span> html t t))
@@ -2513,7 +2531,9 @@ That global aside, &#12308;<a href="kbd:C-c_C-e_h_h">C-c</a> <a href="kbd:C-c_C-
                    (<span style="color: #e44649;">:html-postamble</span> nil <span style="color: #50a14f;">"html-postamble"</span> nil)
                    (<span style="color: #e44649;">:html-table-caption-above</span> nil nil nil)
                    (<span style="color: #e44649;">:html-format-headline-function</span> nil nil #'blog--format-headline))
-  <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-options</span> blog--draft-noindex blog--plain-tab-title))
+  <span style="color: #e44649;">:filters-alist</span> '((<span style="color: #e44649;">:filter-options</span> blog--draft-noindex blog--plain-tab-title)
+                   (<span style="color: #e44649;">:filter-latex-fragment</span> blog--escape-maths)
+                   (<span style="color: #e44649;">:filter-latex-environment</span> blog--escape-maths))
   <span style="color: #e44649;">:translate-alist</span> '((headline . blog--headline)
                      (link . blog--link)
                      (inner-template . blog--inner-template)))
