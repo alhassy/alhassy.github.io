@@ -1190,6 +1190,18 @@ the site, yet turns the run red ---and so we hear of the regression.
     (should (= 1 (s-count-matches <span style="color: #50a14f;">"color=\"red\""</span> (funcall folds 'blog))))
     (should-not (s-contains? <span style="color: #50a14f;">"#fffdf8"</span> (funcall folds 'html)))))
 
+(<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-boxes-look-like-cards</span> ()
+  <span style="color: #50a14f; font-style: italic;">"Checks that a box has the blog's color, unless given its own; and that __style.org's selector for boxes matches both."</span>
+  (<span style="color: #a626a4;">with-temp-buffer</span>
+    (insert <span style="color: #50a14f;">"#+begin_box A\nx\n#+end_box\n\n#+begin_box B :background-color blue\ny\n#+end_box"</span>)
+    (<span style="color: #a626a4;">delay-mode-hooks</span> (org-mode))
+    (org-special-block-extras-mode 1)
+    (blog--style-setup 'blog)
+    (<span style="color: #a626a4;">let</span> ((html (org-export-as 'html nil nil t)))
+      (should (= 1 (s-count-matches <span style="color: #50a14f;">"background-color: #fffdf8"</span> html)))
+      (should (= 1 (s-count-matches <span style="color: #50a14f;">"background-color: #CCFFFF"</span> html)))
+      (should (= 2 (s-count-matches <span style="color: #50a14f;">"border-radius: 15px;font-size: 0.9em"</span> html))))))
+
 (<span style="color: #a626a4;">ert-deftest</span> <span style="color: #0184bc;">blog-has-no-tweet-badges</span> ()
   <span style="color: #50a14f; font-style: italic;">"Checks that a page shows no &#8220;tweet this&#8221; badge, though its source, perhaps from another repo, has one."</span>
   (<span style="color: #a626a4;">with-temp-buffer</span>
@@ -2076,7 +2088,7 @@ Here are 3 example uses:
                       (blog--credit image))))
     (<span style="color: #a626a4;">setq</span> width (<span style="color: #a626a4;">or</span> width 350))
     (<span style="color: #a626a4;">setq</span> height (<span style="color: #a626a4;">or</span> height 350))
-    (<span style="color: #a626a4;">setq</span> no-border? (<span style="color: #a626a4;">if</span> no-border? <span style="color: #50a14f;">""</span> <span style="color: #50a14f;">"style=\"border: 2px solid black;\""</span>))
+    (<span style="color: #a626a4;">setq</span> no-border? (<span style="color: #a626a4;">if</span> no-border? <span style="color: #50a14f;">""</span> <span style="color: #50a14f;">"style=\"border: 1px solid #ddd;\""</span>))
     (<span style="color: #a626a4;">cond</span>
      ((s-contains? <span style="color: #50a14f;">"/"</span> image) t) <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">It's a URL, or explicit path, do nothing to it.
 </span>     (explicit-image-path-prefix (<span style="color: #a626a4;">setq</span> image (format <span style="color: #50a14f;">"%s%s"</span>  explicit-image-path-prefix image)))
@@ -2660,8 +2672,11 @@ refuse to publish: its URL would change on every export."</span>
     (org-html-headline headline contents info)))
 
 (<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">org-babel-default-header-args:details</span>)
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">org-babel-default-header-args:box</span>)
 (<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-fold-defaults</span> '((<span style="color: #e44649;">:background-color</span> . <span style="color: #50a14f;">"#fffdf8"</span>) (<span style="color: #e44649;">:title-color</span> . <span style="color: #50a14f;">"#1a1a1a"</span>))
   <span style="color: #50a14f; font-style: italic;">"Default arguments of the details block in articles: the cards' paper and ink; __style.org has the folds' shape and font."</span>)
+(<span style="color: #a626a4;">defvar</span> <span style="color: #8b4513;">blog-box-defaults</span> '((<span style="color: #e44649;">:background-color</span> . <span style="color: #50a14f;">"#fffdf8"</span>))
+  <span style="color: #50a14f; font-style: italic;">"Default arguments of the box block in articles: the cards' paper; __style.org has the boxes' shape."</span>)
 
 (<span style="color: #a626a4;">defun</span> <span style="color: #0184bc;">blog--style-setup</span> (backend)
   <span style="color: #50a14f; font-style: italic;">"Tag the &#8220;* Abstract&#8221; heading :abstract:, for =blog= exports only; e.g., =* Abstract :ignore:= &#8614; =* Abstract :ignore:abstract:=.
@@ -2670,8 +2685,10 @@ The =abstract= block's tag then boxes the section's text, and =:ignore:= axes th
 (The abstract is an ordinary section in the source, so this is the one thing that
 must happen before parsing; everything else lives in the =blog= backend.)"</span>
   (<span style="color: #a626a4;">when</span> (org-export-derived-backend-p backend 'blog)
-    <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Folds take the blog's look by default; a file's #+property: header-args:details, or a fold's own arguments, win.
-</span>    (<span style="color: #a626a4;">setq-local</span> org-babel-default-header-args:details blog-fold-defaults)
+    <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Folds and boxes take the blog's look by default; a file's #+property: header-args:details, or a block's own
+</span>    <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">arguments, win.
+</span>    (<span style="color: #a626a4;">setq-local</span> org-babel-default-header-args:details blog-fold-defaults
+                org-babel-default-header-args:box     blog-box-defaults)
     (goto-char (point-min))
     <span style="color: #a0a1a7; font-weight: bold;">;; </span><span style="color: #a0a1a7;">Previewing a narrowed subtree: links to the rest of the file are expected to dangle.
 </span>    (<span style="color: #a626a4;">when</span> (buffer-narrowed-p) (<span style="color: #a626a4;">setq-local</span> org-export-with-broken-links t))
