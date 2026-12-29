@@ -1,0 +1,226 @@
+#+title: COMP SCI 3EA3: Specifications and Correctness
+#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+#+article_style: multiple
+# A container, so that the page lives at alhassy.com/specifications-and-correctness; its lectures and sheets are beside
+# this file.  They are tagged :DRAFT: only so that the blog's index does not list them: they are already published, and
+# listed by this page.  Do not make them non-drafts!
+
+* Specifications and Correctness
+:PROPERTIES:
+:CUSTOM_ID: specifications-and-correctness
+:DATE:        <2026-12-29>
+:TAGS:        program-proving frama-c c agda
+:DESCRIPTION: The university course I taught for three years, on calculating correct programs from their specifications: lectures, exercises with solutions, and a theorem list.
+:IMAGE:       stack-of-books.jpg 350 233
+:END:
+
+What if a surgeon proposed doing a surgery by trial and error? Yet that is how we often program: write some code, test
+it, and patch as needed. This course develops programs from their specifications instead, so that a program arrives
+together with a proof that it works.
+
+I taught it for three years, 2017 to 2019, as COMP SCI 3EA3 at McMaster University, refining it each time. Here are its
+lectures, exercise sheets, and reference material, for anyone who'd like to learn along.
+
+#+begin_quote
+We should run test cases not to look for bugs, but to increase our confidence in a program we are quite sure is correct;
+/finding an error should be the exception rather than the rule./ ---David Gries
+#+end_quote
+
+** A taste: the program is calculated, not guessed
+:PROPERTIES:
+:CUSTOM_ID: a-taste-the-program-is-calculated-not-guessed
+:END:
+
+Suppose we want =z= to be the minimum of =x= and =y=. That is, we solve for the unknown program =S= in
+#+begin_example
+{ true }  S  { (z ≤ x ∧ z ≤ y) ∧ (z = x ∨ z = y) }
+#+end_example
+
+The goal itself suggests the command /z ≔ x/. When does it work? We /calculate/:
+#+begin_math
+\big((z ≤ x \,∧\, z ≤ y) \;∧\; (z = x \,∨\, z = y)\big)[z := x]
+≡{ Substitution }
+(x ≤ x \,∧\, x ≤ y) \;∧\; (x = x \,∨\, x = y)
+≡{ Reflexivity of ≤ and of =, then simplify }
+x ≤ y
+#+end_math
+
+So we may use /z ≔ x/ precisely when /x ≤ y/ and, by symmetry, /z ≔ y/ precisely when /y ≤ x/. The program wrote itself:
+#+begin_src haskell
+IF x ≤ y ⟶ z ≔ x
+❙  y ≤ x ⟶ z ≔ y
+FI
+#+end_src
+
+[[file:lectures.org::#3ea3-programming-is-planning][Lecture 2]] does this slowly, and has a tool check the resulting C.
+
+** What is this course?
+:PROPERTIES:
+:CUSTOM_ID: what-is-this-course
+:END:
+
+An introduction to programming with added attention to correctness: /Does the algorithm solve the right problem?/
+
+Programming is traditionally taught “inductively”, by watching others. We are
+1. told how certain programming features are executed,
+2. shown some examples, then
+3. asked to develop other programs ---usually different from what we've seen.
+
+The jump from 2 to 3 is unreasonable, and this course mitigates it by teaching how to develop programs from their
+specifications. Roughly put, we use abstract language to form a blueprint of the desired state then, from that, obtain
+executable code. Proof obligations serve as a guide rather than an ‘after the fact’ burden.
+
++ The main theme is the /calculation/ of correct programs.
++ We phrase claims about C programs, and have [[https://frama-c.com][Frama-C]] verify them ---no explicit proofs needed!
++ Along the way we meet the Curry-Howard Correspondence: Programming ≈ Proving.
+
+You'll need some elementary programming and a first encounter with propositional and predicate logic, say from a course
+on discrete mathematics.
+
+** What you'll learn                                              :details:
+:PROPERTIES:
+:CUSTOM_ID: what-youll-learn
+:END:
+
++ Translate English descriptions of program fragments into formal pre- and post-conditions.
++ Calculate with propositional and predicate logic, and with quantifiers in general.
++ Use Hoare logic, and weakest preconditions, to prove partial and total correctness of simple imperative programs.
++ Find loop invariants methodically: delete a conjunct, replace a constant, strengthen the invariant.
++ Derive simple imperative algorithms from their formal specifications.
++ Annotate programs with specifications and assertions, then check them with Frama-C.
++ Know the scope and limitations of automated verification.
+
+** Lectures and exercises
+:PROPERTIES:
+:CUSTOM_ID: lectures-and-exercises
+:END:
+
+These are from Winter 2018. Each lecture's page has what its slides showed along with the notes I spoke from.
+
+The exercises are exceedingly important: they are the only way the material goes “from the head to the fingertips”. Many
+sheets have solutions, folded away; do try before you peek!
+
+| Theme              | Lecture                                         | Exercises     |
+|--------------------+-------------------------------------------------+---------------|
+| Why prove?         | 0. [[file:lectures.org::#3ea3-introduction][Introduction]]                                 | [[file:3ea3-sheet-0.pdf][Sheet 0 (PDF)]] |
+|                    | 1. [[file:lectures.org::#3ea3-why-program-proving][Why Program Proving?]]                         | [[file:3ea3-sheet-1.pdf][Sheet 1 (PDF)]] |
+|--------------------+-------------------------------------------------+---------------|
+| Programs as plans  | 2. [[file:lectures.org::#3ea3-programming-is-planning][Programming is Planning]]                      |               |
+|                    | 3. [[file:lectures.org::#3ea3-programming-vs-coding][Programming vs Coding]]                        |               |
+|--------------------+-------------------------------------------------+---------------|
+| Foundations        | 4. [[file:lectures.org::#3ea3-datatypes][Datatypes]]                                    | [[file:sheets.org::#3ea3-sheet-2][Sheet 2]]       |
+|                    | 5. [[file:lectures.org::#3ea3-expressions][Expressions]], an outline                      |               |
+|                    | 6. [[file:lectures.org::#3ea3-induction][Induction]], an outline                        |               |
+|--------------------+-------------------------------------------------+---------------|
+| Specifying         | 7--9. Writing Specifications, Cohen §4 and §5.3 | [[file:sheets.org::#3ea3-sheet-3][Sheet 3]]       |
+| and assigning      | Procedures as Abstractions, Cohen §5.4.0--5.4.1 |               |
+|                    | The Assignment Statement, Cohen §5.4.2          |               |
+|                    | Weakest Preconditions                           | [[file:sheets.org::#3ea3-sheet-4][Sheet 4]]       |
+|                    | 10. [[file:lectures.org::#3ea3-weakest-preconditions-for-assignment][Weakest Preconditions for Assignment]]        | [[file:sheets.org::#3ea3-sheet-5][Sheet 5]]       |
+|--------------------+-------------------------------------------------+---------------|
+| Choosing           | 11. Calculating Alternatives, Cohen §7.2        |               |
+| and looping        | 12. Properties of Alternatives                  | [[file:sheets.org::#3ea3-sheet-6][Sheet 6]]       |
+|                    | 13. The Iterative Statement, Cohen §5.4.4       |               |
+|--------------------+-------------------------------------------------+---------------|
+| Finding invariants | 14. Developing Invariants, Cohen §9 and §10     | [[file:sheets.org::#3ea3-sheet-7][Sheet 7]]       |
+|                    | 15. Deleting a Conjunct                         | [[file:sheets.org::#3ea3-sheet-8][Sheet 8]]       |
+|                    | 16. [[file:lectures.org::#3ea3-linear-search][Linear Search]]: delete a conjunct            |               |
+|                    | 17. [[file:lectures.org::#3ea3-replacing-constants][Replacing Constants]] by variables            | [[file:sheets.org::#3ea3-sheet-9][Sheet 9]]       |
+|                    | 18. [[file:lectures.org::#3ea3-map-filter-fold-i][Map, Filter, Fold, Part I]]                   |               |
+|                    | 19. [[file:lectures.org::#3ea3-map-filter-fold-ii][Map, Filter, Fold, Part II]]                  | [[file:sheets.org::#3ea3-sheet-10][Sheet 10]]      |
+|                    | 20. [[file:lectures.org::#3ea3-compound-quantifications][Compound Quantifications]]                    |               |
+|                    | 21. [[file:lectures.org::#3ea3-strengthening-invariants][Strengthening Invariants]]                    | [[file:sheets.org::#3ea3-sheet-11][Sheet 11]]      |
+|--------------------+-------------------------------------------------+---------------|
+| All together now   | 22. [[file:lectures.org::#3ea3-generalised-binary-search][Generalised Binary Search]] ([[file:22-Generalised-Binary-Search.pdf][slides]])          |               |
+
+** 2019: the same ideas, with Agda                                :details:
+:PROPERTIES:
+:CUSTOM_ID: 2019-the-same-ideas-with-agda
+:END:
+
+In 2019 we also proved /functional/ programs correct, in Agda, following [[https://plfa.github.io/][Programming Language Foundations in Agda]] (PLFA).
+That year has no slides, but I kept my working files for three of its lectures. Here they are, tidied up, with Agda having
+checked every proof:
+
+1. [[file:lectures-2019.org::#3ea3-constructive-relations][Constructive Relations, in Agda]]: “at most”, as a program and as a type of reasons
+2. [[file:lectures-2019.org::#3ea3-induction-on-programs][Induction on Programs]]: print stars in C, prove it, then abstract to monoids in Agda
+3. [[file:lectures-2019.org::#3ea3-typed-printf-and-bird-lists][A Typed printf, and Bird Lists]]: the type of =printf= is computed from its first argument
+
+The planned schedule had more, which PLFA and Bird's [[https://www.cs.ox.ac.uk/files/3390/PRG69.pdf][Lectures on Constructive Functional Programming]] cover:
+
++ Getting started :: Why prove programs; programming as a goal-directed activity; Hoare logic; Emacs, Frama-C, and Agda.
++ Foundations :: The naturals, in both C and Agda; induction as recursion; relations; equality; logical connectives as type
+  formers; negation and quantifiers; lattices; and general binary search.
++ Theory of lists :: Free theorems, accumulations, Horner's rule, and the maximum segment sum.
++ Sorting :: Bubble, insertion, selection, and merge sort; each in C, then in Agda.
+
+** Reference material
+:PROPERTIES:
+:CUSTOM_ID: reference-material
+:END:
+
++ [[file:ThmList.pdf][Theorem List]] :: Three pages of the laws and heuristics we use. Proving every non-axiom, in a non-circular order, is
+  an /excellent/ exercise!
++ [[file:GCL.h][GCL.h]] :: A C header that lets us write Dijkstra's guarded commands, =IF … FI= and =DO … OD=, directly in C.
++ [[file:GCL-nondeterministic.h][GCL-nondeterministic.h]] :: Its sibling, which picks among the true guards /at random/, as Dijkstra intended.
++ [[file:interactive-way-to-c.org][An Interactive Way to C]] :: My tutorial on learning C with Emacs and Frama-C.
++ Frama-C tutorials ::
+  - Allan Blanchard's [[https://allan-blanchard.fr/publis/frama-c-wp-tutorial-en.pdf][Introduction to C Program Proof Using Frama-C and its WP Plugin]]
+  - [[https://frama-c.com/download/acsl-tutorial.pdf][ACSL Mini-Tutorial]], a quick introduction to get you going
+
+*** Books
+:PROPERTIES:
+:CUSTOM_ID: books
+:END:
+
+The lectures mostly follow “Cohen”.
+
++ “Cohen” :: Edward Cohen, /Programming in the 1990s: An Introduction to the Calculation of Programs/, Springer 1990.
++ “Gries” :: David Gries, /The Science of Programming/, Springer 1981.
++ “Backhouse” :: Roland Backhouse, /Program Construction: Calculating Implementations from Specifications/, Wiley 2003.
++ “Bornat” :: Richard Bornat, /Programming from First Principles/.
++ “Kaldewaij” :: Anne Kaldewaij, /Programming: The Derivation of Algorithms/.
++ “Woodcock & Davies” :: Jim Woodcock and Jim Davies, /Using Z: Specification, Refinement, and Proof/, Prentice Hall 1996.
++ “LADM” :: David Gries and Fred B. Schneider, /A Logical Approach to Discrete Math/, Springer 1993.
+
+** How the course evolved
+:PROPERTIES:
+:CUSTOM_ID: how-the-course-evolved
+:END:
+
+#+attr_html: :width 300 :alt Musa, smiling, with a coffee in hand, among autumn leaves
+#+caption: Your lecturer, as on the original course pages.
+[[file:musa-with-coffee.jpg]]
+
+# The empty @@html:@@ keeps each photo from being a centred figure, whose wide margins would push it below its blurb.
+My thanks to the three teaching assistants, pictured below, who made this course what it was!
+
+#+begin_parallel 70% 30%
+*2017:* We used Backhouse's text. Curtis D'Alves was the teaching assistant. The students rated my teaching 8.8 out of 10,
+with two thirds of them giving a 9 or a 10. As one put it,
+[[https://web.archive.org/web/20220818003400/https://www.cas.mcmaster.ca/~alhassm/3ea3_2018/3ea3_2017_feedback.pdf][“Great course, even better instructor”]].
+
+#+columnbreak:
+#+attr_html: :style width: 100%; max-width: 200px :alt Curtis D'Alves and Musa, smiling in a hallway
+@@html:@@[[file:curtis-2017.jpg]]
+#+end_parallel
+
+#+begin_parallel 70% 30%
+*2018:* We switched to Cohen's text, and I wrote the lectures and sheets above. Tanya Bouman was the teaching
+assistant.
+
+#+columnbreak:
+#+attr_html: :style width: 100%; max-width: 200px :alt Tanya Bouman, smiling
+@@html:@@[[file:tanya-2018.jpg]]
+#+end_parallel
+
+#+begin_parallel 70% 30%
+*2019:* We verified imperative programs with Frama-C /and/ functional ones with Agda, by way of
+[[https://plfa.github.io/][Programming Language Foundations in Agda]]. Mark Armstrong was the teaching assistant. The
+[[https://web.archive.org/web/20190915005112/http://www.cas.mcmaster.ca/~alhassm/][original page]], with its week by week schedule, is archived.
+
+#+columnbreak:
+#+attr_html: :style width: 100%; max-width: 200px :alt Mark Armstrong, smiling
+@@html:@@[[file:mark-2019.jpg]]
+#+end_parallel

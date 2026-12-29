@@ -1,0 +1,5081 @@
+#+title: COMP SCI 3EA3 Lectures
+#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+#+article_style: multiple
+# The lectures of alhassy.com/specifications-and-correctness
+#
+# Every heading here is tagged :DRAFT: only so that the blog's index does not list it. Each is already published, and
+# listed by the course's own index, 3ea3/specifications-and-correctness.org. Do not make any of them a non-draft!
+# A new lecture or sheet joins them: tag it :DRAFT:, give it the :LISTED_BY: below, then link it from that index.
+
+* Lecture 0: Introduction :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-introduction
+:DATE:        <2018-01-04>
+:DESCRIPTION: What does it mean for a program to be correct? A stolen jam, a factorial that never halts, and three tries at specifying sorting.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which
+welcomes students to the class “Specifications and Correctness” by stating
+some formalities for the class followed by an exhibition of what it means to be 
+‘correct (wrt an implementation)’ and that forming a ‘specification’ can be achieved in stages
+by looking for implementations that satisfy the candidate specification but contradict
+implicit intentions that it is missing.
+
+** Style of this class
+:PROPERTIES:
+:CUSTOM_ID: style-of-this-class
+:END:
+
+*** Equational Reasoning
+:PROPERTIES:
+:CUSTOM_ID: equational-reasoning
+:END:
+
+Three characters are suspected of stealing an item, /one/ of them did it; who?
+
+This is a puzzle from /Alice in Puzzle-land: A Carrollian Tale for
+Children Under Eighty/ by Raymond Smullyan.
+
+Paraphrasing Smullyan,
+
+  “How about making us some nice tarts?” the King of Hearts asked the Queen of
+  Hearts one cool summer day.
+
+  “I can't!” shouted the Queen. “A necessary item has been stolen!”
+
+  “Really!” said the King. “This is quite serious! Who stole it?”
+
+  “How do you expect me to know who stole it? If I knew, I would have had it
+back long ago and the miscreant's head in the bargain!”
+
+Well, the King had his soldiers scout around for the missing item, and it was
+found in the house of the March Hare, the Mad Hatter, and the Dormouse.
+All three were promptly arrested and tried.
+
+The puzzles are to deduce the /one/ criminal from what the defendants have to say
+and from any findings of the investigations that found them.
+
+We begin by formalising the candidates of the crime:
++ Declaration: R, H, M : 𝔹
++ Explanation: R ≔ “the R-abbit, the March Hare, stole the item”
++ Explanation: H ≔ “the H-uman, the Mad Hatter, stole the item”
++ Explanation: M ≔ “the M-ouse, the Dormouse, stole the item”
+
+The defendants had the following to say:
+
++ March Hare: “I never stole the jam!”
++ Mad Hatter: “One of us stole it, but it wasn't me!”
++ Dormouse  : “At least one of the others told the truth.”
+
+As subsequent investigation revealed, the March Hare and the Dormouse were
+not both speaking the truth. Who stole the jam?
+
+**** /Calculation is the way to the truth!/
+:PROPERTIES:
+:CUSTOM_ID: calculation-is-the-way-to-the-truth
+:END:
+
+First we formalise what the three said,
++ March Hare: ¬ R
++ Mad Hatter: ¬ H ∧ (R ≢ M)
++ Dormouse  : ¬ R ∨ (R ≢ M)
+
+#+begin_math
+\text{The investigation's findings are the only true things we have}
+≡{ Givens }
+\text{The March Hare and the Dormouse were not both speaking the truth}
+≡{ Introduce notation }
+¬\,(\text{what the Rabbit said is true} \;∧\; \text{what the Mouse said is true})
+≡{ Formalise their speech }
+¬\,\big(¬ R \;∧\; (¬ R \,∨\, (R ≢ M))\big)
+≡{ Absorption }
+¬ ¬ R
+≡{ Double negation }
+R
+#+end_math
+
+Hence the thief is the ~R~-abbit, the March Hare stole the jam.
+
+Our class text, Cohen, promotes the calculational method.
+
+*** Logic
+:PROPERTIES:
+:CUSTOM_ID: logic
+:END:
+
+We will learn to manipulate logical connectives that occur when we program
+---most notably negation ~!, ¬~, conjunction ~&&, ∧~, and disjunction ~||, ∨~---
+with the aim of maintaining correctness of code; e.g.,
+
+#+begin_src haskell
+De Morgan's      : not(this and that) ≈ (not this) or (not that)
+
+Conditional Swap :    if condition     then this else that
+                    ≈ if not condition then that else this
+
+Loop Equalities  : while(this){that} ≈ until(this){that}
+#+end_src
+
+**** The Powerful Loop
+:PROPERTIES:
+:CUSTOM_ID: the-powerful-loop
+:END:
+
+Most problems immediately suggest an /imperative/ solution and so
+we will also look at “the theory of loops”:
+#+begin_example
+  A[0] ⊕ A[1] ⊕ ⋯ ⊕ A[N-1]
+≈
+  (⊕ i : ℤ ❙ 0 ≤ i < N • A[i])
+≈
+  { int total = identity(⊕);
+    for(int i = 0; i < N - 1; i++)
+      total = total ⊕ A[i];
+    return total;
+  }
+#+end_example
+
+E.g., [[https://en.wikipedia.org/wiki/Summation#Capital-sigma_notation][Σ]], [[https://simple.wikipedia.org/wiki/Product_(mathematics)][Π]], [[https://en.wikipedia.org/wiki/Universal_quantification][∀]], [[https://en.wikipedia.org/wiki/Existential_quantification][∃]] are instances of this exact [[https://simple.wikipedia.org/wiki/Logical_quantifier][construction]].
+
+*** Curry-Howard Correspondence
+:PROPERTIES:
+:CUSTOM_ID: curry-howard-correspondence
+:END:
+
+As hinted in the previous slides, mathematics and programming are closely related.
+
+[[https://en.wikipedia.org/wiki/Curry%E2%80%93Howard_correspondence#General_formulation][*The Curry-Howard Correspondence*]] Proof ≈ Program!
+
+For example, a proof of a proposition /p ⇒ q/ is a method, or program,
+that given a proof of /p/ returns a proof of /q/.
+
+Such proofs are known as /constructive proofs/ and are rather popular in
+the theory of computation ---recall /COMP SCI 3TC3 (2MJ3), and also 2FA3/.
+
+** Showing that factorial works
+:PROPERTIES:
+:CUSTOM_ID: showing-that-factorial-works
+:END:
+
+*** Fact-what?
+:PROPERTIES:
+:CUSTOM_ID: fact-what
+:END:
+
++ How many ways can /n/ people stand in a line?
+  - Let ~fact n~ be the number of such ways.
+
++  Since there is only one way for 0 people to stand in a line ---the empty line---, we can take
+  ~fact 0 ≔ 1~.
+
++ The number of ways to line up /n + 1/ people is the same as picking one of them to be at the front
+  and then lining up the remaining people, hence we take as axiom ~fact (n + 1) ≔ (n + 1) · fact n~
+
+  For example, the number of ways to order three people in a line to get ice cream is ~3 ! = 3 · 2 · 1 · 1 = 6~; as one can easily verify by listing the possible orderings. More generally, the factorial of a number is the product of all positive integers less than or equal it.
+
++ The ~fact~ operation is known as the “factorial function” and usually denoted ~n ! = fact n~.
+ By its intended interpretation, it is only sensible for non-negative integers. Moreover, we could not even extend the definition to negative integers! Indeed, if we allowed /n = -1/, for example, in the definitions then we would obtain the contradiction
+  \[ 1 = 0! = (-1 + 1)! = (-1 + 1) · (-1) ! = 0 · (-1) ! = 0 \]
+
+*** The obvious implementation
+:PROPERTIES:
+:CUSTOM_ID: the-obvious-implementation
+:END:
+
+A ~C~ transliteration of the definition of factorial,
+#+begin_src c
+int fact(int n){
+  if (n == 0) return 1;
+  else        return n * fact( n - 1 );
+}
+#+end_src
+#+begin_src c
+// Pop-quiz: Why doesn't this work?
+int fact(int n){
+  return if (n == 0) 1 else n * fact( n - 1 );
+}
+#+end_src
+
+By inspecting the code fragment, it is clear that this *implementation* satisfies the aforementioned
+*specification*: /fact 0 = 1 ∧ fact (n + 1) = (n + 1) · fact n/.
+
+Hence, our code is correct!
+
+Or is it!
+
+*** Another implementation
+:PROPERTIES:
+:CUSTOM_ID: another-implementation
+:END:
+
+The specification also suggests:
+
+#+begin_src c
+int fact(int n){
+  if (n == 0) return 1;
+  else        return fact( n + 1 ) / ( n + 1 );
+}
+#+end_src
+
+By applying division to the specification /fact 0 = 1 ∧ fact (n + 1) = (n + 1) · fact n/,
+we arrive at an equivalent form /fact 0 = 1 ∧ fact n = fact (n + 1) / (n + 1)/ which immediately
+gives rise to this other implementation.
+
+The first time I saw this alternative implementation was in Mills.
+
++ This program also satisfies the specification.
+
++ However, it is clearly not going to terminate for non-zero values.
+
++ So adherence to an axiomatisation of a function is not enough for a correct implementation.
+
++ We also need termination!
+
+*** The purpose of this class
+:PROPERTIES:
+:CUSTOM_ID: the-purpose-of-this-class
+:END:
+
+A program is a /correct implementation of/ an axiomatisation precisely when it adheres
+  to the axiomatisation ---“is partially correct”--- and any execution of the code on valid
+  input will eventually terminate.
+
+“Programming” is defined here as the /calculation of a solution ~S~ to a problem ~R~ in setting G/.
+This is denoted ~{G} S {R}~ ---The middle part is code, the outer parts are formulae called [[https://en.wikipedia.org/wiki/Assertion_(software_development)][assertions]].
+
+Correctness is usually proved by showing that the correct value is returned /if the code halts,/
+and separately showing that the code will halt.
+
+That is,
++ Definition, /Correct ≡ PartiallyCorrect ∧ Terminating/
++ Claim, /Correct ≡ (Terminating ⇒ PartiallyCorrect) ∧ Terminating/
+
+Convince yourself of the claim ---later we will actually prove this using “Strong Modus Ponens”!
+
+** Specifying a sorting algorithm
+:PROPERTIES:
+:CUSTOM_ID: specifying-a-sorting-algorithm
+:END:
+
+*** A first attempt at specification
+:PROPERTIES:
+:CUSTOM_ID: a-first-attempt-at-specification
+:END:
+
+Solve for a program /S/ in the equation
+
+#+begin_src c
+{ A[0..N-1] array of ints }  S  { A[0] ≤ … ≤ A[N-1] }
+#+end_src
+
+If this is what is /means/ to sort, then we have a linear-time algorithm!
+
+#+begin_src c
+int S(int A[], int N)
+{
+  for (int i = 0 ; i < N ; i++)
+    A[i] = 0;
+}
+#+end_src
+
+A “bad” implementation /or/ a “bad” specification?
+
+The implementation /satisfies/ the specification and so it's “correct”.
+
+It is “bad” in that we likely do not want to discard the values of our array
+when sorting it!
+
+*** A second attempt at specification
+:PROPERTIES:
+:CUSTOM_ID: a-second-attempt-at-specification
+:END:
+
+Solve for a program /S/ in the equation
+#+begin_example
+{ A[0..N-1] array of ints }
+  S
+{ A[0] ≤ … ≤ A[N-1] ∧ value-set (old A) ≈ value-Set A }
+#+end_example
+
+We can discard duplicates and value-sets remain the same!
+
+#+begin_src c
+#define SWAP(x, y) { typeof(x) temp = x; x = y; y = temp; }
+
+int S(int A[], int N)
+{
+  // Duplicates becomes A[0]
+  for(int i = 0; i < N; i++)
+    for(int dup = i + 1; dup < N; dup++)
+      if (A[i] == A[dup]) A[dup] = A[0];
+
+  // Now sort this altered array.
+  bool hasInversions = true;
+  while (hasInversions)
+  {
+    hasInversions = false;
+    for (int i = 0 ; i+1 != N ; i++)
+        if(A[i] > A[i + 1])
+          { hasInversions = true; SWAP(A[i], A[i+1]); }
+  }
+}
+#+end_src
+
+This algorithm takes /[-1, 99, 88, 99, 77, 88]/ to /[-1, -1, -1, 77, 88, 99]/.
+
+It seems /sets/ are not the right level of abstraction.
+
+*** A third attempt at specification
+:PROPERTIES:
+:CUSTOM_ID: a-third-attempt-at-specification
+:END:
+
+Solve for a program /S/ in the equation
+#+begin_example
+{ A[0..N-1] array of ints }
+  S
+{ A[0] ≤ … ≤ A[N-1] ∧ value-bag(old A) ≈ value-bag A }
+#+end_example
+
+#+begin_src c
+// inversion  ≈  elements that are out of order
+// I.e., there's some i with A[i] > A[i + 1]
+int S(int A[], int N)
+{
+  bool hasInversions = true;
+  while (hasInversions)
+  {
+    hasInversions = false; // Since the for-loop may never be run.
+    for (int i = 0 ; i < N-1 ; i++)
+        if(A[i] > A[i + 1])
+          { hasInversions = true; SWAP(A[i], A[i+1]); }
+  }
+} // We “bubble” the values into the correct order ;-)
+#+end_src
+
+A /bag/ is also known as a multiset.
+  -  It is like a set in that order does not matter, but it maintains duplicates
+     ---like a list.
+  - The bag ⦃ 1, 1, 2 ⦄, the set { 1 , 1 , 2 }, and the list [ 1 , 1 , 2]
+    are all different.
+    * ⦃ 1, 1, 2 ⦄ ≈ ⦃ 1, 2, 1 ⦄ since order does not matter for bags.
+    * { 1,  1, 2 } ≈ { 1, 2 }   since multiplicity does *not* matter for sets.
+    * [ 1 , 1 , 2] ≠ [ 1 , 2 , 1] ≠ [1 , 2] since order and multiplicity matter for lists.
+
+In the above code-block, we may be /tempted/ to replace the inner ~if~ with
+#+begin_src c
+         hasInversions = (A[i] > A[i+1]);
+         if (hasInversions) SWAP(A[i], A[i+1]);
+#+end_src
+
+However, if the last pair in the list are not an inversion, then it claims that we are done working
+when this is not necessarily true. For example, at iteration /i ≈ N-2/, if our array looks like
+/A = [-1, -1, 77, -1, 88, 99 ]/ then since /88 ≈ A[N-2] ≤ A[N-1] ≈ 99/ we have that the ~for~
+loop sets ~hasInversions~ to ~false~ and terminates, then the ~while~ loop also terminates yielding
+a non-sorted array.
+
+In this class, we will cover /equations/ between code fragments that allow us to rewrite code more
+succinctly, clearly, or efficiently all the while maintaining semantics.
+  + /“Correctness-preserving transformations”./
+
+--------------------------------------------------------------------------------
+
+[[file:lectures.org::#3ea3-why-program-proving][Lecture 1: Why Program Proving?]] →
+
+
+* Lecture 1: Why Program Proving? :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-why-program-proving
+:DATE:        <2018-01-08>
+:DESCRIPTION: Why bother proving programs correct? Sunken ships, exploding rockets, and replies to the usual objections.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to answer
+“Why prove algorithms correct?”
+“Why should we bother with formal proofs for the correctness of our code?”
+
+We recall some disasters resulting from bugs in software, mention the mathematical-based
+approach to programming, reply to common objections, and end with a reminder that
+judicious use of testing cannot be overestimated.
+
+** Consequences of a Traditional Approach
+:PROPERTIES:
+:CUSTOM_ID: consequences-of-a-traditional-approach
+:END:
+
+*** Learning by watching others perform
+:PROPERTIES:
+:CUSTOM_ID: learning-by-watching-others-perform
+:END:
+
+Programming is often taught by “induction”: We are
+
+1. told how certain programming features are executed,
+2. shown some examples,
+3. asked to develop other programs ---usually different from what we've seen.
+
++ The jump from 2 to 3 is unreasonable.
+  - It is mitigated by teaching to develop programs from their specifications.
+
+*** “Guess and Check”-Driven Development
+:PROPERTIES:
+:CUSTOM_ID: guess-and-check-driven-development
+:END:
+
++ /I’ve written some code, so now let me test it and make patches as needed./
+ - ( The other way around is known as: Test Driven Development. )
+
++ *Scary*
+   What if a civil engineer proposed building a bridge by
+   trial-and-error?
+
+#+begin_quote
+We should run test cases not to look for bugs, but to
+increase our confidence in a program we are quite sure is
+correct; finding an error should be the exception rather
+than the rule. ---David Gries
+#+end_quote
+
+*** The Vasa Disaster
+:PROPERTIES:
+:CUSTOM_ID: the-vasa-disaster
+:END:
+
+A 1628 Swedish warship sank on her maiden voyage after only a
+meagre 1300 meters into the harbour; 53 lives were lost in the
+disaster.
+
+Why?
++ Ever changing requirements by the king
++ Lack of /specifications/ by the ship builder
++ Lack of /explicit design, scientific calculation/ of the ship's
+  stability, by subcontractors
++ /Test/ outcome was not followed by a certain admiral
+
+It may interest you to look into:
+[[http://faculty.up.edu/lulay/failure/vasacasestudy.pdf][Why The Vasa Sank: 10 Lessons Learned]]
+  - Google “The Vasa: A Disaster Story with Software Analogies” and “Why
+    the Vasa Sank: 10 Problems and Some Antidotes for Software Projects.”
+
+*** The Ariane 5 Disaster
+:PROPERTIES:
+:CUSTOM_ID: the-ariane-5-disaster
+:END:
+
+A 1996 rocket explodes 37 seconds into maiden voyage, resulting in a $500 million dollar loss.
+No injury in the disaster.
+
+Why?
++ caused by an overflow in the conversion from a 64-bit floating point number
+  to a 16-bit signed integer.
+  - *Run time error!* Overflow and out of range!
++ The faulty program worked fine for Ariane 4 and as such *not tested* for Ariane 5.
+
+This is covered further in the following brief article:
+[[https://web.archive.org/web/20250910043407/http://www.cas.mcmaster.ca/~baber/TechnicalReports/Ariane5/Ariane5.htm][The Ariane 5 explosion as seen by a software engineer]]
+
+*** Bugs Happen At Home too!
+:PROPERTIES:
+:CUSTOM_ID: bugs-happen-at-home-too
+:END:
+
+[[https://en.wikipedia.org/wiki/Northeast_blackout_of_2003][2003 blackout in the American North-East]]
+
++ Over 100 deaths
++ Impacted Ontario, where we live, as well as parts of the United States
++ An alarm that should have been triggered never went off
+  - Had it gone off, the result would have been a manageable local blackout
+  - *Race Conditions*
+
+*** What is a “Blue Print”?
+:PROPERTIES:
+:CUSTOM_ID: what-is-a-blue-print
+:END:
+
+It seems the failures needed some guidance, such as a “blue print”
+---a representation of the system we want to build.
+
+Such representations
+
++ lack a basis :: One cannot “test drive” a blueprint of a car; but
+
++ they permit reasoning :: about the future system during its design
+   - Defining and calculating its behaviour ---what it does ---and
+     incorporating constraints ---what it must not do; recall our
+     sorting algorithm that ignored repetitions.
+
+Unsurprisingly, blueprints are important ---or so say the professionals!
+
+A proponent of the “blueprints” idea is Jean-Raymond Abrial;
+it may be of interest to look at [[http://wiki.event-b.org/index.php/Event-B_Language][His slides for formal methods]].
+
+*** Looking forwards
+:PROPERTIES:
+:CUSTOM_ID: looking-forwards
+:END:
+
+#+begin_quote
+While the goal of absolute certainty in program correctness is elusive, we can develop methods and
+techniques for reducing errors and avoiding such unfortunate circumstances. ---Michael Soltys
+#+end_quote
+
+** The Scientific Approach
+:PROPERTIES:
+:CUSTOM_ID: the-scientific-approach
+:END:
+
+*** Science vs Art
+:PROPERTIES:
+:CUSTOM_ID: science-vs-art
+:END:
+
+David Gries reminds us that
+
++ The term /science/ denotes a department of practical work which depends on the knowledge
+  and conscious application of principles; an art, on the other hand, being understood to require
+  merely knowledge of traditional rules and skill acquired by habit.
+
++ Programming began as an art, and sadly even today people learn only by watching others perform
+  ---a lecturer or a friend--- and through habit, with little direction as to the principles
+  involved.
+
+The scene has improved with Industry's general adoption of [[https://en.wikipedia.org/wiki/Software_design_pattern][“software design patterns”]].
+
+*** Programming is a rigorous, mathematical discipline
+:PROPERTIES:
+:CUSTOM_ID: programming-is-a-rigorous-mathematical-discipline
+:END:
+
++ Learning programming, as a science, does require a penchant for discrete mathematics and the will
+  to try something new.
+
++ New formalisms are always frightening.
+
++ This formalism is not only helpful, but indispensable.
+
++ Programming is presented as a branch of mathematics, in which logic is an indispensable tool.
+  - We will use [[http://calccheck.mcmaster.ca/][CalcCheck]].
+
+Eric Hehner:
+#+begin_quote
+A student who wished to learn computer programming
+asked me for advice on two courses to take. One was
+more mathematical than the other, and he did not like
+Mathematics. Since he was a pianist, I asked him *which course one should take to become a composer, if one does not like music.*
+#+end_quote
+
+*** Program proving leads to good habits
+:PROPERTIES:
+:CUSTOM_ID: program-proving-leads-to-good-habits
+:END:
+
+Those who know how to program, but with “bad habits”, do not typically respond to exhortations about
+“good programming style”.
+
++ They /do/ respond to the challenge /Can you prove that your program has such-and-such a property?/
+  - Does it terminate? Does it produce certain side effects? Does it leave certain variables unchanged?
+
++ Then they learn quickly to adopt habits which lead to provable programs.
+
++ These habits are mostly the ones which we call “good style”.
+
+Bornat believes this to be the case and his text is a delight.
+
+** Objections
+:PROPERTIES:
+:CUSTOM_ID: objections
+:END:
+
+*** “That's Slow!”
+:PROPERTIES:
+:CUSTOM_ID: thats-slow
+:END:
+
+#+begin_quote
+It’s always been “We can’t do it that way. It would be too slow.”
+You know what’s slow? Spending all day trying to figure out why
+it doesn’t work. That’s slow. That’s the slowest thing I know.
+---Paul Phillips, [[https://www.youtube.com/watch?v=TS1lpKBMkgg][in a talk]]
+#+end_quote
+
+*** “It only works in the small!”
+:PROPERTIES:
+:CUSTOM_ID: it-only-works-in-the-small
+:END:
+
+Most of our programs will be for small, albeit complex, problems; but this is not an appropriate
+argument for ignoring this approach. Since every large program consists of many small programs,
+/One cannot learn how to write large programs effectively until one has learned to write small ones
+effectively./
+
++ Indeed, most programmers have trouble developing even small programs.
+  - Ask an average programmer if they could /develop/ an implementation of binary search confidently.
+
++ It's actually a plus:
+#+begin_src haskell
+Small
+  → Accessible & Convenient
+      → Many Users
+          → Any Bugs Or Flaws Are Fixed
+              → Trustworthy!
+#+end_src
+
++ Programming in the small :: Small, trusted, parts tend to be more general than large parts which have more constraints and so tend to be more specific.
+
+  -  This’ more than adequate since a large program is composed of small trusted/correct,
+     reusable parts. ( Recursion! )
+  -  [[http://www.johndcook.com/blog/2008/11/11/errors-in-math-papers-not-a-big-deal/][John Cook]] has some articles on how lemmas, or ‘small programs’, tend to be used more often
+     than larger programs, or ‘major theorems’.
+
++ Gries insists that
+  a formal approach often leads to shorter, clearer, /correct/ programs in the same amount of time.
+  It also leads to a different frame of mind, in that one becomes more careful about definitions of
+  variables, about style, about clarity.
+
+*** “It requires a PhD!”
+:PROPERTIES:
+:CUSTOM_ID: it-requires-a-phd
+:END:
+
++ Completely false! Familiarity with the propositional and predicate calculi suffices for many tasks.
+  - [[http://www.cs.toronto.edu/~hehner/BAUA.pdf][Eric Hehner argues that Boolean Algebra is far simpler than number algebra!]]
+
++ Many proof of correctness obligations are so straightforward that they can be proved with an
+  off-the-shelf automatic theorem prover.
+
+Such systems merely require guidance, in the form of
+special comments, for the non-trivial obligations: The pre- and post-conditions, as well as
+loop-invariants and bound functions.
+
++ We will be making use of [[https://frama-c.com][Frama-C]] ---a FRAmework for Modular Analysis of C programs.
+  - It will allow us to write and check specifications until we learn enough
+    logic to do so ourselves.
+
+*** Other Stereotypical Criticisms
+:PROPERTIES:
+:CUSTOM_ID: other-stereotypical-criticisms
+:END:
+
++ The old ways are good enough,
++ The new ways are no better and too difficult for realistic situations,
++ The “real world” does not care about proofs.
+
+Typically, these objections come from people that don't master the techniques they object to.
+
+** Testing
+:PROPERTIES:
+:CUSTOM_ID: testing
+:END:
+
+*** Testing will always be necessary
+:PROPERTIES:
+:CUSTOM_ID: testing-will-always-be-necessary
+:END:
+
+Even though we can become more proficient in programming, we will still make errors, even if only of
+  a syntactic nature ---typos. We are only human.
+
+What could go wrong with a proof?
+
+Unless you’re using a proof checker: a lot can go wrong!
+
++ Your implementation and your properties are inconsistent!
++ The statement you wish to prove is too strong or too weak!
++ You have a /bug/ in your proof!
+
++ Proofs are for an idealised machine! Testing can reveal limitations
+  of a particular machine!
+  - Recall that Ariane 5 disaster!
+
+*** Testing vs Proof
+:PROPERTIES:
+:CUSTOM_ID: testing-vs-proof
+:END:
+
++ Testing :: executing the program on *selected inputs* and comparing the result
+       with the expected result
+
++ Proof :: an argument that the program works as expected for *all inputs*.
+
+**** Believe me or do you want a machine-checked argument?
+:PROPERTIES:
+:CUSTOM_ID: believe-me-or-do-you-want-a-machine-checked-argument
+:END:
+
+Get the following program to check by executing ~frama-c-gui -wp code1.c~ at the command line
+---where ~code1.c~ is the name of the code fragment.
+#+begin_src c
+// Type agnostic swap operation
+#define swap(x, y) { typeof(x) temp = x; x = y; y = temp; }
+
+// How out of order are x and y?
+#define inversionCount(x, y) (*x > *y)? 1 : 0
+#+end_src
+
+#+begin_src c
+/*@ requires \valid(x) && \valid(y);
+    ensures *x <= *y;
+*/
+void whatDo(int *x, int *y)
+{
+  /*@ loop assigns *x, *y;
+      loop variant inversionCount(x, y);
+  */
+  while(*x > *y)
+    swap(*x, *y);
+}
+#+end_src
+
++ Would you believe me if I said this program sets /x/ to the minimum?
++ *Testing* If /x, y ≈ 99, -10/ initially then we /expect x, y ≈ -10, 99/ after execution.
++ *Proof* [Frama-C Checked Specification]
+  In this approach, we are /guaranteed/ that /x/ will /always/ be the
+  minimum.
++ Notice that this is [[file:lectures.org::#3ea3-introduction][the sorting algorithm of the previous lecture]]
+in the case that the array sequence
+has length 2! Moreover it shares the same problem: Our specification is too weak.
+
+Recall that ~int *p~ means that ~p~ is a pointer to an integer value and ~*p~ is the integer-value
+being pointed to. Pointers allow us to alter state of variables being passed around.
+
+Compare this rendition with that of /maximum/ code-fragment of the ACSL Mini-Tutorial §3.
++ We are using a loop rather than a conditional and so we placed a termination clause
+  which indicates that the number of out of order elements is reduced by each iteration.
++ If we replace ~while~ with ~if~ and remove the ~loop~ clauses, ~frama-c~ will accept the resulting
+  program.
+
+The code, as presented, has unnecessary noise ---the stars, among other things--- and we will,
+later-on, switch to a more elegant programming /notation/.
+
+*** Specifications for Testing
+:PROPERTIES:
+:CUSTOM_ID: specifications-for-testing
+:END:
+
+Testing
+
++ increases confidence,
++ may show existence of bugs, but
++ it does not show non-existence of bugs.
+
+Requirements can be turned into very specific test cases and
+specifications give a range of possibilities to be tested against.
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-introduction][Lecture 0: Introduction]] \\
+[[file:lectures.org::#3ea3-programming-is-planning][Lecture 2: Programming is Planning]] →
+
+
+* Lecture 2: Programming is Planning :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-programming-is-planning
+:DATE:        <2018-01-09>
+:DESCRIPTION: Programming is a goal-directed activity: we calculate a program from what it should achieve.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to
+define what it means to ‘program’.
+
+The exposition mainly follows Bornat and Gries.
+
+#+begin_quote
+The activity of programming is the activity of solving a specification for its unknown,
+where this unknown is called a /program/. Programs are formulae of a certain shape.
+
+---Edward Cohen
+#+end_quote
+
+** Programming is Planning
+:PROPERTIES:
+:CUSTOM_ID: programming-is-planning
+:END:
+
+*** Programming is a special sort of reasoning
+:PROPERTIES:
+:CUSTOM_ID: programming-is-a-special-sort-of-reasoning
+:END:
+
+#+begin_quote
+A /program/ (of instructions) is nothing more than a /plan/ (of future action.)
+ ---Richard Bornat
+#+end_quote
+
++ Once you have a fixed goal you can make a plan.
+Suppose that you have time to make a plan of your actions in the year ahead;
+that you have found a way to write it down economically; that the plan would be useful when you made it. Before you can start to make a plan you need a /goal/ ---something you want to achieve which is sufficiently important to make the effort of planning worthwhile.
+
++ You can only know that a plan is failing if you notice that it isn't moving towards its goal.
+Termination!
+
++ *Refinement Principle*
+  It is essential to know the goal when making a plan, checking a plan for mistakes or re-making
+  a plan so as to avoid mistakes you have found.
+
+*** Preference of Assertions over Manual Checks
+:PROPERTIES:
+:CUSTOM_ID: preference-of-assertions-over-manual-checks
+:END:
+
++ *Assertions Principle* If the agent who is following a plan doesn't know the goal then they can never know whether the plan has gone awry, or not, and they must follow it blindly.
+An agent who knows the goal of a plan might be trusted to replan if the original plan goes awry.
+But what if an agent isn't told or cannot understand the goal of a plan? How will such an agent behave
+if the plan steers away from the goal? Like a machine, or robot, she/he/it will continue to follow
+the plan no matter how absurd the consequences seems to those who know or understand the goal.
+
++ It isn't necessary to communicate the purpose of a plan to the machine because it need not check   whether the outcome of the plan corresponds to your purpose. You make such a communication for yourself.
+
++ *Traditional Programming*
+  Use ~if-then-else-fi~ conditionals to make sure things are going according to plan.
+
+  - This is not only inefficient but renders code unreadable with many fault-checks paired with
+    abortions; e.g. ~if(givenObject == NULL) System.exit(-1); else ...doActualWorkHere...~.
+
+    Due to the given ubiquity of such fault-tests, imperative languages have introduced
+    special operators to handle them, so-called [[https://en.wikipedia.org/wiki/Elvis_operator][Elvis Operators]].
+
+    In-contrast, functional languages, such as Haskell, do not need any exceptional built-in
+    operators to handle such scenarios. They handle them directly by providing syntactic-sugar
+    for all the fault-check piping in an interface called a /Monad/.
+
++ *[[https://en.wikipedia.org/wiki/Design_by_contract][Design by Contract]]* Use assertions to make sure things are going according to plan.
+
+  - These appear as a form of /machine-checkable comments(!)/
+    that flow naturally
+    with the program logic and can be “turned off” if extreme efficiency is needed.
+
+*** How are algorithms judged?
+:PROPERTIES:
+:CUSTOM_ID: how-are-algorithms-judged
+:END:
+
+#+begin_quote
+Programming is the discipline of designing efficient algorithm that meet their specifications.
+---Anne Kaldewaij
+#+end_quote
+
++ Correctness :: Does the algorithm solve the right problem?
+
++ Performance :: How fast does the algorithm run, and how much space does it use?
+
+Quality is judged by
+ + providing test inputs, or
+ + tracing execution patterns,
+ + supplying formal proofs.
+
+To be sure of the correctness of a program one /has/ to prove that it meets /its/ specification.
+
+We have already discussed the importance of testing to increase confidence,
+we will use an operational interpretation to motivate formal semantics
+for program constructs that can be used to provide rigorous proofs.
+
+As discussed in the [[file:lectures.org::#3ea3-why-program-proving][previous lecture]],
+neither tracing nor testing can guarantee the absence of errors.
+
+*** A fancy-name for checking a guess
+:PROPERTIES:
+:CUSTOM_ID: a-fancy-name-for-checking-a-guess
+:END:
+
++ *Verification* Program-proving /after/ an algorithm is written.
++ Difficult even for the designer of the algorithm.
++ Programmers regard it a waste of time and prefer other interesting problems.
++ Major reason for neglect of formal methods by the software community.
+
+Sometimes verification is necessary ---it might be unrealistic to re-develop a system.
+
+*** Hand-in-Hand: Proofs and Programming
+:PROPERTIES:
+:CUSTOM_ID: hand-in-hand-proofs-and-programming
+:END:
+
+Recall the [[https://en.wikipedia.org/wiki/Curry%E2%80%93Howard_correspondence][Curry-Howard Correspondence]]!
+
++ *Dijkstra & friends* A program and its correctness proof are constructed hand in hand
+  - Thereby making a posteriori program verification superfluous.
+
++ We play a game with the symbols until a desired game-state occurs.
+
+  - The proof rules (semantics) of the program notation provide the guidelines for construction of     algorithms from specification.
+
+    The correctness of a program obtained in this way is implicit: Following the rules of the game it  is impossible to construct an incorrect algorithm. With the introduction of this method of programming it also becomes possible to reason about programs in a non-operational way!
+
+  - To a large extent programs are derived from their specification by means of formula manipulation.
+
+     The calculations that lead to the algorithm are carried out in small steps, so that each  individual step is easily verified. In this way, the design decisions become manifest. Such decisions  are based on several considerations, such as efficiency, simplicity, and symmetry. This method does  not only help us in finding a solution, but it can also yield new solutions that are often quite  surprising.
+
++ /Program derivation is not mechanical!/
+  - It is a challenging activity and it requires creativity.
+  - This way of programming shows where the creativity comes in.
+
+*** Programming is Theorem Proving
+:PROPERTIES:
+:CUSTOM_ID: programming-is-theorem-proving
+:END:
+
+Recall the [[https://en.wikipedia.org/wiki/Curry%E2%80%93Howard_correspondence][Curry-Howard Correspondence]]!
+
+For us, *a program together with its specification is viewed as a theorem.*
+
+- The theorem expresses that the program satisfies the specification.
+- Hence, all programs require proofs (as theorems do!)
+
+- We shall derive programs according to their specification in a constructive way, such that
+  program development and correctness proof go hand in hand.
+
+#+begin_src haskell
+Var vs; {G} s {R}
+#+end_src
+
+  Execution of ~s~ starting in a state satisfying /G/ terminates in a state satisfying /R/
+
+  - Where we can only mutate variables ~vs~, which define the “state space”.
+
+How the precondition, or initial state, has been established is irrelevant.
+
+** Remember the need for proof
+:PROPERTIES:
+:CUSTOM_ID: remember-the-need-for-proof
+:END:
+
+*** Proof versus test-case analysis
+:PROPERTIES:
+:CUSTOM_ID: proof-versus-test-case-analysis
+:END:
+
+/Test-driven development/: Based on a few examples of what the program is to do, a program is developed.
+
+ - More test cases are then exhibited ---and perhaps run--- and the program is modified to take the
+   results into account.
+ - This process continues, with program modification at each step, until it is believed that
+   enough test cases have been checked.
+
+*** Programming in the small
+:PROPERTIES:
+:CUSTOM_ID: programming-in-the-small
+:END:
+
++ The ability to develop small programs is a /necessary/ condition for developing large ones.
+
++ Although it is seldom sufficient.
+
++ /Software engineering/ requires teams, agile, version control, and an array of other tool-chains
+    and methodologies.
+
+**** A bit of arithmetic
+:PROPERTIES:
+:CUSTOM_ID: a-bit-of-arithmetic
+:END:
+
+Suppose a program consists of /n/ small components ---i.e., procedures, classes---
+each with probability /p/ of being correct.
+
++ Then the probability of that the whole program is correct is at most /pⁿ/.
++ We want /pⁿ/ to be close to /1/ , that is /pⁿ ~ 1/,
++ Since /n/ will usually be large in even small programs,
++ To have any hope that the program is correct requires /p/ to be very very close to 1.
+
+#+begin_math
+p^n \;\sim\; 1
+⇐{ Injectivity of logarithms }
+\log p^n \;\sim\; \log 1
+≡{ Log properties }
+n · \log p \;\sim\; 0
+⇐{ $n$ is usually large }
+\log p \;\sim\; 0
+≡{ Log properties }
+p \;\sim\; 1
+#+end_math
+
+For example, a program with 10 components, each of which has at most a 95% of being correct
+  has less than a 60% chance of being correct, while a program with 100 such components has less
+  than a .6% chance of being correct!
+
+*** Warning
+:PROPERTIES:
+:CUSTOM_ID: warning
+:END:
+
++ Even though the emphasis is on proofs of correctness, errors will occur.
+
++ Errors in mathematical proving are well-documented and program proving is no exception.
+
+#+begin_quote
+  The wise programmer develops a program with the /attitude/ that a correct program can and will
+  be developed, provided enough care is used, and then tests it thoroughly with the /attitude/
+  that it must have a mistake in it.
+#+end_quote
+
+#+begin_quote
+*(Meta)Principle* Never dismiss as obvious any fundamental principle, for it is only through /conscious application/ of such principles that mastery will be achieved. ---Gries
+#+end_quote
+
+  + Ideas may be simple and easy to understand, but their application may require effort.
+
+  + Recognising a principle and applying it are two different things.
+
+Simply reading and listening to lectures on program development can only teach /about/ the method;
+in order to learn how to use it, direct involvement is necessary.
+
+** Programming as a Goal-Oriented Activity
+:PROPERTIES:
+:CUSTOM_ID: programming-as-a-goal-oriented-activity
+:END:
+
+Compare the resulting code here with that of the [[file:lectures.org::#3ea3-why-program-proving][previous lecture]].
+
+*** Finding the minimum
+:PROPERTIES:
+:CUSTOM_ID: finding-the-minimum
+:END:
+
++ Write a program that, given fixed integers /x/ and /y/, sets /z/ to their minimum.
+
++ That is, we solve for ~S~ in
+  #+begin_src haskell
+  { True } S { z = x ↓ y }
+  #+end_src
+
+*** Our Guiding Mantra
+:PROPERTIES:
+:CUSTOM_ID: our-guiding-mantra
+:END:
+
+#+begin_quote
+*Principle*
+  A program and its proof should be developed hand-in-hand, with the /proof/ usually leading
+  the way.
+#+end_quote
+
++ It is just too difficult to prove an already existing program correct, and
++ It is far better to use the proof-of-correctness ideas throughout the
+   programming process for insight.
+
+*** Can't work with what you don't know
+:PROPERTIES:
+:CUSTOM_ID: cant-work-with-what-you-dont-know
+:END:
+
+#+begin_quote
+*Clarity Principle*
+Before attempting to solve a problem, make absolutely sure you know what the problem is.
+#+end_quote
+
++ We replace minimum, ↓, with its definition.
+  - Without knowing what minimum means one cannot write the program!
+
++ The minimum is a lower bound and is one of the arguments.
+#+begin_example
+   z = x ↓ y
+≡
+   (z ≤ x ∧ z ≤ y) ∧ (z = x ∨ z = y)
+#+end_example
+
+*** Commands suggest themselves
+:PROPERTIES:
+:CUSTOM_ID: commands-suggest-themselves
+:END:
+
+What command could possibly be executed in order to achieve the
+state /(z ≤ x ∧ z ≤ y) ∧ (z = x ∨  z = y)/?
+
+The post-condition suggests two possibilities!
+
++ To achieve /z = x/ we assign /x/ to /z/.
+
+    This reduces the postcondition to /x ≤ y/
+    and so such an assignment will solve the problem ~if~ we have
+    this intermediary goal.
+
+#+begin_math
+\def\true{\mathsf{true}}
+\def\false{\mathsf{false}}
+\text{“command } z := x \text{ establishes the post-condition”}
+≡{ Formalise; this particular step is called ‘weakest precondition’ }
+\big((z ≤ x \,∧\, z ≤ y) \;∧\; (z = x \,∨\, z = y)\big)[z := x]
+≡{ Substituting occurrences of $z$ with $x$ }
+(x ≤ x \,∧\, x ≤ y) \;∧\; (x = x \,∨\, x = y)
+≡{ Reflexivity of ≤: Everything is at most itself }
+(\true \,∧\, x ≤ y) \;∧\; (x = x \,∨\, x = y)
+≡{ Identity of conjunction, $\true ∧ p ≡ p$, c.f. $1 × a = a$ }
+x ≤ y \;∧\; (x = x \,∨\, x = y)
+≡{ Reflexivity of =: Everything is equal to itself }
+x ≤ y \;∧\; (\true \,∨\, x = y)
+≡{ Zero of disjunction, $\true ∨ p ≡ \true$, c.f. $∞ + a = ∞$ }
+x ≤ y \;∧\; \true
+≡{ Identity of conjunction, $p ∧ \true ≡ p$, c.f. $a × 1 = a$ }
+x ≤ y
+#+end_math
+
+Hence, we have /calculated/ that the
+command /z ≔ x/ establishes the post-condition precisely when /x ≤ y/.
+
++ To achieve /z = y/ we assign /y/ to /z/.
+
+    In the same vein, this assignment will work ~if~ we have
+    the intermediary goal /y ≤ x/.
+
+    Actually do this calculation! Only by practice does one become comfortable with
+    such simple affairs.
+
+*** The resulting code
+:PROPERTIES:
+:CUSTOM_ID: the-resulting-code
+:END:
+
+Hence we have arrived at the correct-by-construction C-program
+#+begin_src c
+// Run me ♥♥ frama-c-gui -wp superCoolStuff.c
+/*@ requires \valid(z);           // the pre-condition
+
+    assigns *z;                   // declaring a side-effect
+
+    ensures *z <= x && *z <= y;   // the post-condition
+    ensures *z == x || *z == y;
+*/
+void min(int x, int y, int *z)
+{
+  if(x >= y) *z = y;
+  else       *z = x;
+}
+#+end_src
+( We save this as ~superCoolStuff.c~. )
+
+*** Discussion
+:PROPERTIES:
+:CUSTOM_ID: discussion
+:END:
+
+#+begin_quote
+*Principle* Programming is a goal-directed activity.
+#+end_quote
+
+Our ~R~-required goal played a more important role in the development of a program than the
+~G~-iven precondition.
+
+In exploratory adventures we will have some interesting goal ~R~ for which we do not wish to
+make any hasty, possibly expensive assumptions, and so only assume some sensible properties ~G₀~
+such as validity of pointers, and so we we try to solve for ~{ G₀ } S {R}~ for ~S~.
+While constructing ~S~ we may need properties that cannot be proved from /G₀/ and so we strengthen
+our assumptions to /G₁/, and we continue /refining/ our ~G~-iven assumptions until /S/ is construed:
+Obtaining /Gᵢ₊₁/ by strengthening /Gᵢ/ so that the construction of ~S~ can progress.
+
+#+begin_quote
+*Principle* Before developing a program, make precise and refine the pre- and post-conditions.
+#+end_quote
+
+  - E.g., unfold the operations used in the conditions so that a command suggests itself.
+
+** The Correct-by-Construction Meta-Algorithm
+:PROPERTIES:
+:CUSTOM_ID: the-correct-by-construction-meta-algorithm
+:END:
+
+*** Formalisation and initialisation
+:PROPERTIES:
+:CUSTOM_ID: formalisation-and-initialisation
+:END:
+
+(1) Formalise ‘Givens’ /G/ and ‘Requireds’ /R/ of the problem.
+
+(2) Obtain an invariant /P/ and initialise the variables to make it true.
+
+#+begin_src haskell
+{G}
+???
+{R}
+#+end_src
+
+#+begin_src haskell
+{G}
+Initialisation
+{invariant P}
+{R}
+#+end_src
+
+*** The outer parts of the loop
+:PROPERTIES:
+:CUSTOM_ID: the-outer-parts-of-the-loop
+:END:
+
++ (3) Bridge from invariant to post-condition: solve for /B/ in /P ∧ ¬B ⇒ R/
+
++ ♥ ::
+  #+begin_src haskell
+{G}
+Initialisation
+{invariant P}
+{P ∧ ¬B}
+{R}
+  #+end_src
+
++ (4) If /¬B/ holds then we’re done, otherwise we construct a loop to obtain it.
+
++ ♥ ::
+  #+begin_src haskell
+{G}
+Initialisation
+{invariant P}
+; Do B → ??? Od
+{P ∧ ¬B}
+{R}
+  #+end_src
+
+Okay, great, we don’t know what’s in the loop and that’s fine, that’s
+not a problem right now ---maybe a problem for future-us, not current-us.
+
+*** The loop body
+:PROPERTIES:
+:CUSTOM_ID: the-loop-body
+:END:
+
++ (5) Solve for a “bound function” /BF/ in /P ∧ B ⇒ BF > 0/.
+
++ (6.) Make progress towards termination: Solve for ~s~ in
+   #+begin_src haskell
+  {BF = c} s {BF < c}
+   #+end_src
+
+     where /c/ can be thought of as any “candidate number of iterations remaining”.
+
++ (7.) Ensure that such a program ~s~ maintains our invariant!
+
+#+begin_src haskell
+{G}
+Initialisation
+{invariant P ; bound BF }
+; Do B → {P ∧ B ∧ Bf = c} s {P ∧ BF < c} OD
+{P ∧ ¬B}
+{R}
+#+end_src
+
+** Concluding Remarks
+:PROPERTIES:
+:CUSTOM_ID: concluding-remarks
+:END:
+
+*** Mindfullness
+:PROPERTIES:
+:CUSTOM_ID: mindfullness
+:END:
+
+Since programming is planning, this new formal approach can actually change the way one deals with
+problems outside the domain of programming, too.
+
++ “I want to have a good day!”
+
+  - Did you /accomplish/ your carefully chosen /goal/ for the day?
+
++ “How do I solve my problem?”
+
+  1. Generate candidate partial-solutions.
+  2. Pick a partial-solution.
+     - Does it actually make progress to solving the problem? If not, then pick another!
+  3. Have you solved the problem?
+     - If not then go back to the previous step, and pick a solution
+     - or amalgamate the partial-solutions tried so far.
+
+*“Problem”* The difference between what is expected and what is currently happening.
+
+*** The balance between formality and common sense
+:PROPERTIES:
+:CUSTOM_ID: the-balance-between-formality-and-common-sense
+:END:
+
+#+begin_quote
+*Principle* Use theory to provide insight; use common sense and intuition where it is suitable,
+but fall back on the formal theory for support when difficulties and complexities arise.
+#+end_quote
+
++ Such a balance cannot be achieved unless one has /both/ common sense and a facility with the theory.
++ The first has been most used by programmers;
++ To overcome current imbalance it's necessary to lean to the formal side for awhile.
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-why-program-proving][Lecture 1: Why Program Proving?]] \\
+[[file:lectures.org::#3ea3-programming-vs-coding][Lecture 3: Programming vs Coding]] →
+
+
+* Lecture 3: Programming vs Coding :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-programming-vs-coding
+:DATE:        <2018-01-11>
+:DESCRIPTION: Why we think in an abstract notation, Dijkstra's guarded commands, rather than directly in C.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to answer why we use an
+abstract notation instead of thinking directly in a popular mechanical language.
+
+Abstract notation emphasizes ideas, whereas the concrete emphasizes 
+a particular implementation and syntax.
+
+The exposition follows mainly Bornat and Backhouse.
+
+A C-language header file that permits the rendition of guarded style code may be found
+at: [[file:GCL.h][GCL.h]]
+
+** Hierarchy of Planning
+:PROPERTIES:
+:CUSTOM_ID: hierarchy-of-planning
+:END:
+
+Programming problems can be decomposed into:
+
+  - constructing a number of statements to be executed /sequentially/.
+
+  - a number of distinct cases, solutions to which can be combined in a /conditional statement/.
+
+  - /iteration/ of a number of statements.
+
+** Sequencing
+:PROPERTIES:
+:CUSTOM_ID: sequencing
+:END:
+
+Operationally ~S₁ ; S₂~ is performed by performing ~S₁~ first then performing ~S₂~.
+
+To solve ~{G} S {R}~:
+
+  + Invent a suitable intermediary assertion /Q/ then construct
+     programs ~S₁~ and ~S₂~ specified by ~{G} S₁ {Q}~ and ~{Q} S₂ {R}~.
+  + Then take ~S~ to be ~S₁ ; S₂~.
+
+Later we'll see that, mathematically, program composition is function composition:
+/wp (S₁ ; S₂) R = wp S₁ (wp S₂ R) = (wp S₁ ∘ wp S₂) R/.
+
+  - Notice that the /Q/ needed earlier can be /calculated/!
+
+Frama-C rendition,
+#+begin_src c
+//@ assert G;
+S1;
+//@ assert Q;
+S2;
+//@ assert R;
+#+end_src
+
+** Skip
+:PROPERTIES:
+:CUSTOM_ID: skip
+:END:
+
++ Like addition of numbers having an /identity element/, /a + 0 = 0 + a = a/,
+  sequential composition does too: It is the “do nothing operation”, denoted ~skip~.
+
++ The importance of ~skip~ is the same as the importance of 0 for addition:
+    It is difficult to use and discuss an unnamed concept.
+
++ If two assertions appear consecutively, then the intended meaning is that the
+     first is always true at that point in the program's execution, but may be /weakened/
+     to the second assertion without affecting the program's correctness.
+
+Frama-C rendition,
+#+begin_src c
+//@ assert G;
+//@ assert R;
+#+end_src
+
++ The C-language calls ~skip~ simply ~;~ ---a terminated command without any command.
+    - It is also thought of as being written with zero ink since it does zero work
+      and rather than writing /{G} skip {R}/ it is common to write /{G} {R}/.
+      * This is tremendously helpful when we write our assertions down.
+
+** Conditional
+:PROPERTIES:
+:CUSTOM_ID: conditional
+:END:
+
+*** Binary Choice
+:PROPERTIES:
+:CUSTOM_ID: binary-choice
+:END:
+
++ We want to be able to execute different code fragments depending on the state of the variables.
+
++ The common construct ~if b then t else f~ permits this and is executed by evaluating the
+    Boolean expression ~b~; if it is true then statements ~t~ are executed, otherwise (~else~)
+    statements ~f~ are executed.
+
+#+begin_src c
+// Assigns y the absolute value of x.
+if (x <= 0) y = -x; else y = x;
+#+end_src
+
++ The use of ~else~ leads to a usually *unnecessary asymmetry* in the branches of the conditional.
+  - The case /x = 0/ can be handled by either assignment ~y ≔ -x~ or by ~y ≔ x~; it does
+      not matter which is chosen, yet this conditional insists on the first,
+      which negates 0 to obtain 0.
+
+*** A Modest Improvement
+:PROPERTIES:
+:CUSTOM_ID: a-modest-improvement
+:END:
+
+Reduce the asymmetry by “guarding” each statement by the condition under which it is executed.
+
+#+begin_src haskell
+  IF x ≤ 0 ⟶ y ≔ - x
+  ❙  x ≥ 0 ⟶ y ≔ x
+  FI
+#+end_src
+
+This statement is executed by:
+
+ + Evaluating the guards, and
+ + Randomly executing any one statement whose guard evaluates to /true/, and
+ + crash if none are /true/.
+
+This makes evaluation of a conditional statement /non-deterministic/ in that it may be the case
+    that both guards evaluate to true ---as in when /x = 0/. It does not matter which is executed
+    since both branches ensure /y/ will be assigned /0/.
+
+*** Benefits
+:PROPERTIES:
+:CUSTOM_ID: benefits
+:END:
+
+#+begin_quote
+It is precisely this non-determinism that is the advantage of the guarded command style
+   of writing conditionals. It saves the programmer from making arbitrary and possibly confusing
+   distinctions. Also, efficiency improvements can be automated in an optimising compiler.
+   (Freeing the programmer from the task of making detailed efficiency improvements
+   improves reliability and erases program reuse.)
+
+---Roland Backhouse
+#+end_quote
+
+He goes on to say:
+
+In general, with multiple guards, a concurrent program waits until one of the guards becomes
+   true. We will not be considering concurrent programs in this class; so, if none of the guards
+   evaluates to true, execution of the conditional statement will be forever ‘stuck’ (because there
+   is no other program running concurrently that can make the guard true) and the program is incorrect.
+
+*** Common Forms
+:PROPERTIES:
+:CUSTOM_ID: common-forms
+:END:
+
++ Zero guards: ~IF FI~, there are no guards that evaluate to /true/ and so the program crashes.
+  This is also called ~abort~.
+
++ Two complementary guards: ~IF b ⟶ S ❙ ¬ b ⟶ T FI~ is the same as ~if (b) {S;} else {T;}~
+
++ ~else~-less ~if~'s: ~if (b) {S;}~ is the same as ~IF b ⟶ S ❙ ¬ b ⟶ SKIP FI~
+
+  + This shorthand has nothing to recommend it expect its conciseness.
+  + There are positive advantages in being made to recognize the existence of a do-nothing, a ~skip~,
+    alternative if there is one.
+  + This shorthand makes it easy to overlook the fact that ~skip~ is always a possible action.
+
+*Adventure* Look at the Kotlin language's ~when~ construct for guarded conditionals,
+which evaluates the guards sequentially. As of Summer 2017, this language is intended to replace
+Java as the main language for Android development.
+
+*** A Pronounced Need for Guarded Commands
+:PROPERTIES:
+:CUSTOM_ID: a-pronounced-need-for-guarded-commands
+:END:
+
+Under what conditions is ~P(3)~ executed?
+
+#+begin_src c
+if (a < 0) P(1);
+else if (b != 0) P(2);
+     else if (a == b) P(3);
+          else if (a == 0) P(4);
+#+end_src
+
+Under what conditions is ~P(4)~ executed?
+
+( The lovely example is due to Bornat. )
+
+**** Rewritten in guarded notation
+:PROPERTIES:
+:CUSTOM_ID: rewritten-in-guarded-notation
+:END:
+
+#+begin_src haskell
+IF    a < 0  ⟶ P1
+❙ ¬ (a < 0) ∧   b ≠ 0  ⟶ P2
+❙ ¬ (a < 0) ∧ ¬(b ≠ 0) ∧   a = b  ⟶ P3
+❙ ¬ (a < 0) ∧ ¬(b ≠ 0) ∧ ¬(a = b) ∧   a = 0  ⟶ P4
+❙ ¬ (a < 0) ∧ ¬(b ≠ 0) ∧ ¬(a = b) ∧ ¬(a = 0) ⟶ SKIP
+FI
+#+end_src
+
+**** Simplifying the negations
+:PROPERTIES:
+:CUSTOM_ID: simplifying-the-negations
+:END:
+
+#+begin_src haskell
+IF a < 0 ⟶ P1
+❙ a ≥ 0 ∧ b ≠ 0 ⟶ P2
+❙ a ≥ 0 ∧ b = 0 ∧ a = b  ⟶ P3
+❙ a ≥ 0 ∧ b = 0 ∧ a ≠ b ∧ a = 0 ⟶ P4
+❙ a ≥ 0 ∧ b = 0 ∧ a ≠ b ∧ a ≠ 0 ⟶ SKIP
+FI
+#+end_src
+
+**** Simplifying by substituting equals for equals
+:PROPERTIES:
+:CUSTOM_ID: simplifying-by-substituting-equals-for-equals
+:END:
+
+For example, the second guard simplifies as follows,
+#+begin_math
+\def\true{\mathsf{true}}
+\def\false{\mathsf{false}}
+a ≥ 0 \;∧\; b = 0 \;∧\; a = b
+≡{ Equals for equals using $b = 0$ }
+a ≥ 0 \;∧\; b = 0 \;∧\; a = 0
+≡{ Equals for equals using $a = 0$ }
+0 ≥ 0 \;∧\; b = 0 \;∧\; a = 0
+≡{ Reflexivity of inclusion: $x ≥ x ≡ \true$ }
+\true \;∧\; b = 0 \;∧\; a = 0
+≡{ Identity of conjunction: $\true ∧ p ≡ p$ }
+b = 0 \;∧\; a = 0
+≡{ Symmetry of conjunction: $p ∧ q ≡ q ∧ p$ }
+a = 0 \;∧\; b = 0
+#+end_math
+
+Simplify the other guards as well!
+
+#+begin_src haskell
+IF a < 0          ⟶ P1
+❙ a ≥ 0 ∧ b ≠ 0 ⟶ P2
+❙ a = 0 ∧ b = 0 ⟶ P3
+❙ false          ⟶ P4
+❙ a > 0 ∧ b = 0 ⟶ SKIP
+FI
+#+end_src
+
+Hence the fourth arm's guard is always false.
++ It will /never/ be executed.
++ It may be omitted from the resulting program.
+
+**** Comparison
+:PROPERTIES:
+:CUSTOM_ID: comparison
+:END:
+
+Transcriptions from notation to C are provided, but it is a learning experience to
+develop them yourself!
+
+#+begin_src c
+void cond(int a, int b)
+{
+  if (a < 0)       P(1);
+  else if (b != 0) P(2);
+  else if (a == b) P(3);
+  else if (a == 0) P(4);
+}
+#+end_src
+
+#+begin_src c
+#include "GCL.h"
+
+void cond_DO(int a, int b)
+{
+  IF
+  guard a <  0            has  P(1)
+  guard a >= 0 && b != 0  has  P(2)
+  guard a == 0 && b == 0  has  P(3)
+  guard a >  0 && b == 0  has  SKIP
+  FI
+}
+#+end_src
+
++ One of the original alternatives has been eliminated.
++ The condition labelling P3 is much clearer.
++ The condition labelling the no-op is much more prominent than expected.
+
+It can often be difficult to calculate the effect of complicated, nested, if-then-else instructions.
+
+The if-then-else notation makes implicit the conditions under which instructions get executed, whereas
+the guarded if..fi makes those conditions explicit.
+
+** Iteration
+:PROPERTIES:
+:CUSTOM_ID: iteration
+:END:
+
+*** Notation
+:PROPERTIES:
+:CUSTOM_ID: notation
+:END:
+
+All but the most trivial programs involve some sort of iterative process whereby the values of the
+program variables are continually updated until the desired final state is reached.
+
+C-language,
+
+ #+begin_src c
+ while(b)
+ {
+   s₁; … sₙ;
+ }
+ #+end_src
+
+ Our notation,
+ #+begin_src haskell
+ DO b ⟶ s₁; …; sₙ OD
+ #+end_src
+
++ Utilizing the same benefits of the guarded command style as was for conditionals.
+
++ The use of a parenthesis pair, DO-OD, improves readability and minimizes the use of additional
+    brackets which are otherwise needed to delimit the extend of the loop-body.
+
++ Also note that our notation uses ~;~ to /sequence/ statements rather than “terminate” them
+    as is in C.
+
+*** Execution
+:PROPERTIES:
+:CUSTOM_ID: execution
+:END:
+
+In general, for Boolean expressions ~bᵢ~ and statements ~sᵢ~,
+#+begin_src haskell
+DO b₁ ⟶ s₁
+❙ b₂ ⟶ s₂
+⋮
+❙ bₙ ⟶ sₙ
+OD
+#+end_src
+
+is a program that is executed by iterating the process of non-deterministically
+choosing an /i/ such that /bᵢ/ evaluates to true, and then executing the statement /sᵢ/.
+If none of the guards evaluates to true, then execution terminates.
+
+*** Guarded Choice Suffices
+:PROPERTIES:
+:CUSTOM_ID: guarded-choice-suffices
+:END:
+
+Multiple loop guards can be thought of as syntactic sugar for a single-condition loop
+whose body is then a multi-guarded conditional:
+
+#+begin_src haskell
+DO b₁ ⟶ s₁         DO b₁ ∨ ⋯ ∨ bₙ
+❙ b₂ ⟶ s₂             ⟶
+⋮               ≈           IF b₁ ⟶ s₁
+❙ bₙ ⟶ sₙ                 ❙ b₂ ⟶ s₂
+OD                          ⋮
+                            ❙ bₙ ⟶ sₙ
+                            FI
+                    OD
+#+end_src
+
+*** Sorting 3 Elements
+:PROPERTIES:
+:CUSTOM_ID: sorting-3-elements
+:END:
+
+The program in /notation/
+#+begin_src haskell
+⟦ Var x, y, z : Int;
+    { x = 𝑿 ∧ y = 𝒀 ∧ z = 𝒁 }
+    DO ¬(x ≤ y) → x, y ≔ y, x
+    ❙ ¬(y ≤ z) → y, z ≔ z, y
+    OD
+    { x ≤ y ≤ z ∧ bag[x, y, z] = bag[𝑿, 𝒀, 𝒁] }
+⟧
+#+end_src
+
+Is rendered in a mechanical code,
+
+#+begin_src c
+/*@
+@ requires \valid(x) && \valid(y) && \valid(z);
+@ assigns *x , *y, *z;
+@ ensures *x <= *y <= *z;
+*/
+void sort3(int* x, int* y, int* z)
+{
+  //@ loop assigns *x, *y, *z;
+  while(*y < *x || *z < * y)
+  {
+    if (*y < *x) swap(*x, *y);
+    if (*z < *y) swap(*y, *z);
+  } // end of while
+}
+#+end_src
+
+#+begin_example
+/*@
+@ requires \valid(x) && \valid(y) && \valid(z);
+@ assigns *x , *y, *z;
+@ ensures *x <= *y <= *z;
+*/
+void sort3_DO(int* x, int* y, int* z)
+{
+   //@ loop assigns *x, *y, *z;
+    DO
+    guard *y < *x has swap(*x, *y) //@ assert *x < *y ;
+    guard *z < *y has swap(*y, *z) //@ assert *y < *z ;
+    OD
+}
+#+end_example
+
+Loop while there are elements out of order, put said elements in order.
+
+*Adventure* The mechanical renditions are incomplete; fix this.
+
+*** Adventure
+:PROPERTIES:
+:CUSTOM_ID: adventure
+:END:
+
+What does the following do? Check that it does so in Frama-C.
+
+#+begin_src haskell
+DO  x < y ⟶ x ≔ x + 1
+❙  x > y ⟶ y ≔ y + 1
+OD
+#+end_src
+
+That is, fill in the blanks ~???~ in
+#+begin_example
+/*@ requires ???;   // the pre-condition
+    assigns  ???;   // declaring a side-effect
+    ensures  ???;   // the post-condition
+*/
+void whatDo(int* x, int* y)
+{
+    /*@ loop assigns ???;
+        loop variant ???;   // ie What's getting smaller?
+    */
+    DO
+    guard *x < *y has *x = *x + 1
+    guard *x > *y has *y = *y + 1
+    OD
+}
+#+end_example
+
+Notice how the concrete pointer syntax introduces more “noise” into the program than
+the abstract notation contains.
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-programming-is-planning][Lecture 2: Programming is Planning]] \\
+[[file:lectures.org::#3ea3-datatypes][Lecture 4: Datatypes]] →
+
+
+* Lecture 4: Datatypes :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-datatypes
+:DATE:        <2018-01-15>
+:DESCRIPTION: What is a number? We specify datatypes by axioms, and find the induction principle hiding in “no junk”.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to answer
+“Why do we need to know about Grammars?”
+
+The answer being that they are used to /specify/ data-types.
+
+They also provide us with some common computing strategies of pattern matching and recursion.
+Also known as induction, this strategy is the main interface
+to compute and reason using only the datatype specifications rather
+than a particular implementation.
+
+The exposition mainly follows chapter 10 of Woodcock & Davies.
+
+** Specifying Types
+:PROPERTIES:
+:CUSTOM_ID: specifying-types
+:END:
+
+How do we /specify/ a datatype rather than worry about a particular implementation?
+
+Usually be declaring that a certain type exists along with certain operations that
+satisfy certain laws.
+
+A particular common instance is “free types”, or [[https://en.wikipedia.org/wiki/Algebraic_data_type][algebraic datatypes.]]
+ - Popular cousins of [[https://en.wikipedia.org/wiki/Backus%E2%80%93Naur_form][grammars!]]
+
+*** The Boom Hierarchy
+:PROPERTIES:
+:CUSTOM_ID: the-boom-hierarchy
+:END:
+
+Given some base type /X/, let's specify 4 data structures over it
+by axiomatising (some of) their properties.
+
+**** Trees with /X/-labelled leaves
+:PROPERTIES:
+:CUSTOM_ID: trees-with-x-labelled-leaves
+:END:
+
++ Type Constructor :: /Tree : Type → Type/
+  -  E.g., the type of trees with integer-labelled leaves is /Tree ℤ/.
+
++ Unary Constructor “Leaf”, or “Embed” :: /Leaf : X → Tree X/
+
++ Binary Constructor “Fork” :: /-∇- : Tree X → Tree X → Tree X/
+
+Notice that there are no /explicit/ relationships between the constructors!
+- E.g., /Tree X = X, Leaf x = x, l ∇ r = l/ is a valid implementation, though possible
+  not the desired one.
+- A more “accurate” specification is
+   given by the free declaration /Tree X ∷= Leaf X ∣ Tree X ∇ Tree X/.
+
+**** Lists whose elements are of type /X/
+:PROPERTIES:
+:CUSTOM_ID: lists-whose-elements-are-of-type-x
+:END:
+
++ Like Trees ::
+  - Type Constructor: /List : Type → Type/
+  - Embedding constructor: /[-] : X → List X/
+  - Binary constructor “catenation”: /-⌢- : List X → List X → List X/
+
++ Nullary Constructor, “Empty List” :: /[] : List X/
+
++ Associativity Axiom ::  /∀ xs, ys, zs : List X • (xs ⌢ ys) ⌢ zs = xs ⌢ (ys ⌢ zs)/
+
++ Identity Axioms :: /∀ xs : List X • xs ⌢ [] = xs = [] ⌢ xs/
+
+Notice that the previous implementation satisfies all but the left-identity axiom
+
+**** Bags over /X/
+:PROPERTIES:
+:CUSTOM_ID: bags-over-x
+:END:
+
++ Structure Like Lists ::
+  - Type Constructor: /Bag : Type → Type/
+  - Nullary constructor: /⦃⦄ : Bag X/
+  - Embedding constructor: /⦃-⦄ : X → Bag X/
+  - Binary constructor “join”: /-⊎- : Bag X → Bag X → Bag X/
+
++ Axioms Like Lists ::
+  - Associativity Axiom:  /∀ xs, ys, zs : Bag X • (xs ⊎ ys) ⊎ zs = xs ⊎ (ys ⊎ zs)/
+  - Identity Axioms: /∀ xs : Bag X • xs ⊎ ⦃⦄ = xs = ⦃⦄ ⊎ xs/
+
++ Commutativity Axiom :: /∀ xs, ys : Bag X • xs ⊎ ys = ys ⊎ xs/
+  - Order does not matter!
+
+**** Sets over /X/
+:PROPERTIES:
+:CUSTOM_ID: sets-over-x
+:END:
+
++ Structure Like Bags ::
+  - Type Constructor: /Set : Type → Type/
+  - Nullary constructor: /{} : Set X/
+  - Embedding constructor: /{-} : X → Set X/
+  - Binary constructor “join”: /-∪- : Set X → Set X → Set X/
+
++ Axioms Like Bags ::
+  - Associativity Axiom:  /∀ xs, ys, zs : Set X • (xs ∪ ys) ∪ zs = xs ∪ (ys ∪ zs)/
+  - Identity Axioms: /∀ xs : Set X • xs ∪ ⦃⦄ = xs = ⦃⦄ ∪ xs/
+  - Commutativity Axiom: /∀ xs, ys : Set X • xs ∪ ys = ys ∪ xs/
+
++ Idempotency Axiom :: /∀ xs : Set xs • xs ∪ xs = xs/
+   - Positive Multiplicity does not matter.
+
+*** Free types
+:PROPERTIES:
+:CUSTOM_ID: free-types
+:END:
+
+Now a more succinct approach to type specification!
+
+We will write the declaration
+
+/T ∷= c₁ ∣ ⋯ ∣ cₘ ∣ d₁ E₁ ∣ ⋯ ∣ dₙ Eₙ/
+
+To introduces a new type /T/ having “constant” elements /cᵢ/
+and elements obtained by applying “constructor” functions /dᵢ/ to expressions of type /Eᵢ/,
+which may include /T/ themselves.
+
+Is that all, or do we need some “coherency laws”?
+
+** What Is A Number?
+:PROPERTIES:
+:CUSTOM_ID: what-is-a-number
+:END:
+
+*** Lawless Implementations
+:PROPERTIES:
+:CUSTOM_ID: lawless-implementations
+:END:
+
+Suppose we want to specify the natural numbers, ℕ, we could write
+
+/Nat ∷= Zero | Succ Nat/
+
+This declares a new type named /Nat/ having constant /zero/ and
+unary constructor /succ : Nat → Nat/. These /may/ be construed as /0/ and /+1/
+as we know them for natural number arithmetic /ℕ/.
+
+If the declaration only insists on names and types,
+
++ /Nat : Type/
++ /Zero : Nat/
+  This clause ensures that /Nat/ cannot be an empty type.
++ /Succ : Nat → Nat/
+
+Then one possible implementation is
++ /Nat = {0}, Zero = 0, Succ x = 0/.
+Or in C using the 0-pointer
+~NULL~:
+#+begin_src c
+// _Nat is the type of pointers to itself
+struct _Nat { struct _Nat *deeper; };
+
+// Syntactic sugar: Nat  ≈  struct _Nat
+typedef struct _Nat Nat;
+
+Nat* zero(){ return NULL; }
+
+Nat* succ(Nat* n){ return zero(); }
+#+end_src
+
+Even in this lawlessness, we implicitly assumed that:
+The only way to produce a /Nat/ is to use one of the declared constructors:
++ /∀ x : Nat • x = Zero ∨ ∃ y : Nat • x = Succ y/
+
+*** “No Confusion”, Part 1
+:PROPERTIES:
+:CUSTOM_ID: no-confusion-part-1
+:END:
+
+Let's include the obvious axiom to forbid confusing constructions such as /Succ(Zero) = Zero/.
+
++ /∀ x : Nat • Zero ≠ Succ x/
+
+Then a valid implementation is
+
+ + /Nat = {0, 1}, Zero = 0, Succ = {0 ↦ 1 ↦ 1}/.
+ + ☹ :: However, /Succ 0 = Succ 1/ even though /0 ≠ 1/.
+
+*** “No Confusion”, Part 2
+:PROPERTIES:
+:CUSTOM_ID: no-confusion-part-2
+:END:
+
+Let's include the obvious axiom to forbid confusing distinct constructions.
++ “Distinctness Preservation” :: /∀ x, y : Nat • x ≠ y  ≡  Succ x ≠ Succ y/
+     - aka “injectivity of Succ”
+
+Distinctness makes /Nat/ have infinitely many elements!
+Claim: /∀ n, m : ℕ • m < n ⇒ succⁿ zero ≠ succᵐ zero/
+i.e., /succⁿ zero/ is a “new” element, different from the elements /zero, succ zero, …, succⁿ⁻¹ zero/.
+
+Assuming /m < n/, we can
+strip-off /m/-many /succ/ constructors, (without changing the truth of the statement!),
+by injectivity of /succ/ to arrive at /succⁿ⁻ᵐ zero ≠ zero/
+---note that /n - m > 0/ since /m < n/--- and so, by axiom 2, this is true and we are done.
+
+Then a valid implementation is
++ /Nat = ℕ, zero = 0, succ = {0 ↦ 1 ↦ 4 ↦ 5 ↦ 6 ↦ ⋯} ∪ {2 ↦ 3 ↦ 2}/
++ ☹ :: However, the elements 2 and 3 cannot be obtained from /Zero/ by using the /Succ/ operation!
+
+We have “unreachable” elements: Ones that cannot
+be constructed using the interface alone.
+
+*** “No Junk”
+:PROPERTIES:
+:CUSTOM_ID: no-junk
+:END:
+
+The previous implementation,
+/Nat = ℕ, zero = 0, succ = {0 ↦ 1 ↦ 4 ↦ 5 ↦ 6 ↦ ⋯} ∪ {2 ↦ 3 ↦ 2}/,
+“contains a copy of ℕ” and /additionally/ the unreachable /(2 ↔ 3)/ cycle.
+By “copy”, we mean that the naturals ℕ can be embedded into this implementation of /Nat/.
+Define /-′ : ℕ → Nat/ by /n′ = if n < 2 then n else n+2 fi/. Hence,
+/ℕ ≅ {0′, 1′, 2′, 3′, 4′, …} ⊊ {0′, 1′, 2′, 3′, 4′, …} ∪ {2, 3} = {0, 1, 4, 5, 6, …} ∪ {2, 3}/.
+
+So an additional axiom is that the type is the /smallest/ type closed under the declared
+constructions.
+
++ For any other type /S/,
+   + If the constants /Zero/ is an element of /S/,
+   + and if the /Succ/ of elements of /S/ are again elements of /S/,
+  then /S/ must contain /Nat/ and possibly have more elements.
+
+This is the /induction axiom/ for the natural numbers!
+
+*** Another Glance at the Specification
+:PROPERTIES:
+:CUSTOM_ID: another-glance-at-the-specification
+:END:
+
+The axioms
++ /∀ x : Nat • x = Zero ∨ ∃ y : Nat • x = Succ y/
++ /∀ x : Nat • 0 ≠ Succ x/
++ /∀ x, y : Nat • x ≠ y  ≡  Succ x ≠ Succ y/
+
+Can be rendered set-theoretically as
+ + /{zero} ∪ range succ = Nat/
+ + /{zero} ∩ range succ = ∅/
+
+Which can be stated more succinctly as
+ + /The constant Zero and the range of Succ partition the element space of Nat/.
+
+With the induction axiom, these are known as [[https://en.wikipedia.org/wiki/Peano_axioms][The Peano Axioms]].
+
+*** What is “2”?
+:PROPERTIES:
+:CUSTOM_ID: what-is-2
+:END:
+
+Here's a simple implementation of the natural numbers /Nat/:
+
++ /Zero/ is an empty stack of books.
++ /Succ n/ is formed by taking an existing stack of books /n/ and adding a new book on top.
+
+This implementation satisfies all the necessary axioms!
+
+In this implementation, the number 2 is /any/ stack of books having exactly 2 books.
+ - In traditional set theory, number /n/ is the equivalence class of all sets of cardinality /n/.
+ - That is, natural numbers are just the names of the equivalence classes of finite sets.
+
+Here is a little C implementation that uses pointers to memory locations in-places
+of stacks of books, and the more indirect a pointer is, the greater the number.
+
+#+begin_src c
+// compile-command:
+// NAME=code4_0 ; gcc $NAME.c -o $NAME.exe ; ./$NAME.exe
+
+#include <stdio.h>
+#include <stdbool.h>
+#include "GCL.h"
+// https://alhassy.com/GCL.h
+
+// _Nat is the type of pointers to itself
+struct _Nat { struct _Nat *pred; };
+
+// Syntactic sugar: Nat  ≈  struct _Nat *
+typedef struct _Nat* Nat;
+
+Nat zero()
+{
+  return NULL;
+}
+
+Nat succ(Nat n)
+{
+  Nat result = malloc(sizeof(struct _Nat));
+  if (!result) return n;
+  result->pred = n;
+  return result;
+}
+
+// An example of a non-finite number.
+Nat infinity()
+{
+  Nat shucks = malloc(sizeof(struct _Nat));
+  if (!shucks) return NULL;
+  shucks->pred = shucks;
+  return shucks;
+}
+
+int fromNat(Nat n)
+{
+  int value = 0;
+  while(n->pred)
+  {
+    n = n->pred;
+    value++;
+  }
+  return value;
+}
+
+Nat toNat(int n)
+{
+  if (n < 0) return NULL;
+  else return succ( toNat(n-1) );
+}
+
+Nat add(Nat m, Nat n)
+{
+  Nat sum = n;
+  while(m->pred)
+  {
+    m = m->pred;
+    sum = succ(sum);
+  }
+  return sum;
+}
+
+int main()
+{
+  printf("Hello, world!\n");
+
+  Nat two = toNat(2);
+  show(fromNat(      two  ));
+  show(fromNat( two->pred ));
+  show(fromNat( succ(two) ));
+  show(fromNat( add(two, two) ));
+
+  // The `succ` allocates memory which is then never released?
+  // Can you spot the other memory leaks?
+
+  // Do not execute this! Or do. I'm a comment, not a cop.
+  // show(fromNat( infinity() ));
+
+  free(two);
+  // show(fromNat(two));
+  return 0;
+}
+#+end_src
+
+** Free Types
+:PROPERTIES:
+:CUSTOM_ID: free-types-2
+:END:
+
+*** Free type or an axiomatisation
+:PROPERTIES:
+:CUSTOM_ID: free-type-or-an-axiomatisation
+:END:
+
+Hence the free type declaration
+/T ∷= c₁ ∣ ⋯ ∣ cₘ ∣ d₁ E₁ ∣ ⋯ ∣ dₙ Eₙ/
+
+is the same as the collection of axioms
+
++ /T : Type/
++ /c₁, …, cₘ : T/
++ /dᵢ : Eᵢ ↣ T/, i.e., the /dᵢ/ are injective functions.
++ The constants /cᵢ/ and the images of the constructors /dᵢ/ are all pair-wise disjoint.
+   - In-particular, the constants are distinct and do not appear as images of any constructors.
+
++ Any subset /S/ of /T/ that contains the constants and is closed under the constructions is
+  necessarily all of /T/.
+  - Usually /S/ is the characteristic set of some property /P/, i.e., /S = {t : T ❙ P t}/,
+    and this axiom takes the shape:
+    If
+    * “Base cases”: /P c₁, …, P cₘ/ holds, and
+    * “induction steps”: /(∀ e : E₁[T ≔ S] • P (d₁ e)), …, (∀ e : Eₙ[T ≔ S] • P (dₙ e))/
+    Then /(∀ t : T • P (t)/.
+
+For example, in the case /Nat ∷= zero ∣ succ Nat/ the induction axiom takes the shape:
++ /P zero ∧ (∀ n : Nat[Nat ≔ S] • P(succ n)) ⇒ (∀ n : Nat • P n)/, which may be reduced to
++ /P zero ∧ (∀ n : Nat ❙ P n • P(succ n)) ⇒ (∀ n : Nat • P n)/, when switching to the notation
+    of ℕ, this becomes
++ /P 0 ∧ (∀ n : ℕ ❙ P n • P(n + 1)) ⇒ (∀ n : ℕ • P n)/.
+
+*** Consistency
+:PROPERTIES:
+:CUSTOM_ID: consistency
+:END:
+
+A free declaration amounts to a collection of axioms, but the question remains:
+Is there an implementation which satisfies those axioms?
+
+This is not always the case.
+
+For example, the free declaration /T ∷= make (ℙ T)/ declares a new type /T/ whose elements are
+of the form /make s/ where /s/ is a subset of /T/. Ignoring the tag /make/, the declaration
+essentially says that we have a type /T/ that has the same size as its power-set, which is impossible
+by [[https://en.wikipedia.org/wiki/Cantor%27s_theorem][Cantor's argument]].
+
+Free declarations /T ∷= c₁ ∣ ⋯ ∣ cₘ ∣ d₁ E₁ ∣ ⋯ ∣ dₙ Eₙ/
+are guaranteed to work ---to be consistent---
+provided the /Eᵢ/ only make use of Cartesian products, finite sequences, finite
+functions, and finite power sets.
+
+** Theorems may suggest their proofs
+:PROPERTIES:
+:CUSTOM_ID: theorems-may-suggest-their-proofs
+:END:
+
+*** Aim at simplifying and solving
+:PROPERTIES:
+:CUSTOM_ID: aim-at-simplifying-and-solving
+:END:
+
+At times we must prove /∀ y • ∃ x • P(x, y)/.
+
+This may be proven by careful manipulation of the quantifier-body /P(x,y)/ with the /aim/ of
+*simplifying* so that we can *solve* for /x/. That is, we aim to rewrite /P(x,y)/,
+possibly strengthening the entire statement along the way so that it has shape /x = ⋯y⋯/.
+
+By the Curry-Howard correspondence, we can also write a program:
+
+#+begin_src c
+/*@ requires \valid(x);   // the pre-condition
+    assigns *x;           // declaring a side-effect
+    ensures P(*x, y);     // the post-condition
+*/
+void proofProgram(int y, int *x)
+{
+  ??? // This is where the real action happens!
+}
+#+end_src
+
+We can apply a similar strategy to prove /∃ x • ∀ y • P(x,y)/, but the resulting
+goal /x = ⋯/ cannot contain /y/, since it must work independently of any particular /y/.
+
+*** Cantor's Theorem
+:PROPERTIES:
+:CUSTOM_ID: cantors-theorem
+:END:
+
+The following is not a legitimate calculation since it is missing the hints that justify the
+step. Find the missing hints ---then click to check yours!
+
+#+begin_math :hints (between folded)
+f : X → ℙ X \text{ is not surjective}
+≡{ Definition of surjectivity }
+¬\, ∀ B : ℙ X \;•\; ∃ x : X \;•\; B = f\,x
+≡{ De Morgan, twice }
+∃ B : ℙ X \;•\; ∀ x : X \;•\; B ≠ f\,x
+≡{ Set extensionality }
+∃ B : ℙ X \;•\; ∀ x : X \;•\; ¬\, ∀ e : X \;•\; e ∈ B \;≡\; e ∈ f\,x
+≡{ De Morgan }
+∃ B : ℙ X \;•\; ∀ x : X \;•\; ∃ e : X \;•\; ¬\,(e ∈ B \;≡\; e ∈ f\,x)
+⇐{ Witness: Take $e$ to be $x$ }
+∃ B : ℙ X \;•\; ∀ x : X \;•\; ¬\,(x ∈ B \;≡\; x ∈ f\,x)
+≡{ $¬\,(p ≡ q) \;≡\; (p ≡ ¬ q)$ }
+∃ B : ℙ X \;•\; ∀ x : X \;•\; x ∈ B \;≡\; x ∉ f\,x
+≡{ Set extensionality, and set comprehension }
+∃ B : ℙ X \;•\; B = \{ x : X \;|\; x ∉ f\,x \}
+≡{ One-point rule: There is such a $B$, namely the very set named }
+\mathsf{true}
+#+end_math
+
+Try it in CalcCheck! ;-)
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-programming-vs-coding][Lecture 3: Programming vs Coding]] \\
+[[file:lectures.org::#3ea3-expressions][Lecture 5: Expressions]] →
+
+
+* Lecture 5: Expressions :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-expressions
+:DATE:        <2018-01-16>
+:DESCRIPTION: An outline on quantifiers, expressions, substitution, and lattices as an interface.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+What follows is an outline: we worked out the details together, at the chalkboard. Filling them in is an excellent exercise!
+
+** What is a “quantifier”?
+:PROPERTIES:
+:CUSTOM_ID: what-is-a-quantifier
+:END:
+
+  - λ, let, ∀, ∃, ∑, Π
+  - Other familiar binders: ~var~, ∫, /lim/ for limits.
+  - Problems with traditional notation, benefits of uniform one.
+  - Most important laws: One-point rule, empty range, split-off term, range-split
+  - *Develop* Quantifier Program for finite quantifications ---aka /fold/ or /reduce/.
+
+** What is an (untyped) “expression”?
+:PROPERTIES:
+:CUSTOM_ID: what-is-an-untyped-expression
+:END:
+
+  - Examples of well-formed but ill-typed expressions.
+  - /The colourless green liquid slept furiously./
+  - Substitution ---quantifier case is tricky!
+    * Variable capture.
+  - Properties of simple untyped λ-calculus: Eta and beta reduction, dummy renaming.
+
+** Lattices as an /interface/ ---we wont be using them as a theory
+:PROPERTIES:
+:CUSTOM_ID: lattices-as-an-interface-we-wont-be-using-them-as-a-theory
+:END:
+
+  - Numbers,
+  - Booleans,
+  - Sets (and other data structures),
+  - Uncommon setting: Numbers ordered by divisibility.
+
+** Global vs Local characterisations
+:PROPERTIES:
+:CUSTOM_ID: global-vs-local-characterisations
+:END:
+
+  - E.g., /max, ⊔/ directly or indirectly
+  - Indirect inclusion, indirect equality
+  - Benefits (Reasoning) and draw-backs (Verification).
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-datatypes][Lecture 4: Datatypes]] \\
+[[file:lectures.org::#3ea3-induction][Lecture 6: Induction]] →
+
+
+* Lecture 6: Induction :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-induction
+:DATE:        <2018-01-18>
+:DESCRIPTION: An outline on induction in its many guises, and on termination not being a clear cut concept.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+What follows is an outline: we worked out the details together, at the chalkboard. Filling them in is an excellent exercise!
+
+** Induction for ℕ
+:PROPERTIES:
+:CUSTOM_ID: induction-for
+:END:
+
+  - Induction for ℕ, Strong Induction, Least Number Principle.
+  - All equal in strength.
+  - The first for invariance.
+  - The last for termination.
+    * Its Curry-Howard proof-program is essentially the /Linear Search/ algorithm!
+
+  - Adventure: Formalise and prove the following.
+    In binary, if we have a string of 1's and we add 1 to that number, then we
+    end-up with a string whose length is 1 more than the original's and is rendered
+    as a 1 followed by 0's.
+
+** Why testing may be laborious but proof is quick
+:PROPERTIES:
+:CUSTOM_ID: why-testing-may-be-laborious-but-proof-is-quick
+:END:
+
+  - A pinched 8×8 chess board cannot be covered by 1×2 dominos.
+    * Brute force
+    * Invariance Technique
+
+** Induction for terms ---the non-quantifier expressions.
+:PROPERTIES:
+:CUSTOM_ID: induction-for-terms-the-non-quantifier-expressions
+:END:
+
+  - Booleans: No payoff
+  - Maybe / Pointers: Existential payoff.
+  - ℕ: Recursion with no payoff.
+  - Lists: Recursion with a payoff.
+
+** *Develop* division algorithm
+:PROPERTIES:
+:CUSTOM_ID: develop-division-algorithm
+:END:
+
+  - Taking the invariant to be the part of the goal that is easily truthified.
+  - Initialisation ≈ Base case for invariant.
+  - Maintenance   ≈ Induction step for invariant.
+  #+begin_src haskell
+  Var q,r;
+  {x ≥ 0 ∧ y ≥ 0}
+    q, r ≔ 0, x
+  ; DO y ≤ r ⟶ q, r ≔ q+1, r-y OD
+  {x = q · y + r ∧ 0 ≤ r < y}
+  #+end_src
+
+** Termination is not a clear cut concept
+:PROPERTIES:
+:CUSTOM_ID: termination-is-not-a-clear-cut-concept
+:END:
+
+  - For /n/ odd, why does the following terminate?
+    #+begin_src haskell
+      s ≔ 1 .. 2·n
+    ; DO #s > 1
+         →  -- “relational assignment”: Randomly pick a, b from s
+              (a, b ≔ x,y ∣ x ∈ s ∧ y ∈ s ∧ x ≠ y)
+            ; s ≔ { |a-b| } ∪ s - {a, b}
+      OD
+    #+end_src
+  - Invariants, in some sense, generalise the end goal.
+    * For the previous algorithm, argue that the final element is necessarily odd.
+    * Hint: /m ↓ n = (1/2) · (m+n - |m-n|)/
+    * Hint: What is the sum of first /m/ naturals? Prove it /then/ take /m = 2 · n/.
+
+  - Hasse's Algorithm
+    #+begin_src haskell
+      x ≔ a
+    ; DO x ≠ 1 ⟶ IF even x ⟶ x ≔ x ÷ 2 ❙ odd x ⟶ x ≔ 3 · x + 1 FI OD
+    #+end_src
+
+  - Verification verses a ∀-proof.
+    - [[https://en.wikipedia.org/wiki/Finitism][Finitism]].
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-expressions][Lecture 5: Expressions]] \\
+[[file:lectures.org::#3ea3-weakest-preconditions-for-assignment][Lecture 10: Weakest Preconditions for Assignment]] →
+
+
+* Lecture 10: Weakest Preconditions for Assignment :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-weakest-preconditions-for-assignment
+:DATE:        <2018-02-05>
+:DESCRIPTION: How do we calculate the weakest precondition of an assignment? By substitution!
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to answer
+“How do we /calculate/ the weakest precondition for an assignment statement?”
+
+We recall our definition of terms, textual substitution, then motivate our definition by
+some examples.
+
+** Last Time
+:PROPERTIES:
+:CUSTOM_ID: last-time
+:END:
+
+*** Hoare Triples and Weakest Preconditions
+:PROPERTIES:
+:CUSTOM_ID: hoare-triples-and-weakest-preconditions
+:END:
+
+Recall from last week,
+#+begin_math
+\{G\} \; S \; \{R\}
+≡{ Definition of Hoare triples }
+\text{When started in state } G, \text{ code } S \text{ is guaranteed to terminate in state } R
+≡{ Definition of weakest preconditions }
+G \;⇒\; \mathsf{wp}\,S\,R
+#+end_math
+
+*** Definitions
+:PROPERTIES:
+:CUSTOM_ID: definitions
+:END:
+
+In-particular,
++ /wp skip R = R/
+  - /{R} skip {R}/
+
++ /wp abort R = false/
+  - /{false} abort {R}/
+
++ /wp (S₁ ; S₂) R = wp S₁ (wp S₂ R)/
+  - /{G} S₁ {P} S₂ {R} ⇒ {G} S₁ ; S₂ {R}/
+
+** Textual Substitution
+:PROPERTIES:
+:CUSTOM_ID: textual-substitution
+:END:
+
+*** Trees
+:PROPERTIES:
+:CUSTOM_ID: trees
+:END:
+
+Recall trees,
+#+begin_src haskell
+-- Values in inner nodes
+IntTree ::= Empty  | ForkWithValue ℤ IntTree IntTree
+
+-- values at leaves
+IntTree ::= Leaf ℤ | Fork            IntTree IntTree
+
+-- values in inner/leaf nodes since each have arbitrary number of children
+IntTree ::= MakeTree ℤ (List IntTree)
+#+end_src
+
+For those who know Haskell: The first variant is a good functor,
+the second is in-addition a good monad, and the third is even better
+since it is also a good applicative. See [[https://dkalemis.wordpress.com/2014/03/22/trees-as-monads/][Trees as Monads]] for more information.
+
+*** Terms
+:PROPERTIES:
+:CUSTOM_ID: terms
+:END:
+
+The third option ---multi-branching trees--- is essentially the definition of terms,
+
+#+begin_src haskell
+Terms ::= x            -- variable
+        | 𝒻(t₁, …, tₙ) -- function-symbol application
+#+end_src
+
+For example,
+- /2()/ will be denoted as /2/.
+  * Recall that a /constant/ is a function symbol having no arguments.
+- /≤(x, y)/ will be denoted in the usual style /x ≤ y/.
+- /+(x, 0())/ will be denoted in the usual style /x + 0/.
+
+*** Substitution
+:PROPERTIES:
+:CUSTOM_ID: substitution
+:END:
+
++ /t[x ≔ E]/ :: The result of replacing all occurrences of variable /x/ in term /t/ by term /E/.
+
+We define this by pattern matching on the first term,
+
+#+begin_example
+_[_≔_] : Term → Variable → Term → Term
+
+y[x ≔ E] = IF x = y → E
+           ❙ x ≠ y → y
+           FI
+
+𝒻(t₁, …, tₙ)[x ≔ E] = 𝒻(t₁[x ≔ E], …, tₙ[x ≔ E])
+#+end_example
+
+For those who know Haskell, does this operation make trees a monad? Is this ‘bind’?
+
+** Assignment
+:PROPERTIES:
+:CUSTOM_ID: assignment
+:END:
+
+*** Example 0
+:PROPERTIES:
+:CUSTOM_ID: example-0
+:END:
+
+#+begin_src c
+//@ assert ?
+x = x + 5;
+//@ assert x >= -1000;
+#+end_src
+
+*** Example 1
+:PROPERTIES:
+:CUSTOM_ID: example-1
+:END:
+
+#+begin_src c
+//@ assert ?
+x = x + 5;
+//@ assert -1 <= x <= 99;
+#+end_src
+
+*** Definition
+:PROPERTIES:
+:CUSTOM_ID: definition
+:END:
+
+With the above as motivation, we shall take
+
+#+begin_quote
+/wp (x ≔ E) R  =  R[x ≔ E]/
+#+end_quote
+
+That is,
+#+begin_src c
+//@ assert R[x ≔ E];
+x = E;
+//@ assert R;
+#+end_src
+
+*** Example 2
+:PROPERTIES:
+:CUSTOM_ID: example-2
+:END:
+
+#+begin_src c
+//@ assert ?
+x = x / y;
+//@ assert 2 <= x;
+#+end_src
+
+*** Honest Definition
+:PROPERTIES:
+:CUSTOM_ID: honest-definition
+:END:
+
+It seems we need to actually consider when terms are defined,
+
+#+begin_quote
+/wp (x ≔ E) R  =  defined E ∧ R[x ≔ E]/
+#+end_quote
+
+Usually /defined E ≡ true/ and we needn't bother with it.
+
+** Swap
+:PROPERTIES:
+:CUSTOM_ID: swap
+:END:
+
+*** Problem Statement
+:PROPERTIES:
+:CUSTOM_ID: problem-statement
+:END:
+
+How do we swap two numbers /without/ using a temporary variable?
+
+*** Solution
+:PROPERTIES:
+:CUSTOM_ID: solution
+:END:
+
+#+begin_src c
+// -*- compile-command: NAME=code10 ; gcc $NAME.c -o $NAME.exe ; ./$NAME.exe
+// frama-c-gui -wp -wp-rte code10.c
+
+#include <stdio.h>
+
+int main()
+{
+  printf("Hello, world! Let's swap!\n");
+  // Code to swap `x` and `y`:
+#+end_src
+#+begin_src c
+  int x = 10, y = 5;
+  //@assert x == 10 && y == 5;
+
+  //@assert y == 5 && x           == 10;
+  //@assert y == 5 && (x + y) - y == 10;
+  x = x + y;
+
+  //@assert          y  == 5 && x - y == 10;
+  //@assert x - (x - y) == 5 && x - y == 10;
+  y = x - y;
+
+  //@assert x - y == 5 && y == 10;
+  x = x - y;
+#+end_src
+#+begin_src c
+  //@assert x == 5 && y == 10;
+  printf("After Swapping: x = %d, y = %d", x, y);
+
+  return 0;
+}
+#+end_src
+
+#+begin_quote
+Read this starting at the *bottom*!
+#+end_quote
+Since the assignment rule ---like this class--- is goal-oriented: Start at the end and work your way
+back to a reasonable starting position.
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-induction][Lecture 6: Induction]] \\
+[[file:lectures.org::#3ea3-linear-search][Lecture 16: Linear Search]] →
+
+
+* Lecture 16: Linear Search :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-linear-search
+:DATE:        <2018-03-08>
+:DESCRIPTION: We derive bounded linear search by deleting a conjunct from its goal, then have Frama-C check it.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate
+how the linear search program can be derived by using the “delete a conjunct”
+technique to find an invariant from an end goal.
+
+We recall the search algorithm of the previous lecture, as well a particularly helpful
+theorem regarding finite optimization.
+
+The exposition is similar to section 9.2 of Cohen, but differs in that we are
+looking at the /bounded/ linear search: There may be no solution but only a finite
+number of candidates is inspected.
+
+** The “deleting a conjunct” Heuristic
+:PROPERTIES:
+:CUSTOM_ID: the-deleting-a-conjunct-heuristic
+:END:
+
+When programming, an end goal /R/ can usually be construed as consisting of two main conjuncts:
+/R ≡ inv ∧ done/.
+
+Programming is about ensuring that /R/ will be true by assigning to the variables that occur in it.
++ Pick values for the variables and see what parts of /R/ will be true. Such parts will constitute the
+  invariant and live in conjunct /inv/.
++ The parts of /R/ that are not easily truthified constitute the “done condition” and so form part of
+  the loop guard.
+
+This approach to finding an invariant gives the program outline:
+#+begin_src haskell
+{ Givens }
+  initialisation
+; DO ¬ done → ??? OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Problem Statement
+:PROPERTIES:
+:CUSTOM_ID: problem-statement-2
+:END:
+
++ Linear Search ::
+   Given a problem with solution space /𝒮 : ℤ → 𝔹/, we are asked to find the least solution
+   in the interval /0..N-1/, for /N ≥ 0/, if any, otherwise we are to output /N/.
+
+   ( The developed algorithm will take linear time in-terms of the given array length. )
+
+** Specifying the Problem
+:PROPERTIES:
+:CUSTOM_ID: specifying-the-problem
+:END:
+
+At a first glance, it might seem that our desired end goal is to assign to a variable /i/ such that
+/i = (↓ j ❙ 0 ≤ j < N ∧ 𝒮 j • j)/
+That is, /i/ is the least index /j : 0..N-1/ that is a solution, i.e., /𝒮 j/.
+However, when there are no solutions inspected ---i.e., /∀ j : 0..N-1 • 𝒮 j ≡ false/---
+then the quantification becomes /i = (↓ j ❙ 0 ≤ j < N ∧ 𝒮 j • j) = (↓ j ❙ false • j) = +∞/,
+since /+∞/ is the identity of minima.
+
+To avoid working with notions of infinity, we want /𝒮 j/ to be true for some /j/.
+This is the approach followed by Cohen, §9.2.
+
+Alternatively, we can postulate that /𝒮 N ≡ true/: We shall *never* actually access
+/𝒮/ at location /N/ but will suppose that /N/ is a solution point.
+Now the above quantification, /(↓ j ❙ 0 ≤ j < N ∧ 𝒮 j • j)/, is necessarily finite.
+
+*** Ghosts In The Machine
+:PROPERTIES:
+:CUSTOM_ID: ghosts-in-the-machine
+:END:
+
+ It is common to refer to /𝒮 N/ as
+   + a postulated value,
+   + a fictitious element,
+   + a ghost value.
+
+      Since it will be used in the logical correctness and derivation of the algorithm, but
+      never actually occur ---whence a “ghost” to the program.
+
+ Thus we have the program outline,
+  #+begin_src haskell
+{ N ≥ 0 }
+  ?
+{ R : i = (↓ j ❙ 0 ≤ j ≤ N ∧ 𝒮 j • j)
+  Ghost: 𝒮 N ≡ true
+}
+  #+end_src
+
+** Finding the invariant
+:PROPERTIES:
+:CUSTOM_ID: finding-the-invariant
+:END:
+
+The end goal is phrased rather succinctly however the technique we are currently learning
+about requires we construe it as a few conjuncts. To that end, we recall an important
+property from finite lattice theory.
+
+*** Induced Extrema Definition for Numbers
+:PROPERTIES:
+:CUSTOM_ID: induced-extrema-definition-for-numbers
+:END:
+
+Provided $Q$ non-empty and finite,
+
+  - /f m = (↓ x ❙ Q x • f x)  ≡  Q m  ∧ (∀ x ❙ Q x • f m ≤ f x)/
+
+  “(f m) is the least f-image point over the domain /Q/ precisely when
+  /m/ is in the domain and all other image points over the domain are above it.”
+
+  - Dually, /f m = (↑ x ❙ Q x • f x)  ≡  Q m ∧ (∀ x ❙ Q x • f x ≤ f m)/
+
+*** Rewriting our Goal
+:PROPERTIES:
+:CUSTOM_ID: rewriting-our-goal
+:END:
+
+Hence, our end goal can be rewritten from /i = (↓ j ❙ 0 ≤ j ≤ N ∧ 𝒮 j • j)/
+to
+ /0 ≤ i ≤ N ∧ 𝒮 i ∧ (∀ j ❙ 0 ≤ j ≤ N ∧ 𝒮 j • i ≤ j)/.
+We now have a host
+of conjuncts to consider deleting!
+
+Before moving on observe that we tend to phrase the bounds on a variable in the
+range-portion of our quantification notation whereas our most recent rendition
+of the end goal contains a quantification with bounds on /j/ is multiple positions.
+Let us massage it so that it takes on the familiar shape we are comfortable working with.
+
+In the context of the other conjuncts, /0 ≤ i ≤ N ∧ 𝒮 i/, we massage the third one
+with the aim of simplifying it.
+
+#+begin_math
+∀ j \;|\; 0 ≤ j ≤ N ∧ 𝒮\,j \;•\; i ≤ j
+≡{ Use the ∀-trading law to bring the inclusions closer together }
+∀ j \;•\; 0 ≤ j ≤ N ∧ 𝒮\,j \;⇒\; i ≤ j
+≡{ Now the shunting law to bring them ever closer }
+∀ j \;•\; 0 ≤ j ≤ N \;⇒\; (𝒮\,j ⇒ i ≤ j)
+≡{ Contraposition in the hopes of bringing them closer }
+∀ j \;•\; 0 ≤ j ≤ N \;⇒\; (¬\, i ≤ j \;⇒\; ¬\, 𝒮\,j)
+≡{ Shunting to bring the inclusions side-by-side }
+∀ j \;•\; 0 ≤ j ≤ N \;∧\; ¬\, i ≤ j \;⇒\; ¬\, 𝒮\,j
+≡{ Use the ∀-trading law to bring the inclusions into the range area }
+∀ j \;|\; 0 ≤ j ≤ N \;∧\; ¬\, i ≤ j \;•\; ¬\, 𝒮\,j
+≡{ Let's try to clean-up the messy range:
+   \[   0 ≤ j ≤ N \;∧\; ¬\, i ≤ j
+      ≡{ Inclusion chain notation and negation of an order }
+        0 ≤ j \;∧\; j ≤ N \;∧\; j < i
+      ≡{ Context gives $i ≤ N$ and identity of ∧ }
+        0 ≤ j \;∧\; j ≤ N \;∧\; j < i ≤ N
+      ≡{ Order theory, $j < i ≤ N ⇒ j ≤ N$, and the definition of implication: $p ⇒ q \;≡\; p ∧ q ≡ p$ }
+        0 ≤ j \;∧\; j < i ≤ N
+      ≡{ Inclusion chain notation; context gives $i ≤ N$ and identity of ∧ }
+        0 ≤ j < i \]
+ }
+∀ j \;|\; 0 ≤ j < i \;•\; ¬\, 𝒮\,j
+#+end_math
+
+*** Program Outline, Thus Far
+:PROPERTIES:
+:CUSTOM_ID: program-outline-thus-far
+:END:
+
+Thus we have the program outline,
+#+begin_src haskell
+{ N ≥ 0 }
+  ?
+{ R : 0 ≤ i ≤ N ∧ 𝒮 i ∧ (∀ j ❙ 0 ≤ j < i • ¬ 𝒮 j)
+  Ghost: 𝒮 N ≡ true
+}
+#+end_src
+
+Note that /R/ reads:
+“$i$ is a 𝒮olution point in the region $0..N$ and every point before it
+in that region is not a 𝒮olution point.”
+
+*** Deleting a conjunct
+:PROPERTIES:
+:CUSTOM_ID: deleting-a-conjunct
+:END:
+
+Looking at
+/R : 0 ≤ i ≤ N ∧ 𝒮 i ∧ (∀ j ❙ 0 ≤ j < i • ¬ 𝒮 j)/
+
+The inclusion is the easiest to truthify and can be done so in two ways:
+Setting /i/ to be 0 or setting it to be /N/.
+
+We choose the former ---the latter results in the “dual” linear search algorithm which
+begins searching from the top and proceeding down.
+
+Anyhow, setting /R[i ≔ 0]/ is /0 ≤ 0 ≤ N ∧ 𝒮 0 ∧ (∀ j ❙ 0 ≤ j < 0 • ¬ 𝒮 j)/.
+The first and last conjuncts are immediately true ---exercise! Whereas the second
+needn't be true ---e.g., in the case /𝒮/ only has odd numbers as solution points.
+
+...Thus we take
++ ~inv:~ :: /0 ≤ i ≤ N ∧ (∀ j ❙ 0 ≤ j < i • ¬ 𝒮 j)/
++ ~done:~ :: /𝒮 i/
+
+*** Program Outline, Thus Far
+:PROPERTIES:
+:CUSTOM_ID: program-outline-thus-far-2
+:END:
+
+#+begin_src haskell
+{ N ≥ 0 }
+  i ≔ 0
+; DO ¬ done → ??? OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Bound Function
+:PROPERTIES:
+:CUSTOM_ID: bound-function
+:END:
+
+If we could ensure the loop terminates, then we would have
+/inv ∧ done; i.e., R/. So let us bound the number of possible iterations.
+
+Within the loop we have that /N - i/ is a non-negative integer and so may serve
+as a bound function.
+Indeed,
+#+begin_math
+\def\inv{\mathsf{inv}}
+\def\done{\mathsf{done}}
+\inv \;∧\; ¬\,\done
+≡{ Definitions }
+0 ≤ i ≤ N \;∧\; (∀ j \;|\; 0 ≤ j < i \;•\; ¬\, 𝒮\,j) \;∧\; ¬\, 𝒮\,i
+⇒{ Inclusion chain notation and weakening }
+i ≤ N
+⇒{ Arithmetic }
+0 ≤ N - i
+#+end_math
+
+*** Decreasing The Bound
+:PROPERTIES:
+:CUSTOM_ID: decreasing-the-bound
+:END:
+
+If we can /decrease/ the bound function, then we're closer to termination.
+As such an increase in $i$ results in a decrease in $N - i$. So we pick the
+simplest possible increase: $i ≔ i + 1$.
+
+** Invariant Maintenance
+:PROPERTIES:
+:CUSTOM_ID: invariant-maintenance
+:END:
+
+However, we must ensure that our increase does not break the invariant; otherwise
+after the loop we may not have /inv ∧ done/!
+To that end, we need to ensure
+/{inv ∧ ¬ done} i ≔ i + 1 {inv}/.
+
+To the chalkboard!  ---or see the PDF version of these slides---
+By the definition of the Hoare Triple and the WP assignment rule, it suffices to
+assume /inv ∧ ¬ done/ and show /inv[i ≔ i + 1]/.
+
+As a separation of concerns, we prove the conjuncts one at a time:
+
+We begin with the more difficult of the two:
+#+begin_math
+\def\true{\mathsf{true}}
+\def\false{\mathsf{false}}
+∀ j \;|\; 0 ≤ j < i + 1 \;•\; ¬\, 𝒮\,j
+≡{ Split-off term, the only obvious thing to do }
+(∀ j \;|\; 0 ≤ j < i \;•\; ¬\, 𝒮\,j) \;∧\; ¬\, 𝒮\,i
+≡{ The first conjunct is assumed in $\inv$! }
+\true \;∧\; ¬\, 𝒮\,i
+≡{ The second conjunct is just $¬\,\done$! }
+\true \;∧\; \true
+≡{ Idempotency of ∧ }
+\true
+#+end_math
+
+Next the simpler conjunct,
+#+begin_math
+0 ≤ i + 1 ≤ N
+≡{ Inclusion chain notation }
+0 ≤ i + 1 \;∧\; i + 1 ≤ N
+⇐{ Order theory }
+0 ≤ i \;∧\; i + 1 ≤ N
+≡{ The first conjunct is assumed in $\inv$! }
+\true \;∧\; i + 1 ≤ N
+≡{ ∧-identity and order theory }
+i < N
+≡{ It's not at all clear how to proceed, so let's suppose that $i < N$ were not $\true$ and seek to find
+   a contradiction. That is, we shall show $¬\, i < N ⇒ \false$ which is tantamount to our goal, $i < N$,
+   since this is a variation of double negation: $p \;≡\; ¬ p ⇒ \false$.
+
+   Let us calculate,
+   \[   ¬\, i < N
+      ≡{ Order negation }
+        N ≤ i
+      ≡{ The assumption $\inv$ along with ∧-identity }
+        i ≤ N \;∧\; N ≤ i
+      ⇒{ Antisymmetry }
+        i = N
+      ⇒{ Leibniz }
+        𝒮\,i ≡ 𝒮\,N
+      ≡{ Assumption $¬\,\done$ and fictitious value $𝒮\,N$ }
+        \false ≡ \true
+      ≡{ False is not true; formally: Identity of ≡ }
+        \false \]
+   We have thus obtained our desired contradiction and $i < N$ must be true.
+ }
+\true
+#+end_math
+
+Alternatively, one can prove /i < N/ by instantiating the second conjunct of /inv[i := i + 1]/, which we leave as a fun exercise.
+
+** Conclusion
+:PROPERTIES:
+:CUSTOM_ID: conclusion
+:END:
+
+Since the candidate loop body, /i ≔ i + 1/, preserves the invariant, we have concluded programming
+and thus have obtained the correct-by-construction code:
+#+begin_src haskell
+{ N ≥ 0 }
+  i ≔ 0
+{ inv : 0 ≤ i ≤ N ∧ (∀ j ❙ 0 ≤ j < i • ¬ 𝒮 j)
+  bf  : N - i
+}
+; DO ¬ (𝒮 i) → i ≔ i + 1 OD
+{ inv ∧ (𝒮 i); i.e., i = (↓ j : 0..N ❙ 𝒮 i)
+  Ghost: 𝒮 N ≡ true
+}
+#+end_src
+
+** Frama-C
+:PROPERTIES:
+:CUSTOM_ID: frama-c
+:END:
+
+Let us calm our conscience by having an external tool ensure our development did not go awry:
+
+#+begin_src c
+/*@ requires 0 <= N && \valid(S+(0..N-1));
+  @ assigns \nothing;
+  @ ensures 0 <= \result <= N;
+  @ ensures \forall integer j; 0 <= j < \result  ==> S[j] != true;
+  @*/
+int LinearSearch(const int N, const bool* S) {
+
+  // “Extend” S to be true at N.
+  #define SS(x) (x == N ? true : S[x])
+
+    int i = 0;
+    /*@ loop invariant InRange:           0 <= i <= N;
+      @ loop invariant NoSolutionThusFar: \forall integer j; 0 <= j < i  ==> SS(j) != true;
+      @ loop assigns i;
+      @ loop variant N-i;
+    */
+    while( ! SS(i) ) i++;
+
+    return i;
+}
+#+end_src
+
+More fully,
+
+#+begin_src c
+// -*- compile-command: "NAME=16_LinearSearch ; gcc -w $NAME.c -o $NAME.exe ; ./$NAME.exe ; sleep 3s"
+#include <stdio.h>
+#include <stdbool.h>
+#include "GCL.h" // https://alhassy.com/GCL.h
+// To use type agnostic PrintArray().
+
+// frama-c-gui -wp 16_LinearSearch.c
+
+////////////////////////////////////////////////////////////////////////////////////
+
+// Return the location of `55` in the given array `S` if it is there;
+// otherwise return the length of the array.
+
+/*@ requires 0 <= N && \valid(S+(0..N-1));
+  @ assigns S[N];
+  @ ensures 0 <= \result <= N;
+  @*/
+int LinearSearch_0(const int N, const int* S) {
+
+   //@ ghost S[N] = 55;
+
+    int i = 0;
+    /*@ loop invariant 0 <= i <= N;
+      @ loop invariant \forall integer j; 0 <= j < i  ==> 55 != S[j];
+      @ loop assigns i;
+      @ loop variant N-i;
+    */
+    while( 55 != S[i] ) i++;
+
+    return i;
+}
+
+/* Even though the assignment to `S[N]` is not visible to the compiler,
+ * it is an assignment to a memory location that might be accessed elsewhere
+ * by another ghost clause. The ghost variables are like any other variables.
+ *
+ * We may omit the `assigns` clause if we like since the `const` qualifiers
+ * ensure that we are not modifying the given parameters.
+ *
+ **/
+
+// ★ What will happen if you _actually_ try to execute this algorithm when `55 ∉ S`?
+// Frama-C gives only green…
+
+////////////////////////////////////////////////////////////////////////////////////
+
+// Find the smallest solution to `S : 0..N-1 → 𝔹`, if it exists, otherwise return `N`.
+// Obtain the result by inspecting the `S`-elements from 0 onward until a solution is found, if any.
+//
+/*@ requires 0 <= N && \valid(S+(0..N-1));
+  @ assigns \nothing;
+  @ ensures 0 <= \result <= N;
+  @ ensures \forall integer j; 0 <= j < \result  ==> S[j] != true;
+  @*/
+int LinearSearch(const int N, const bool* S) {
+
+  // “Extend” S to be true at N.
+  #define SS(x) (x == N ? true : S[x])
+
+    int i = 0;
+    /*@ loop invariant InRange:           0 <= i <= N;
+      @ loop invariant NoSolutionThusFar: \forall integer j; 0 <= j < i  ==> SS(j) != true;
+      @ loop assigns i;
+      @ loop variant N-i;
+    */
+    while( ! SS(i) ) i++;
+
+    return i;
+}
+
+/* Note we do not need the assignment `@ghost S[N] = true;` since our logic uses `SS`.
+ * Were our logic to use `S`, then need the `ghost`.
+ **/
+
+////////////////////////////////////////////////////////////////////////////////////
+
+// P is an Boolean expression possibly involving i.
+//
+#define PredicateToArray(A, N, P) \
+  for(int i = 0; i != N; i++) A[i] = P;
+
+int main()
+{
+  #define N 26
+  bool S[N] = {0};
+
+  // S[i] = “i is a positive multiple of 3 and 5”
+  // PredicateToArray(S, N, 0 < i && i % 3 == 0 && i % 5 == 0);
+
+  // S[i] = “i is odd and greater than 7”
+  PredicateToArray(S, N, 7 < i && i % 2 == 1);
+
+  // S[i] = “i² = -1”; i.e., the integer i squared is negative; which is impossible.
+  // PredicateToArray(S, N, i * i == -1);
+
+  PrintArray(S, N);
+
+  int location = LinearSearch(N, S);
+  // int location = LinearSearch_0(N, S);  // Segmentation fault, my old friend.
+
+  if (location == N) printf("\nS has no solutions!");
+  else printf("\nS[ %d ] is a solution to the problem!", location);
+
+  printf("\nBye!\n");
+  return 0;
+}
+#+end_src
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-weakest-preconditions-for-assignment][Lecture 10: Weakest Preconditions for Assignment]] \\
+[[file:lectures.org::#3ea3-replacing-constants][Lecture 17: Replacing Constants]] →
+
+
+* Lecture 17: Replacing Constants :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-replacing-constants
+:DATE:        <2018-03-12>
+:DESCRIPTION: We find an invariant by replacing a constant with a variable, and prove a bit of algebra by writing a program.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate
+how the “replacing constants by variables”
+technique to find an invariant from an end goal.
+
+We showcase the technique by means of proving a result from elementary algebra.
+
+The exposition is based on sections 10.1-10.4 of Cohen.
+
+** The “Replacing Constants by Fresh Variables” Heuristic
+:PROPERTIES:
+:CUSTOM_ID: the-replacing-constants-by-fresh-variables-heuristic
+:END:
+
+*** The Invariance Theorem Guides Us
+:PROPERTIES:
+:CUSTOM_ID: the-invariance-theorem-guides-us
+:END:
+
+The first step in loop development is to choose an invariant /inv/ and loop guard /done/
+from the postcondition /R/ to satisfy
+/inv ∧ done ⇒ R/
+
+If /R/ is a conjunction then we simply pick some conjuncts to be the invariant and the others
+negated to be the loop guard. Otherwise, we massage /R/ or strengthen it so that we obtain a
+conjunction and so can delete a conjunct.
+
+We can pick a constant /N/ that occurs in /R/
+---thereby construing it a textual substitution /R[x ≔ N]/---
+and replace it by a fresh variable /n/ along with
+constraints on it that ensure the replacement is well-defined.
+
+Changing perspective,
+$R[x ≔ N] \,\land\, \mathsf{defined}\, R[x ≔ n] \,\land\, N = n \,\implies\, R[x ≔ N]$
+
+We can now take the first two conjuncts as invariant and the last, /n = N/, as our /done/ condition.
+
+*** Example Usage
+:PROPERTIES:
+:CUSTOM_ID: example-usage
+:END:
+
+For example, were $R : s = (∑ i : 0..N-1 • A[i])$ for an integer array /A[0..N-1]/, then
+we have two obvious invariants:
+ + Replacing $N$ :: $s = (∑ i : 0..n-1 • A[i]) ∧ n ≤ N ∧ n = N ⇒ R$.
+ + Replacing $0$ :: $s = (∑ i : n..N-1 • A[i]) ∧ 0 ≤ n ∧ n = 0 ⇒ R$.
+In each possible invariant, note that the bounds on $n$ were such that
+the array accesses /A[i]/ were defined in the first conjunct.
+
+*** Program Outline
+:PROPERTIES:
+:CUSTOM_ID: program-outline
+:END:
+
+Now that we have strengthened /R/ into conjuncts, we apply the “delete a conjunct” heuristic
+to obtain the program outline:
+#+begin_src haskell
+{ Givens }
+  initialisation
+; {inv :  R[N ≔ n] ∧ defined R[N ≔ n] }
+ DO n ≠ N → ??? OD
+{ inv ∧ n = N; whence, R }
+#+end_src
+
+The *simplest* non-trivial application of this heuristic is to produce an algorithm to
+compute the fold of an array:
+/fold = (⊕ i ❙ 0 ≤ i < N • A[i])/.
+
+ + We've looked at the fold a few times already and so we won't cover it.
+ + There are two integer constants that could be replaced, namely 0 and /N/.
+   - The latter is considered in Cohen §10.2 for the case ⊕ is ↓.
+
++ Instances of the fold algorithm include:
+  - Summing and multiplying the elements of the array.
+  - Checking if all elements of a Boolean array are true, ⊕ = ∧.
+  - Checking if any element of a Boolean array is true, ⊕ = ∨.
+  - Computing factorials, /⊕ = ×, A[i] = i/.
+  - Computing triangle numbers, /⊕ = +, A[i] = i/.
+  - Exponentiating two numbers when exponentiation is not a permitted primitive.
+  - Multiplying two numbers when multiplication is not a permitted primitive.
+  - Adding two numbers when addition is not a permitted primitive but ~+1~ is allowed.
+
+** Problem Statement
+:PROPERTIES:
+:CUSTOM_ID: problem-statement-3
+:END:
+
+Prove
+For any integer /X/ and natural /N/, we have /X^N - 1/ is a multiple of /X - 1/.
+
+** Proof by Induction
+:PROPERTIES:
+:CUSTOM_ID: proof-by-induction
+:END:
+
+We could do induction if we like, on /N : ℕ/:
+ - Base case: When /N = 0/ then /X^N - 1 = X⁰ - 1 = 1 - 1 = 0/ and so
+   /0 = 0 * (X - 1)/ and so 0 is a multiple of /X - 1/ as desired.
+ - Induction step: Suppose the claim holds for /N/, then let us show it continues
+   to hold for /N + 1/.
+
+#+begin_math
+X^N - 1 \;=\; m × (X - 1)
+⇒{ Multiply both sides by $X$ to get an $N+1$ to occur; arithmetic }
+X^{N+1} - X \;=\; X × m × (X - 1)
+≡{ Add $X$ to both sides to isolate the $X^{N+1}$ term }
+X^{N+1} \;=\; X × m × (X - 1) + X
+≡{ Add a $-1$ to both sides }
+X^{N+1} - 1 \;=\; X × m × (X - 1) + X - 1
+≡{ The left side has the shape we want; now we shall massage the right side so that it is of the desired
+   shape $? × (X - 1)$, thereby witnessing the left side as a multiple of $(X - 1)$.
+
+   Let us calculate:
+   \[   X × m × (X - 1) + X - 1
+      ={ Grouping via identity of multiplication }
+        X × m × (X - 1) + 1 × (X - 1)
+      ={ Distributivity of multiplication over addition }
+        (X × m + 1) × (X - 1)
+      ={ Take $m'$ to be $X × m + 1$ }
+        m' × (X - 1) \]
+ }
+X^{N+1} - 1 \;=\; m' × (X - 1)
+#+end_math
+Hence, $X^{N+1} -1$ is a multiple of $X - 1$ as witnessed by $m'$.
+
+** Recalling The Curry-Howard Correspondence
+:PROPERTIES:
+:CUSTOM_ID: recalling-the-curry-howard-correspondence
+:END:
+
+Curry-Howard is the idea that /proving/ and /programming/ are essentially the same task.
+
+In this class, we have been using this as a method to prove statements of the form
+/∀ x • ∃ y • P(x, y)/
+We do so by constructing a program that given input /x/, determines a value for /y/
+such that /P(x, y)/ is true. The statement is then proved since the program will determine this /y/ ---i.e.
+establish its postcondition--- for /any/ input /x/. In other words, the existence of such a program is a proof
+of the theorem.
+
+In particular, the correspondence says that a *proof* for a statement
+/∀ x₀, …, xₘ : ℤ • G(x₀, …, xₘ) ⇒ (∃ y₀, …, yₙ : ℤ • R(x₀, …, xₘ, y₀, …, yₙ)/
+corresponds to a *program*
+#+begin_src c
+/*@ requires \valid(y₀) ∧ ⋯ ∧ \valid(yₙ);     // the pre-condition
+    requires G(x₀, …, xₘ);
+
+    assigns *y₀, …, *yₙ;                        // declaring a side-effect
+
+    ensures R(x₀, …, xₘ, *y₀, …, *yₙ);         // the post-condition
+*/
+void proofProgram(int x₀, …, int xₘ, int *y₀, …, int *yₙ)
+{
+  ??? // This is where the real action happens!
+}
+#+end_src
+
+For our problem, we can construct a program
+that given integer $X$ and natural $N$, determines the multiple of $X - 1$ that
+equals $X^N - 1$. Since the program will determine this multiple
+---i.e., establish the postcondition--- for /any/ integer $X$ and natural $N$, it
+proves the theorem. In other words, the existence of such a program is a proof
+of the theorem!
+
+** Proof by Program Construction
+:PROPERTIES:
+:CUSTOM_ID: proof-by-program-construction
+:END:
+
+*** The Specification
+:PROPERTIES:
+:CUSTOM_ID: the-specification
+:END:
+
+Casting the problem
+
+For any integer /X/ and natural /N/, we have /X^N - 1/ is a multiple of /X - 1/.
+
+As a specification: Given /N ≥ 0/ assign to /m/ such that
+/R  :  X^N - 1 = m × (X - 1)/
+
+*** Replacing a constant by a variable
+:PROPERTIES:
+:CUSTOM_ID: replacing-a-constant-by-a-variable
+:END:
+
+With only the constants /X, N, 1/ in sight, we choose to replace the one that occurs the
+least in hopes of minimal trouble and so introduce a fresh variable /n/ such that
+/X^n - 1 = m × (X - 1) ∧ n = N ⇒ R/
+
+*** Program Outline, Thus Far
+:PROPERTIES:
+:CUSTOM_ID: program-outline-thus-far-3
+:END:
+
+Taking the first conjunct as invariant and the negation of the second as loop guard produces
+the program outline:
+#+begin_src haskell
+{ N ≥ 0}
+  initialisation
+; {inv :  Xⁿ - 1 = m × (X - 1) }
+ DO n ≠ N → ??? OD
+{ inv ∧ n = N; whence, R }
+#+end_src
+
+*** Initialisation
+:PROPERTIES:
+:CUSTOM_ID: initialisation
+:END:
+
+The invariant is initially truthified by taking /n, m ≔ 0, 0/ ---c.f., the base case of the induction argument!
+
+*** Bound Function
+:PROPERTIES:
+:CUSTOM_ID: bound-function-2
+:END:
+
+It seems only sensible to reduce the distance between /n/ and /N/ in order to ensure termination, but there is
+no guarantee that /n ≤ N/ and so we add this to the invariant ---and it is initially truthified by /n, m ≔ 0, 0/.
+
+*** Invariant Maintenance
+:PROPERTIES:
+:CUSTOM_ID: invariant-maintenance-2
+:END:
+
+So our bound function may be /N - n/ which is decreased by increasing /n/ and so we try that along with maintaining
+the invariant. That is, we envision the loop body to be /n , m ≔ n + 1, ?/ where we must solve for the unknown ~?~.
+
+The body must ensure the invariant is maintained and so we need to prove
+/{ inv ∧ n ≠ N} n,m ≔ n+1, ? {inv}/. In proving this triple we will find that /?/ must be /X*m + 1/
+---c.f., the induction step of the induction argument!
+
+*** Final Program
+:PROPERTIES:
+:CUSTOM_ID: final-program
+:END:
+
+Whence the program will be
+#+begin_src haskell
+{ 0 ≤ N }
+  n, m ≔ 0, 0
+; {inv :  Xⁿ - 1 = m × (X - 1) ∧ n ≤ N
+   bf  : N - n }
+ DO n ≠ N → n, m ≔ n+1, X*m + 1 OD
+{ inv ∧ n = N; whence, R }
+#+end_src
+
++ Note that the constant-time “solution” /m ≔ (X^N - 1) / (X - 1)/ is valid only if the numerator is divisible
+  by the denominator; i.e., the former is a multiple of the latter, which begs the problem in the first place.
+
+** Frama-C
+:PROPERTIES:
+:CUSTOM_ID: frama-c-2
+:END:
+
+Let us calm our conscience by having an external tool ensure our development did not go awry:
+
+#+begin_src c
+/*@ requires 0 <= N;
+  @ ensures pow(X,N) - 1  ==  \result * (X - 1);
+  @ assigns \nothing;
+  @*/
+int MultiplesProof(int X, int N){
+
+  int m = 0;
+
+ /*@ loop invariant 0 <= n <= N;
+   @ loop invariant pow(X,n) - 1  ==  m * (X - 1);
+   @ loop assigns n, m;
+   @ loop variant N-n;
+   */
+  for(int n = 0; n != N; n++)
+    m = m*X + 1;
+
+  return m;
+}
+#+end_src
+
+More fully,
+#+begin_src c
+// -*- compile-command: "NAME=17_MultiplesProof ; gcc $NAME.c -o $NAME.exe ; ./$NAME.exe; sleep 3s"
+#include <stdio.h>
+#include "GCL.h" // https://alhassy.com/GCL.h
+// To use verified pow().
+
+////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////
+
+// frama-c-gui -wp 17_MultiplesProof.c
+
+// Proof-program that `X^N - 1` is a multiple of `X-1`, for any integer X and natural N.
+
+/*@ requires 0 <= N;
+  @ ensures pow(X,N) - 1  ==  \result * (X - 1);
+  @ assigns \nothing;
+  @*/
+int MultiplesProof(int X, int N){
+
+  int m = 0;
+
+ /*@ loop invariant 0 <= n <= N;
+   @ loop invariant pow(X,n) - 1  ==  m * (X - 1);
+   @ loop assigns n, m;
+   @ loop variant N-n;
+   */
+  for(int n = 0; n != N; n++)
+    m = m*X + 1;
+
+  return m;
+}
+
+////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////
+
+int main()
+{
+  int X = 5, N = 2;
+  int m = MultiplesProof(X, N);
+  printf("\n%d^%d - 1  =  %d * (%d - 1)", X, N, m, X);
+  printf("\ni.e., %d  =  %d * %d", pow(X, N) - 1, m, X-1);
+  printf("\nBye!\n");
+
+  return 0;
+}
+#+end_src
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-linear-search][Lecture 16: Linear Search]] \\
+[[file:lectures.org::#3ea3-map-filter-fold-i][Lecture 18: Map, Filter, Fold, Part I]] →
+
+
+* Lecture 18: Map, Filter, Fold, Part I :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-map-filter-fold-i
+:DATE:        <2018-03-15>
+:DESCRIPTION: How many times does 3 occur in an array? We calculate a program to count them.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate
+how a variation of a finite quantification can be implemented. It is an example of
+the “replacing constants by variables” heuristic for finding invariants.
+
+In a sequel lecture we will demonstrate a generic algorithm for implementing quantifications
+of the form:  /(⊕ x : 0..N-1 ∣ 𝒬 i • 𝓕(A[i]))/, we alter the array $A$, via 𝓕, then aggregate 
+only those items whose index satisfies a desired constraint 𝒬. Moreover, our solution will pass
+Frama-C checks.
+
+For now we motivate the general idea by developing an algorithm for the simple instance
+/(+ x : 0..N-1 ∣ A[i] = 3 • 1)/,
+which counts the number of occurrences of the number 3 in the array =A[0..N-1]=.
+
+** Programming is a /goal-oriented/ activity
+:PROPERTIES:
+:CUSTOM_ID: programming-is-a-goal-oriented-activity
+:END:
+
+This is essentially a rephrasing of the Invariance Theorem.
+
+*** “Algorithm” for Developing Programs
+:PROPERTIES:
+:CUSTOM_ID: algorithm-for-developing-programs
+:END:
+
+0. Formalise /G/-ivens and /R/-equireds of the problem.
+1. Obtain an invariant $inv$ and initialise the variables to make it true.
+2. Bridge from invariant to post-condition: Solve for $done$ in $inv \land done \implies R$
+3. If $done$ holds then we're done, otherwise we construct a loop to obtain it.
+4. Solve for a “bound function” $bf$ in $inv \land ¬done \implies bf > 0$.
+5. Make progress towards termination: Find a program $S$ that /decreases/ the bound.
+
+ That is, we need to solve for $S$ in
+ \[ \{ bf = C \} \; S \;  \{ bf < C \}\]
+ where $C$ can be thought of as any “candidate number of iterations remaining”.
+
+6. Refine program $S$ so that it /maintains/ the invariant!
+
+*** Program Outline
+:PROPERTIES:
+:CUSTOM_ID: program-outline-2
+:END:
+
+#+begin_src haskell
+{ G }
+initialisation
+{ invariant inv ; bound bf }
+; DO ¬ done ⟶ { inv ∧ ¬ done ∧ bf = C} S { inv ∧ bf < C} OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Step 1: Formalizing the problem
+:PROPERTIES:
+:CUSTOM_ID: step-1-formalizing-the-problem
+:END:
+
+We are asked to
+Count the number of occurrences of the element 3 in the array ~A[0..N-1]~.
+
++ Being the length of an array segment, /N/ must be a non-negative integer.
++ We choose as variable ~c~, for “count”, and our goal is to ensure ~c~ is
+  set appropriately.
+
+We arrive at,
+#+begin_src haskell
+{ G : N ≥ 0 } ? { R : c = (Σ i ❙ 0 ≤ i < N ∧ A[i] = 3 • 1) }
+#+end_src
+
+Programming is the activity of solving this specification for ~?~.
+
+** Steps 2-4: Obtain an invariant and bridging to the post-condition
+:PROPERTIES:
+:CUSTOM_ID: steps-2-4-obtain-an-invariant-and-bridging-to-the-post-condition
+:END:
+
+*** Replacing Constants by Fresh Variables
+:PROPERTIES:
+:CUSTOM_ID: replacing-constants-by-fresh-variables
+:END:
+
+Since ~R~ contains no conjunct to delete, rather than massage it to introduce conjuncts, we simply
+introduce a fresh variable by replacing ~N~ by ~n~ ---we could instead replace ~0~ for example and we
+leave such an alternative as an exercise.
+
+#+begin_src haskell
+R  ⇐  c = (Σ i ❙ 0 ≤ i < n ∧ A[i] = 3 • 1) ∧ n ≤ N ∧ n = N
+#+end_src
+
+*** Initializing the variables
+:PROPERTIES:
+:CUSTOM_ID: initializing-the-variables
+:END:
+
+Since ~G~ and the strengthened form of ~R~ both contain an expression of the form
+~- ≤ N~ ---namely /0 ≤ N/ and /n ≤ N/--- this syntactic similarity motivates us to
+try initializing /n/ with 0.
+ - This immediately makes the second of the conjuncts true!
+ - It does not truthify the third since we do not know /0 = N/.
+ - As for the first conjunct, we do not know how ~c~ should be assigned and rather than guess
+   we can calculate.
+
+Simplifying
+$( c = (Σ i ❙ 0 ≤ i < n ∧ A[i] = 3 • 1) )[n, c ≔ 0, ?]$
+
+#+begin_spoiler
+Yields /?/ = ((0)).
+#+end_spoiler
+
+*** Program outline so far
+:PROPERTIES:
+:CUSTOM_ID: program-outline-so-far
+:END:
+
+Hence we take the parts that have been truthified as invariant, and the rest as our done condition:
++ inv :: $c = (Σ i ❙ 0 ≤ i < n ∧ A[i] = 3 • 1) ∧ n ≤ N$
++ done :: $n = N$
+
+#+begin_src haskell
+{ G }
+  n, c ≔ 0, 0
+; DO n ≠ N ⟶ ??? OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Step 5: Obtaining a bound function
+:PROPERTIES:
+:CUSTOM_ID: step-5-obtaining-a-bound-function
+:END:
+
+We solve for a bound function $bf$ in $inv \land ¬done \implies 0 < bf$.
+
+Within the loop-body, we have access to /inv/ and /n ≠ N/. Thus,
+
+#+begin_math :hints (between folded)
+\mathsf{inv} \;∧\; n ≠ N
+⇒{ The invariant has $n ≤ N$ as a conjunct; weakening }
+n ≤ N \;∧\; n ≠ N
+⇒{ Order theory }
+n < N
+⇒{ Arithmetic }
+0 < N - n
+#+end_math
+
+Hence we have found a positive integral expression which we may take as bound function,
+$bf : N - n$
+
+*Justify the steps in this calculation!*
+
+** Step 6: Decreasing the bound function
+:PROPERTIES:
+:CUSTOM_ID: step-6-decreasing-the-bound-function
+:END:
+
+We need to make progress towards termination; we do so by finding a program $S$ that /decreases/ the bound function.
+
+The easiest way to decrease $bf : N - n$ is to increment $n$.
+
+Indeed this as a loop body decreases the bound:
+#+begin_math :hints (between folded)
+\def\inv{\mathsf{inv}}
+\def\bf{\mathsf{bf}}
+\{ \bf = C \} \;\; n, c := n + 1, ? \;\; \{ \bf < C \}
+≡{ Definition of Hoare triples, and wp on assignment }
+\bf = C \;⇒\; (\bf < C)[n, c := n + 1, ?]
+≡{ Definition of $\bf$ }
+N - n = C \;⇒\; (N - n < C)[n, c := n + 1, ?]
+≡{ Substitution }
+N - n = C \;⇒\; N - (n + 1) < C
+≡{ Arithmetic }
+N - n = C \;⇒\; (N - n) - 1 < C
+≡{ Equals for equals, using the antecedent }
+N - n = C \;⇒\; C - 1 < C
+≡{ Arithmetic: subtracting one makes a number smaller }
+N - n = C \;⇒\; \mathsf{true}
+≡{ True is the right zero of implication }
+\mathsf{true}
+#+end_math
+
+*Justify the steps in this calculation!*
+
+Note that we did not impose any value for /c/, we simply assigned it a yet unknown value ~?~.
+
+** Step 7: Ensure the invariant is maintained
+:PROPERTIES:
+:CUSTOM_ID: step-7-ensure-the-invariant-is-maintained
+:END:
+
+We do not know what value /c/ should be assigned, so let us calculate what it ought to be.
+That is, let us calculate for ~?~ so that the loop body maintains the invariant; i.e.,
+#+begin_src haskell
+{ inv ∧ n ≠ N} n, c ≔ n + 1, ? { inv }
+#+end_src
+
+---To the chalkboard!---
+
+** Resulting Program
+:PROPERTIES:
+:CUSTOM_ID: resulting-program
+:END:
+
+*** Guarded Command Language
+:PROPERTIES:
+:CUSTOM_ID: guarded-command-language
+:END:
+
+#+begin_src haskell
+{ 0 ≤ N }
+  n, c ≔ 0, 0
+; DO n ≠ N ⟶
+    IF A[n] = 3 ⟶ n, c ≔ n + 1, c + 1
+    ❙ A[n] ≠ 3 ⟶ n, c ≔ n + 1, c
+    FI
+  OD
+{ c = (Σ i ❙ 0 ≤ i < N ∧ A[i] = 3 • 1) }
+#+end_src
+
+*** Frama-C
+:PROPERTIES:
+:CUSTOM_ID: frama-c-3
+:END:
+
+Let us *try* to calm our conscience by having an external tool ensure our development did not go awry:
+
+#+begin_src c
+/*@ requires 0 <= N && \valid(A+(0..N-1));
+  @ assigns \nothing;
+  @ ensures \result == \numof(0, N-1, \lambda integer i; A[i] == 3) ;
+  @*/
+int CountOccurrences(int N, int* A) {
+
+  int c = 0;
+
+/*@ loop invariant 0 <= n <= N;
+  @ loop invariant c == \numof(0, n-1, \lambda integer i; A[i] == 3) ;
+  @ loop assigns n, c;
+  @ loop variant N-n;
+  */
+  for(int n = 0; n != N; n++)
+    c += ( A[n] == 3 ? 1 : 0 );
+  return c;
+}
+#+end_src
+
+More fully, in the file ~18_MapFilterFold.c~:
+
+#+begin_src c
+// -*- compile-command: "NAME=18_MapFilterFold ; gcc -w $NAME.c -o $NAME.exe ; ./$NAME.exe ; sleep 3s"
+#include <stdio.h>
+#include <stdbool.h>
+#include "GCL.h" // https://alhassy.com/GCL.h
+// To use type agnostic PrintArray().
+
+// frama-c-gui -wp 18_MapFilterFold.c
+
+////////////////////////////////////////////////////////////////////////////////////
+
+// Returns the number of times `3` occurs in `A[0..N-1]`.
+
+/*@ requires 0 <= N && \valid(A+(0..N-1));
+  @ assigns \nothing;
+  @ ensures \result == \numof(0, N-1, \lambda integer i; A[i] == 3) ;
+  @*/
+int CountOccurrences(int N, int* A) {
+
+  int c = 0;
+
+/*@ loop invariant 0 <= n <= N;
+  @ loop invariant c == \numof(0, n-1, \lambda integer i; A[i] == 3) ;
+  @ loop assigns n, c;
+  @ loop variant N-n;
+  */
+  for(int n = 0; n != N; n++)
+    c += ( A[n] == 3 ? 1 : 0 );
+  return c;
+}
+
+/* This wont check though since \numof is “experimental” in Frama-C;
+      https://frama-c.com/download/acsl_1.4.pdf
+
+   Instead §3.8 of “ACSL by Example” covers this algorithm;
+      https://www.cs.umd.edu/class/spring2016/cmsc838G/frama-c/ACSL-by-Example-12.1.0.pdf
+
+   Blanchard's Frama-C Tutorial also covers this algorithm in §6.1.4;
+      https://allan-blanchard.fr/publis/frama-c-wp-tutorial-en.pdf
+
+   Finally, we will provide a uniform solution to the general problem in a sequel;
+      https://alhassy.com/3ea3-map-filter-fold-ii
+*/
+
+////////////////////////////////////////////////////////////////////////////////////
+
+#define N 6
+#define RunTest(S)                                          \
+  { PrintArray(S, N); int threes = CountOccurrences(N, S);   \
+    printf("3 occurs %d times in this array!\n\n", threes); }
+
+int main()
+{
+  int A[N] = {0, 1, 2, 3, 4, 5};
+  int B[N] = {3, 1, 2, 3, 4, 3};
+  int C[N] = {3, 3, 3, 3, 3, 3};
+  int D[N] = {0, 1, 2, -3, 4, 5};
+
+  RunTest(A);
+  RunTest(B);
+  RunTest(C);
+  RunTest(D);
+
+  printf("Bye!\n");
+  return 0;
+}
+#+end_src
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-replacing-constants][Lecture 17: Replacing Constants]] \\
+[[file:lectures.org::#3ea3-map-filter-fold-ii][Lecture 19: Map, Filter, Fold, Part II]] →
+
+
+* Lecture 19: Map, Filter, Fold, Part II :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-map-filter-fold-ii
+:DATE:        <2018-03-19>
+:DESCRIPTION: One correct program for every finite quantification: sums, counts, maxima, and more.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate
+how a general finite quantification can be implemented. It is an example of
+the “replacing constants by variables” heuristic for finding invariants.
+
+We demonstrate a generic algorithm for implementing quantifications
+of the form:  /(⊕ x : 0..N-1 ∣ Q i • F(A[i]))/, we alter the array $A$, via $F$, then aggregate 
+only those items whose index satisfies a desired constraint $Q$. Moreover, our solution will pass
+Frama-C checks.
+
+We then showcase usage of the general setup by instantiating it to the simple case
+/(+ x : 0..N-1 ∣ A[i] = 3 • 1)/,
+which counts the number of occurrences of the number 3 in the array =A[0..N-1]=.
+
+** Fold, Map, Filter
+:PROPERTIES:
+:CUSTOM_ID: fold-map-filter
+:END:
+
+*** Motivation
+:PROPERTIES:
+:CUSTOM_ID: motivation
+:END:
+
++ To solve a job/problem 𝑱, we can split it up into a sequence of
+  jobs /𝑱₀; …; 𝑱_N₋₁/.
+
++ What if we have multiple workers / CPUs ?
+
++ We use “concurrent composition” provided the jobs 𝑱ᵢ are “independent”.
+
++ What if we wish to simply aggregate the results /xᵢ/ of the jobs 𝑱ᵢ?
+  - Only a subset of the results? Say those that satisfy some condition /Q/?
+  - What if we wish to /alter/ the results before aggregation?
+
+*** Definitions
+:PROPERTIES:
+:CUSTOM_ID: definitions-2
+:END:
+
++ Fold ⊕  :: ~[x₀, …, xₖ₋₁] ↦ x₀ ⊕ ⋯ ⊕ xₖ₋₁~
+This is also known as /reduce/; e.g., in Python or in the “MapReduce” technique.
++ Filter Q :: ~[x₀, …, xₖ₋₁] ↦ [ xᵢ ∣ Qᵢ is true ]~
++ Map F    :: ~[x₀, …, xₖ₋₁] ↦ [F x₀, …, F xₖ₋₁]~
+This is also known as /select/ in database communities.
+
+*** Examples
+:PROPERTIES:
+:CUSTOM_ID: examples
+:END:
+
+---To the chalkboard!---
+
+** Programming is a /goal-oriented/ activity
+:PROPERTIES:
+:CUSTOM_ID: programming-is-a-goal-oriented-activity-2
+:END:
+
+This is essentially a rephrasing of the Invariance Theorem.
+
+*** “Algorithm” for Developing Programs
+:PROPERTIES:
+:CUSTOM_ID: algorithm-for-developing-programs-2
+:END:
+
+0. Formalise /G/-ivens and /R/-equireds of the problem.
+1. Obtain an invariant $inv$ and initialise the variables to make it true.
+2. Bridge from invariant to post-condition: Solve for $done$ in $inv \land done \implies R$
+3. If $done$ holds then we're done, otherwise we construct a loop to obtain it.
+4. Solve for a “bound function” $bf$ in $inv \land ¬done \implies bf > 0$.
+5. Make progress towards termination: Find a program $S$ that /decreases/ the bound.
+
+ That is, we need to solve for $S$ in
+ \[ \{ bf = C \} \; S \;  \{ bf < C \}\]
+ where $C$ can be thought of as any “candidate number of iterations remaining”.
+
+6. Refine program $S$ so that it /maintains/ the invariant!
+
+*** Program Outline
+:PROPERTIES:
+:CUSTOM_ID: program-outline-3
+:END:
+
+#+begin_src haskell
+{ G }
+initialisation
+{ invariant inv ; bound bf }
+; DO ¬ done ⟶ { inv ∧ ¬ done ∧ bf = C} S { inv ∧ bf < C} OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Step 1: Formalizing the problem
+:PROPERTIES:
+:CUSTOM_ID: step-1-formalizing-the-problem-2
+:END:
+
+We are asked to
+⊕-aggregate the result of mapping /F/ to the array /A[0..N-1]/ only considering
+the indices satisfying condition /Q/.
+
++ Being the length of an array segment, /N/ must be a non-negative integer.
++ We choose as variable ~r~, for “result”, and our goal is to ensure ~r~ is
+  set appropriately.
+
+We arrive at,
+#+begin_src haskell
+{ G : N ≥ 0 } ? { R : r = (⊕ i ❙ 0 ≤ i < N ∧ Q i • F (A[i]) ) }
+#+end_src
+
+Programming is the activity of solving this specification for ~?~.
+
+** Steps 2-4: Obtain an invariant and bridging to the post-condition
+:PROPERTIES:
+:CUSTOM_ID: steps-2-4-obtain-an-invariant-and-bridging-to-the-post-condition-2
+:END:
+
+*** Replacing Constants by Fresh Variables
+:PROPERTIES:
+:CUSTOM_ID: replacing-constants-by-fresh-variables-2
+:END:
+
+Since ~R~ contains no conjunct to delete, rather than massage it to introduce conjuncts, we simply
+introduce a fresh variable by replacing ~N~ by ~n~ ---we could instead replace ~0~ for example and we
+leave such an alternative as an exercise.
+
+#+begin_src haskell
+R  ⇐  r = (⊕ i ❙ 0 ≤ i < n ∧ Q i • F (A[i]) ) ∧ n ≤ N ∧ n = N
+#+end_src
+
+*** Initializing the variables
+:PROPERTIES:
+:CUSTOM_ID: initializing-the-variables-2
+:END:
+
+Since ~G~ and the strengthened form of ~R~ both contain an expression of the form
+~- ≤ N~ ---namely /0 ≤ N/ and /n ≤ N/--- this syntactic similarity motivates us to
+try initializing /n/ with 0.
+ - This immediately makes the second of the conjuncts true!
+ - It does not truthify the third since we do not know /0 = N/.
+ - As for the first conjunct, we do not know how ~r~ should be assigned and rather than guess
+   we can calculate.
+Simplifying
+$( r = (⊕ i ❙ 0 ≤ i < n ∧ Q i • F (A[i]) ) )[n, r ≔ 0, ?]$
+
+#+begin_spoiler
+Yields /?/ = ((e, the identity of ⊕)).
+#+end_spoiler
+
+*** Program outline so far
+:PROPERTIES:
+:CUSTOM_ID: program-outline-so-far-2
+:END:
+
+Hence we take the parts that have been truthified as invariant, and the rest as our done condition:
++ inv :: $r = (⊕ i ❙ 0 ≤ i < n ∧ Q i • F (A[i]) ) ∧ n ≤ N$
++ done :: $n = N$
+
+#+begin_src haskell
+{ G }
+  n, r ≔ 0, e
+; DO n ≠ N ⟶ ??? OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Step 5: Obtaining a bound function
+:PROPERTIES:
+:CUSTOM_ID: step-5-obtaining-a-bound-function-2
+:END:
+
+We solve for a bound function $bf$ in $inv \land ¬done \implies 0 < bf$.
+
+Within the loop-body, we have access to /inv/ and /n ≠ N/. Thus,
+
+#+begin_math :hints (between folded)
+\mathsf{inv} \;∧\; n ≠ N
+⇒{ The invariant has $n ≤ N$ as a conjunct; weakening }
+n ≤ N \;∧\; n ≠ N
+⇒{ Order theory }
+n < N
+⇒{ Arithmetic }
+0 < N - n
+#+end_math
+
+Hence we have found a positive integral expression which we may take as bound function,
+$bf : N - n$
+
+*Justify the steps in this calculation!*
+
+** Step 6: Decreasing the bound function
+:PROPERTIES:
+:CUSTOM_ID: step-6-decreasing-the-bound-function-2
+:END:
+
+We need to make progress towards termination; we do so by finding a program $S$ that /decreases/ the bound function.
+
+The easiest way to decrease $bf : N - n$ is to increment $n$.
+
+Indeed this as a loop body decreases the bound:
+#+begin_math :hints (between folded)
+\def\inv{\mathsf{inv}}
+\def\bf{\mathsf{bf}}
+\{ \bf = C \} \;\; n, r := n + 1, ? \;\; \{ \bf < C \}
+≡{ Definition of Hoare triples, and wp on assignment }
+\bf = C \;⇒\; (\bf < C)[n, r := n + 1, ?]
+≡{ Definition of $\bf$ }
+N - n = C \;⇒\; (N - n < C)[n, r := n + 1, ?]
+≡{ Substitution }
+N - n = C \;⇒\; N - (n + 1) < C
+≡{ Arithmetic }
+N - n = C \;⇒\; (N - n) - 1 < C
+≡{ Equals for equals, using the antecedent }
+N - n = C \;⇒\; C - 1 < C
+≡{ Arithmetic: subtracting one makes a number smaller }
+N - n = C \;⇒\; \mathsf{true}
+≡{ True is the right zero of implication }
+\mathsf{true}
+#+end_math
+
+*Justify the steps in this calculation!*
+
+Note that we did not impose any value for /r/, we simply assigned it a yet unknown value ~?~.
+
+** Step 7: Ensure the invariant is maintained
+:PROPERTIES:
+:CUSTOM_ID: step-7-ensure-the-invariant-is-maintained-2
+:END:
+
+We do not know what value /r/ should be assigned, so let us calculate what it ought to be.
+That is, let us calculate for ~?~ so that the loop body maintains the invariant; i.e.,
+#+begin_src haskell
+{ inv ∧ n ≠ N} n, r ≔ n + 1, ? { inv }
+#+end_src
+
+---To the chalkboard!---
+
+We would use the “Trading rule” along with the “Split-off term” rule as stated on
+the [[file:ThmList.pdf][Theorem List]].
+
+** Resulting Program
+:PROPERTIES:
+:CUSTOM_ID: resulting-program-2
+:END:
+
+*** Guarded Command Language
+:PROPERTIES:
+:CUSTOM_ID: guarded-command-language-2
+:END:
+
+#+begin_src haskell
+{ 0 ≤ N }
+  n, r ≔ 0, e
+; DO n ≠ N ⟶
+    IF   Q n  ⟶ n, r ≔ n + 1, r ⊕ F (A[n])
+    ❙ ¬ (Q n) ⟶ n, r ≔ n + 1, r
+    FI
+  OD
+{ r = (⊕ i ❙ 0 ≤ i < N ∧ Q i • F (A[i]) ) }
+#+end_src
+
+*** Frama-C
+:PROPERTIES:
+:CUSTOM_ID: frama-c-4
+:END:
+
+Let us calm our conscience by having an external tool ensure our development did not go awry.
+
+**** Axiomatisating our Setting
+:PROPERTIES:
+:CUSTOM_ID: axiomatisating-our-setting
+:END:
+
+Since quantifications can be rendered in recursive form, we obtain:
+
+#+begin_src c
+// For -op- : Ty → Ty → Ty; Q : ℕ → 𝔹; F : Sy → Ty where A[] array of type Sy.
+// mapFilterFold(A,a,b) ≈ (op x : a..b-1 ❙ Q(x) • F(A[x]))
+/*@ axiomatic MapFilterFold {
+  @
+  @ logic Ty
+  @   mapFilterFold{L}(Ty *A, integer a, integer b)
+  @   reads a,b,A, A[..] ;
+  @
+  @ axiom mapFilterFoldEmptyRange{L} :
+  @   \forall Ty *A, integer a, b; a >= b
+  @   ==>  mapFilterFold(A,a,b) == id;
+  @
+  @ axiom mapFilterFoldSplitOffTermYES{L} :
+  @   \forall Ty *A, integer a, b; a <= b && Q(b)
+  @   ==>     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  ) op F(A[b]);
+  @
+  @ axiom mapFilterFoldSplitOffTermNO{L} :
+  @   \forall Ty *A, integer a, b; a <= b && ! Q(b)
+  @   ==>     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  );
+  @
+  @ }
+  @*/
+#+end_src
+
+**** Coding it up
+:PROPERTIES:
+:CUSTOM_ID: coding-it-up
+:END:
+
+#+begin_src c
+/*@ requires \valid(A+(0..N-1)) && 0 <= N;
+  @ assigns \nothing;
+  @ ensures \result == mapFilterFold(A,0,N);
+  @*/
+Ty mapFilterFold(Ty N, Ty* A) {
+
+    Ty total = id; // the identity of `op`
+
+    /*@ loop invariant 0 <= n;
+      @ loop invariant n <= N;
+      @ loop invariant total == mapFilterFold(A,0,n);
+      @ loop assigns n, total;
+      @ loop variant N-n;
+    */
+    for(int n = 0; n != N; n++)
+      total = total op (Q(n) ? F(A[n]) : id);
+
+    return total;
+}
+#+end_src
+
+**** Example Usage
+:PROPERTIES:
+:CUSTOM_ID: example-usage-2
+:END:
+
+Before our axiomatisation and method definition, we may use the following ~#define~'s to solve the particular problem. E.g.,
+
+#+begin_src c
+// Context for counting number of occurrences of 3 in the array A.
+#define Ty   int
+#define op   +
+#define id   0
+#define Q(x) (A[x] == 3)
+#define F(x) 1
+#+end_src
+
+In the file ~19_MapFilterFold.c~:
+
+#+begin_src c
+// -*- compile-command: "NAME=19_MapFilterFold ; gcc -w $NAME.c -o $NAME.exe ; ./$NAME.exe ; sleep 3s"
+#include <stdio.h>
+#include "GCL.h" // https://alhassy.com/GCL.h
+// To use type agnostic PrintArray().
+
+// frama-c-gui -wp 19_MapFilterFold.c
+
+////////////////////////////////////////////////////////////////////////////////////
+
+// Context for counting number of occurrences of 3 in the array A.
+#define Ty   int
+#define op   +
+#define id   0
+#define Q(x) (A[x] == 3)
+#define F(x) 1
+
+// For -op- : Ty → Ty → Ty; Q : ℕ → 𝔹; F : Sy → Ty where A[] array of type Sy.
+// mapFilterFold(A,a,b) ≈ (op x : a..b-1 ❙ Q(x) • F(A[x]))
+/*@ axiomatic MapFilterFold {
+  @
+  @ logic Ty
+  @   mapFilterFold{L}(Ty *A, integer a, integer b)
+  @   reads a,b,A, A[..] ;
+  @
+  @ axiom mapFilterFoldEmptyRange{L} :
+  @   \forall Ty *A, integer a, b; a >= b
+  @   ==>  mapFilterFold(A,a,b) == id;
+  @
+  @ axiom mapFilterFoldSplitOffTermYES{L} :
+  @   \forall Ty *A, integer a, b; a <= b && Q(b)
+  @   ==>     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  ) op F(A[b]);
+  @
+  @ axiom mapFilterFoldSplitOffTermNO{L} :
+  @   \forall Ty *A, integer a, b; a <= b && ! Q(b)
+  @   ==>     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  );
+  @
+  @ }
+  @*/
+
+// c.f. Google's map-reduce.
+
+/*@ requires \valid(A+(0..N-1)) && 0 <= N;
+  @ assigns \nothing;
+  @ ensures \result == mapFilterFold(A,0,N);
+  @*/
+Ty mapFilterFold(Ty N, Ty* A) {
+
+    Ty total = id; // the identity of `op`
+
+    /*@ loop invariant 0 <= n;
+      @ loop invariant n <= N;
+      @ loop invariant total == mapFilterFold(A,0,n);
+      @ loop assigns n, total;
+      @ loop variant N-n;
+    */
+    for(int n = 0; n != N; n++)
+      total = total op (Q(n) ? F(A[n]) : id);
+
+    return total;
+}
+#+end_src
+#+begin_src c
+////////////////////////////////////////////////////////////////////////////////////
+
+#define N 6
+#define RunTest(S)                                          \
+  { PrintArray(S, N); int threes = mapFilterFold(N, S);   \
+    printf("3 occurs %d times in this array!\n\n", threes); }
+
+int main()
+{
+  int A[N] = {0, 1, 2, 3, 4, 5};
+  int B[N] = {3, 1, 2, 3, 4, 3};
+  int C[N] = {3, 3, 3, 3, 3, 3};
+  int D[N] = {0, 1, 2, -3, 4, 5};
+
+  RunTest(A);
+  RunTest(B);
+  RunTest(C);
+  RunTest(D);
+
+  printf("Bye!\n");
+  return 0;
+}
+#+end_src
+
+** BONUS Quick Derivation
+:PROPERTIES:
+:CUSTOM_ID: bonus-quick-derivation
+:END:
+
+*** An old result
+:PROPERTIES:
+:CUSTOM_ID: an-old-result
+:END:
+
+Since we know a program for a plain-old fold, namely
+#+begin_src haskell
+{ 0 ≤ N }
+  n, r ≔ 0, e
+; DO n ≠ N ⟶ n, r ≔ n + 1, r ⊕ Z[n] OD
+{ r = (⊕ i ❙ 0 ≤ i < N • Z[i]) }
+#+end_src
+
+*** Bridging between forms
+:PROPERTIES:
+:CUSTOM_ID: bridging-between-forms
+:END:
+
+We can “instantiate” this code for our new problem, since
+
+#+begin_math
+(⊕\, i \;|\; 0 ≤ i < N ∧ Q\,i \;•\; F\,(A[i]))
+={ Trading, as $e$ is the identity of ⊕ }
+(⊕\, i \;|\; 0 ≤ i < N \;•\; \mathsf{if}\; Q\,i \;\mathsf{then}\; F\,(A[i]) \;\mathsf{else}\; e \;\mathsf{fi})
+={ Define $Z[i] \;=\; \mathsf{if}\; Q\,i \;\mathsf{then}\; F\,(A[i]) \;\mathsf{else}\; e \;\mathsf{fi}$ }
+(⊕\, i \;|\; 0 ≤ i < N \;•\; Z[i])
+#+end_math
+
+*** Obtaining the code
+:PROPERTIES:
+:CUSTOM_ID: obtaining-the-code
+:END:
+
+Hence the map-filter-fold has the following correct algorithm since it is
+an instance of the *already proven* correct algorithm for fold.
+
+#+begin_src haskell
+{ 0 ≤ N }
+  n, r ≔ 0, e
+; DO n ≠ N ⟶ n, r ≔ n + 1, r ⊕ (IF Q i ⟶ F (A[i]) ∣ ¬ (Q i) ⟶ e FI) OD
+{ r = (⊕ i ❙ 0 ≤ i < N ∧ Q i • F (A[i]) ) }
+#+end_src
+
+Since the context of an ~IF..FI~ distributes over it, we can bring the assignment within the ~IF..FI~.
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-map-filter-fold-i][Lecture 18: Map, Filter, Fold, Part I]] \\
+[[file:lectures.org::#3ea3-compound-quantifications][Lecture 20: Compound Quantifications]] →
+
+
+* Lecture 20: Compound Quantifications :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-compound-quantifications
+:DATE:        <2018-03-22>
+:DESCRIPTION: Two loops become one: we fuse quantifications, and prove the pigeonhole principle with a program.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate
+how sequential quantifications can be fused into a single quantification thereby being more efficient.
+
+Our initial motivator is computing the average of a linked list of numbers, however as
+we are avoiding pointers in this class, we will shift to a constructive proof of the Pigeonhole
+principle as the main example. For further reading, see Dijkstra's article
+[[https://www.cs.utexas.edu/users/EWD/ewd10xx/EWD1094.PDF][“the undeserved status of the pigeon-hole principle”]].
+
+We then quickly mention the general solution to such problems.
+
+** Motivation
+:PROPERTIES:
+:CUSTOM_ID: motivation-2
+:END:
+
++ A *linked list* is like an array but the memory locations are not
+  sequential, instead each cell directs us to the next cell after it.
+
++ To find the average in a linked list of numbers, we could
+  0. Compute the length of the list; then,
+  1. Sum the elements of the list; then,
+  2. Divide the latter by the former.
+
++ The first two steps are instances of our simple quantification, fold,
+  program.
+
++ However, we are traversing the list twice.
+
+** The Pigeonhole Principle
+:PROPERTIES:
+:CUSTOM_ID: the-pigeonhole-principle
+:END:
+
++ /The maximum of a non-empty sequence of numbers is at least its average./
+
+#+begin_src haskell
+(∑ i : 0..N-1 • Aᵢ) / N  ≤  (↑ i : 0..N-1 • Aᵢ)    -- Provided N > 0
+#+end_src
+
+*** A Calculational Proof
+:PROPERTIES:
+:CUSTOM_ID: a-calculational-proof
+:END:
+
+The proof is simple, by multiplying the denominator /N/, we calculate:
+#+begin_math
+∑ i : 0..N-1 \;•\; A_i
+≤{ Summation is monotonic, and each $A_i$ is bounded by the max of $A$ }
+∑ i : 0..N-1 \;•\; \max A
+={ Multiplication distributes over (non-empty quantified) addition }
+(∑ i : 0..N-1 \;•\; 1) · (\max A)
+={ Adding 1 $N$-many times is just $N$ }
+N · (\max A)
+={ Definitions }
+N · (↑ i : 0..N-1 \;•\; A_i)
+#+end_math
+
+*** Program-Proof by Curry-Howard
+:PROPERTIES:
+:CUSTOM_ID: program-proof-by-curry-howard
+:END:
+
+Since /max = (↑ i : 0..N-1 • Aᵢ) ⇒ max ∈ A[0..N-1]/, it is reasonable to actually *request*
+the index where the maximum occurs. Thus we can prove the principle by constructing a program
+satisfying the specification:
+
++ Given :: /N > 0/
++ Required ::
+  -     :: /Aₘ = (↑ i : 0..N-1 • Aᵢ) ∧ m ∈ 0..N-1/
+  - ∧ :: /sum = (∑ i : 0..N-1 • Aᵢ) ∧ sum ≤ N · Aₘ/
+
+---To the chalkboard!---
+
+*Note* Pigeonhole principle now reads:
+/At least one element of the non-empty sequence is not less than the average sequence./
+
+** The General Solution
+:PROPERTIES:
+:CUSTOM_ID: the-general-solution
+:END:
+
+If ⊕ and ⊗ are two operations we use for quantification
+---i.e., are symmetric, associative, and unital--- then so is
+⊕-⊗ where
+
+#+begin_src haskell
+⊕-⊗ : S × T ⟶ S × T    -- Provided ⊕ : S ⟶ S and ⊗ : T ⟶ T
+
+(a , b) ⊕-⊗ (c , d) = (a ⊕ b , c ⊗ d)
+#+end_src
+
+So rather than compute two quantifications sequentially, we can simply perform
+them concurrently.
+
+*Prove the claims about ⊕-⊗.*
+
+*** The General Program
+:PROPERTIES:
+:CUSTOM_ID: the-general-program
+:END:
+
+#+begin_src haskell
+{ 0 ≤ N }
+  n, s, t ≔ 0, id(⊕), id(⊗)
+; DO n ≠ N ⟶ n, s, t ≔ n + 1, s ⊕ A[n], t ⊗ A[n]
+{ s = (⊕ i ❙ 0 ≤ i < N • A[i]) ∧ t = (⊗ i ❙ 0 ≤ i < N • A[i])
+ ; i.e., (s , t) = (⊕-⊗ i ❙ 0 ≤ i < N • (A[i] , A[i]) )
+}
+#+end_src
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-map-filter-fold-ii][Lecture 19: Map, Filter, Fold, Part II]] \\
+[[file:lectures.org::#3ea3-strengthening-invariants][Lecture 21: Strengthening Invariants]] →
+
+
+* Lecture 21: Strengthening Invariants :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-strengthening-invariants
+:DATE:        <2018-03-26>
+:DESCRIPTION: When an invariant is too weak to maintain, we strengthen it ---and Fibonacci becomes a linear-time loop.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate how to find an invariant when
+our first candidate cannot be maintained: We strengthen it, with a fresh variable.
+
+By way of example, we obtain a loop for the Fibonacci function, whose definition is recursive.
+
+** The Heuristic
+:PROPERTIES:
+:CUSTOM_ID: the-heuristic
+:END:
+
+Quoting Anne Kaldewaij,
+
+#+begin_quote
+When an invariant for a repetition has been chosen, the termination requirement guides the construction
+of the statement of the repetition. For such a candidate one applies the proof rules. This may lead to
+an expression E which cannot easily be expressed in terms of the program variables. A way to deal with
+this situation is to introduce a fresh program variable and an accompanying invariant stating that
+the variable equals E. Of course, the fact that this new invariant has to be established and kept invariant
+may pose other problems.
+#+end_quote
+
+** Programming is a /goal-oriented/ activity
+:PROPERTIES:
+:CUSTOM_ID: programming-is-a-goal-oriented-activity-3
+:END:
+
+This is essentially a rephrasing of the Invariance Theorem.
+
+*** “Algorithm” for Developing Programs
+:PROPERTIES:
+:CUSTOM_ID: algorithm-for-developing-programs-3
+:END:
+
+0. Formalise /G/-ivens and /R/-equireds of the problem.
+1. Obtain an invariant $inv$ and initialise the variables to make it true.
+2. Bridge from invariant to post-condition: Solve for $done$ in $inv \land done \implies R$
+3. If $done$ holds then we're done, otherwise we construct a loop to obtain it.
+4. Solve for a “bound function” $bf$ in $inv \land ¬done \implies bf > 0$.
+5. Make progress towards termination: Find a program $S$ that /decreases/ the bound.
+
+ That is, we need to solve for $S$ in
+ \[ \{ bf = C \} \; S \;  \{ bf < C \}\]
+ where $C$ can be thought of as any “candidate number of iterations remaining”.
+
+6. Refine program $S$ so that it /maintains/ the invariant!
+
+*** Program Outline
+:PROPERTIES:
+:CUSTOM_ID: program-outline-4
+:END:
+
+#+begin_src haskell
+{ G }
+initialisation
+{ invariant inv ; bound bf }
+; DO ¬ done ⟶ { inv ∧ ¬ done ∧ bf = C} S { inv ∧ bf < C} OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Step 1: Formalizing the problem
+:PROPERTIES:
+:CUSTOM_ID: step-1-formalizing-the-problem-3
+:END:
+
+#+begin_src haskell
+-- fib : ℕ → ℕ
+fib n = IF n = 0 ⟶ 0
+        ❙ n = 1 ⟶ 1
+        ❙ n ≥ 2 ⟶ fib (n - 1) + fib (n - 2)
+        FI
+#+end_src
+
+Solve for ~S~ in ~{N ≥ 0} S {x = fib N}~ *where* ~S~ cannot invoke ~fib~.
+
+** Steps 2-4: Obtain an invariant and bridging to the post-condition
+:PROPERTIES:
+:CUSTOM_ID: steps-2-4-obtain-an-invariant-and-bridging-to-the-post-condition-3
+:END:
+
+*** Replacing Constants by Fresh Variables
+:PROPERTIES:
+:CUSTOM_ID: replacing-constants-by-fresh-variables-3
+:END:
+
+Since the required, call it ~R~, contains no conjunct to delete, rather than massage it to introduce conjuncts, we simply
+introduce a fresh variable by replacing ~N~ by ~n~.
+
+#+begin_src haskell
+R  ⇐  x = fib n ∧ 0 ≤ n ≤ N ∧ n = N
+#+end_src
+
+*** Initializing the variables
+:PROPERTIES:
+:CUSTOM_ID: initializing-the-variables-3
+:END:
+
+Since ~G~ and the strengthened form of ~R~ both contain an expression of the form
+~- ≤ N~ ---namely /0 ≤ N/ and /n ≤ N/--- this syntactic similarity motivates us to
+try initializing /n/ with 0.
+ - This immediately makes the second of the conjuncts true!
+ - As for the first conjunct, we do not know how ~x~ should be assigned and rather than guess
+   we can calculate.
+Simplifying
+$( x = fib n ∧ 0 ≤ n ≤ N )[n, x ≔ 0, ?]$
+
+#+begin_spoiler
+Yields /?/ = ((0)).
+#+end_spoiler
+
+*** Program outline so far
+:PROPERTIES:
+:CUSTOM_ID: program-outline-so-far-3
+:END:
+
+Hence we take the parts that have been truthified as invariant, and the rest as our done condition:
++ inv :: $x = fib n ∧ 0 ≤ n ≤ N$
++ done :: $n = N$
+
+#+begin_src haskell
+{ N ≥ 0 }
+  n, x ≔ 0, 0
+; DO n ≠ N ⟶ ??? OD
+{ inv ∧ done; i.e., R }
+#+end_src
+
+** Step 5: Obtaining a bound function
+:PROPERTIES:
+:CUSTOM_ID: step-5-obtaining-a-bound-function-3
+:END:
+
+We solve for a bound function $bf$ in $inv \land ¬done \implies 0 < bf$.
+
+Within the loop-body, we have access to /inv/ and /n ≠ N/. Thus,
+
+#+begin_math :hints (between folded)
+\mathsf{inv} \;∧\; n ≠ N
+⇒{ The invariant has $n ≤ N$ as a conjunct; weakening }
+n ≤ N \;∧\; n ≠ N
+⇒{ Order theory }
+n < N
+⇒{ Arithmetic }
+0 < N - n
+#+end_math
+
+Hence we have found a positive integral expression which we may take as bound function,
+$bf : N - n$
+
+*Justify the steps in this calculation!*
+
+** Step 6: Decreasing the bound function
+:PROPERTIES:
+:CUSTOM_ID: step-6-decreasing-the-bound-function-3
+:END:
+
+We need to make progress towards termination; we do so by finding a program $S$ that /decreases/ the bound function.
+
+The easiest way to decrease $bf : N - n$ is to increment $n$.
+
+Indeed this as a loop body decreases the bound:
+#+begin_math :hints (between folded)
+\def\inv{\mathsf{inv}}
+\def\bf{\mathsf{bf}}
+\{ \bf = C \} \;\; n, x := n + 1, ? \;\; \{ \bf < C \}
+≡{ Definition of Hoare triples, and wp on assignment }
+\bf = C \;⇒\; (\bf < C)[n, x := n + 1, ?]
+≡{ Definition of $\bf$ }
+N - n = C \;⇒\; (N - n < C)[n, x := n + 1, ?]
+≡{ Substitution }
+N - n = C \;⇒\; N - (n + 1) < C
+≡{ Arithmetic }
+N - n = C \;⇒\; (N - n) - 1 < C
+≡{ Equals for equals, using the antecedent }
+N - n = C \;⇒\; C - 1 < C
+≡{ Arithmetic: subtracting one makes a number smaller }
+N - n = C \;⇒\; \mathsf{true}
+≡{ True is the right zero of implication }
+\mathsf{true}
+#+end_math
+
+*Justify the steps in this calculation!*
+
+Note that we did not impose any value for /x/, we simply assigned it a yet unknown value ~?~.
+
+** Step 7: Ensure the invariant is maintained
+:PROPERTIES:
+:CUSTOM_ID: step-7-ensure-the-invariant-is-maintained-3
+:END:
+
+*** Progressing as we normally do
+:PROPERTIES:
+:CUSTOM_ID: progressing-as-we-normally-do
+:END:
+
+We do not know what value /x/ should be assigned, so let us calculate what it ought to be.
+That is, let us calculate for ~?~ so that the loop body maintains the invariant; i.e.,
+#+begin_src haskell
+{ inv ∧ n ≠ N} n, x ≔ n + 1, ? { inv }
+#+end_src
+
+---To the chalkboard!---
+
+*** Oh no!
+:PROPERTIES:
+:CUSTOM_ID: oh-no
+:END:
+
+An increase of /n/ by 1 leads to expression /fib (n+1)/ which cannot be easily expressed in terms
+of /x/ and /n/. Therefore, we introduce variable /y/ *defined by invariant*
++ Q :: /y = fib (n+1)/
+
+That is, we now must redo (most of) our program development with a new invariant:
+ + inv :: $x = fib n ∧ 0 ≤ n ≤ N ∧ y = fib (n+1)$
+ + done :: $n = N$
+
+*** Initialisation
+:PROPERTIES:
+:CUSTOM_ID: initialisation-2
+:END:
+
+The strengthened invariant, $x = fib n ∧ 0 ≤ n ≤ N ∧ y = fib (n+1)$,
+is established by ~n, x, y ≔ 0, 0, 1~.
+
+*** Bound
+:PROPERTIES:
+:CUSTOM_ID: bound
+:END:
+
+The bound function derivation from earlier makes no reference to /y/ and so
+we may continue to use /bf : N -n/.
+
+So we may propose to decrease it by incrementing /n/, as before.
+
+*** Maintaining the strengthened invariant
+:PROPERTIES:
+:CUSTOM_ID: maintaining-the-strengthened-invariant
+:END:
+
+In an effort to prove, for *yet unknown* values /E/ and /F/,
+#+begin_src haskell
+{ inv ∧ ¬ done} n, x, y ≔ n + 1, E, F { inv }
+#+end_src
+
+---To the chalkboard!---
+
+#+begin_spoiler
+We find that /E/ = ((y)) and /F/ = ((x + y)) suffice.
+#+end_spoiler
+
+Since Hoare Triples are an implication involving a ~wp~, we shall prove
+~{ inv ∧ ¬ done} n, x, y ≔ n + 1, E, F { inv }~ by assuming
+~inv ∧ ¬done~ and showing ~inv[n, x, y ≔ n + 1, E, F]~ is true.
+
+We shall show part of the calculation, and leave the rest to the reader as a useful exercise.
+
+#+begin_math
+\def\fib{\mathsf{fib}\,}
+\mathsf{inv}[n, x, y := n + 1, E, F]
+≡{ Definitions }
+⋯ \;∧\; F = \fib ((n+1) + 1)
+≡{ Arithmetic }
+⋯ \;∧\; F = \fib (n + 2)
+≡{ Invariant tells us $0 ≤ n$ and so $2 = 0 + 2 ≤ n + 2$ and thus the final clause in the definition of $\fib$ applies }
+⋯ \;∧\; F = \fib (n+2 - 1) + \fib (n+2 - 2)
+≡{ Arithmetic }
+⋯ \;∧\; F = \fib (n + 1) + \fib n
+≡{ Assumption: Invariant definitions of $x$ and $y$ }
+⋯ \;∧\; F = y + x
+#+end_math
+
+** Resulting Program
+:PROPERTIES:
+:CUSTOM_ID: resulting-program-3
+:END:
+
+*** Guarded Command Language
+:PROPERTIES:
+:CUSTOM_ID: guarded-command-language-3
+:END:
+
+#+begin_src haskell
+{ 0 ≤ N }
+  n, x, y ≔ 0, 0, 1
+; DO n ≠ N ⟶ n, x, y ≔ n + 1, y, x+y OD
+{ x = fib N }
+#+end_src
+
+*** Frama-C
+:PROPERTIES:
+:CUSTOM_ID: frama-c-5
+:END:
+
+We leave it as a crucial exercise to formalise the *fibonacci* function
+logical in ACSL then to implement it in C and verify it with Frama-C.
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-compound-quantifications][Lecture 20: Compound Quantifications]] \\
+[[file:lectures.org::#3ea3-generalised-binary-search][Lecture 22: Generalised Binary Search]] →
+
+
+* Lecture 22: Generalised Binary Search :c:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-generalised-binary-search
+:DATE:        <2018-03-29>
+:DESCRIPTION: Binary search does not need sorted data! We derive it in general, for related neighbours.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+Searching an array for a value? Sort it, then use Binary Search ---or so the story goes. Yet Binary Search does not
+need sorted data! We derive a general form of it, whose only demand is a relation between neighbours, and then obtain
+the familiar algorithms as instances. The original slides are available [[file:22-Generalised-Binary-Search.pdf][as a PDF]].
+
+** A story of related neighbours
+:PROPERTIES:
+:CUSTOM_ID: a-story-of-related-neighbours
+:END:
+
+We are given a /non-empty/ array over index-interval /a..b/ and we are interested in
+finding a pair of neighbours that satisfy some given relation 𝒵.
+
+Write /x 𝒵 y/ to indicate that two indices /x/ and /y/ are related by 𝒵. Example relations include,
++ Array is all zero: /x 𝒵 y ≡ f x = f y = 0/.
++ Array is constant: /x 𝒵 y ≡ f x = f y/.
++ Adjacent elements are distinct: /x 𝒵 y ≡ f x ≠ f y/.
++ Array is increasing: /x 𝒵 y ≡ f x < f y/.
+
+*** Givens and requireds
+:PROPERTIES:
+:CUSTOM_ID: givens-and-requireds
+:END:
+
+Being given a non-empty interval is an assertion, or pre-condition, for our program; finding a pair of related
+neighbours is its post-condition.
+#+begin_example
+{ a < b }
+program
+{ a ≤ x < b ∧ x 𝒵 (x + 1) }
+#+end_example
+
+*** Structuring our program
+:PROPERTIES:
+:CUSTOM_ID: structuring-our-program
+:END:
+
+We shall think imperatively and so attempt to solve the problem by forming a loop that alters /x/ successively to
+produce the desired post-condition.
+#+begin_example
+{ a < b }
+x ≔ ???
+while ???:
+   ???
+{ a ≤ x < b ∧ x 𝒵 (x + 1) }
+#+end_example
+
+*** Guarding the loop
+:PROPERTIES:
+:CUSTOM_ID: guarding-the-loop
+:END:
+
+There is no elementary choice of an initial assignment to /x/: neither /a/ nor /b/ is adequate since we know nothing
+about /a + 1/ nor /b + 1/. So introduce a new variable /y/, and when /y = x + 1/ then we are done.
+#+begin_example
+{ a < b }
+x, y ≔ ???
+while x + 1 ≠ y:
+   ???
+{ a ≤ x < b ∧ x 𝒵 (x + 1) }
+#+end_example
+
+*** Invariance
+:PROPERTIES:
+:CUSTOM_ID: invariance
+:END:
+
+How are /x/ and the new /y/ related?
+- Goal: /a ≤ x < b ∧ x 𝒵 (x + 1)/
+- Loop guard: /x + 1 ≠ y/
+
+So if we ensure that /within/ the loop we have \[ a ≤ x < y ≤ b \;∧\; x\, 𝒵\, y \] then /after/ the loop we will still
+have this along with the /negation/ of the loop-guard, i.e. /x + 1 = y/, and so we can then obtain the post-condition.
+#+begin_example
+{ a < b }
+x, y ≔ ???
+{ Invariant a ≤ x < y ≤ b ∧ x 𝒵 y }
+while x + 1 ≠ y:
+   ???
+{ a ≤ x < b ∧ x 𝒵 (x + 1) }
+#+end_example
+
+/The invariant serves to *define* program variables!/
+
+*** Initialisation
+:PROPERTIES:
+:CUSTOM_ID: initialisation-3
+:END:
+
+Looking at the pre-condition, it seems the left-part of the invariant is easily “truthified” if we select
+/x, y ≔ a, b/. This seems like a tremendously natural choice. It does leave us with requiring an additional,
+/reasonable/, assumption on our program: /a 𝒵 b/.
+#+begin_example
+{ a < b ∧ a 𝒵 b }
+x, y ≔ a, b
+{ Invariant a ≤ x < y ≤ b ∧ x 𝒵 y }
+while x + 1 ≠ y:
+   ???
+{ a ≤ x < b ∧ x 𝒵 (x + 1) }
+#+end_example
+
+*** Termination
+:PROPERTIES:
+:CUSTOM_ID: termination
+:END:
+
+Recall that /Invariant ∧ ¬ (Loop Guard) ⇒ Goal/. By definition, the invariant is always kept true, and so if the loop
+terminates then we achieve our desired end-goal.
+
+The invariant ensures /y - x > 0/ will always be true within the loop-body, and so /if we make that value smaller, we
+can terminate the loop!/ That is, /y - x/ is our bound function.
+
+*** Progress: Reducing the bound
+:PROPERTIES:
+:CUSTOM_ID: progress-reducing-the-bound
+:END:
+
++ We can make the bound smaller by making /y/ smaller, say /y ≔ m/ for some /m < y/.
++ The invariant will only remain true if /x 𝒵 m/, so we guard the assignment by such a condition: /x 𝒵 m → y ≔ m/.
++ Likewise, we can make the bound smaller by making /x/ larger, say /x ≔ m/ for some /x < m/.
++ Does such an /m/ exist, /strictly/ between /x/ and /y/? Yes: the loop guard ensures they are not adjacent.
+
+#+begin_example
+{ a < b ∧ a 𝒵 b }
+x, y ≔ a, b
+{ Invariant a ≤ x < y ≤ b ∧ x 𝒵 y, Bound y - x }
+while x + 1 ≠ y:
+   m ≔ (x + y) ÷ 2
+   { a ≤ x < m < y ≤ b }
+   if m 𝒵 y → x ≔ m
+    ❙ x 𝒵 m → y ≔ m
+   fi
+{ a ≤ x < b ∧ x 𝒵 (x + 1) }
+#+end_example
+
+*** Subtlety
+:PROPERTIES:
+:CUSTOM_ID: subtlety
+:END:
+
+Is the conditional well-defined? Will either branch ever be true?
+
+The invariant ensures /x 𝒵 y/ and we would like to obtain /x 𝒵 m ∨ m 𝒵 y/, so we make that a proviso on the relation 𝒵:
+#+begin_math
+∀ x, m, y \;•\; x \,𝒵\, m \;∨\; m \,𝒵\, y \;\;⇐\;\; x \,𝒵\, y   blue:<<Co-transitivity>>
+#+end_math
+
+Such relations are precisely the ‘co’-mplements of transitive ones. By way of example, for a transitive relation ∼ and
+any function /f/, take \[ x \,𝒵\, y \;≡\; ¬\,(f\,x ∼ f\,y) \]
+Let /f i/ be the value of an array at index /i/, then taking ∼ to be
++ equality, 𝒵 ensures adjacent elements are different;
++ ≥, 𝒵 ensures a pair is in increasing order.
+
+Not as obvious, but the following are also co-transitive:
++ /x 𝒵 y ≡ f x · f y ≤ 0/, for non-zero values of /f/ in between ---or, with zeros, an exercise!
++ /x 𝒵 y ≡ f x ∨ f y/, for Boolean array /f/.
++ /x 𝒵 y ≡ Q x ∧ ¬ (Q y)/, for any predicate /Q/.
+
+** The Binary Search Algorithm(s)
+:PROPERTIES:
+:CUSTOM_ID: the-binary-search-algorithms
+:END:
+
+*** (General) Binary Search
+:PROPERTIES:
+:CUSTOM_ID: general-binary-search
+:END:
+
+Provided 𝒵 is a co-transitive relation,
+#+begin_example
+{ a < b ∧ a 𝒵 b }
+x, y ≔ a, b
+{ Invariant a ≤ x < y ≤ b ∧ x 𝒵 y, Bound y - x }
+while x + 1 ≠ y:
+   m ≔ (x + y) ÷ 2
+   { x < m < y }
+   if m 𝒵 y → x ≔ m
+    ❙ x 𝒵 m → y ≔ m
+   fi
+{ a ≤ x < b ∧ x 𝒵 (x + 1) }
+#+end_example
+
+*** Predicate Instance of Binary Search
+:PROPERTIES:
+:CUSTOM_ID: predicate-instance-of-binary-search
+:END:
+
+Provided Boolean array =p= is defined on =0..N-1=,
+#+begin_example
+{ 0 ≤ N ∧ “p(-1) ∧ ¬ p(N)” }
+x, y ≔ -1, N
+{ Invariant -1 ≤ x < y ≤ N ∧ p(x) ∧ ¬ p(y), Bound y - x }
+while x + 1 ≠ y:
+   m ≔ (x + y) ÷ 2
+   { -1 ≤ x < m < y ≤ N }
+   if   p(m) → x ≔ m
+    ❙ ¬ p(m) → y ≔ m
+   fi
+{ -1 ≤ x < N ∧ p(x) ∧ ¬ p(x + 1) }
+#+end_example
+
+Notice that all array accesses in the program are at /valid/ indices =0..N-1= ---the fictitious elements
+=p(-1), p(N)= are there only to simplify reasoning and avoid the need to handle these edge cases as exceptional.
+
+*** Absurdly fast searching!
+:PROPERTIES:
+:CUSTOM_ID: absurdly-fast-searching
+:END:
+
+If /p/ is of the shape /[True, True, …, True, False, False, …, False]/ ---a segment of /True/ followed by a segment
+of /False/--- then this code ensures in logarithmic time that /x/ is the largest index /i : -1..N-1/ satisfying /p/.
+Why?
+
+If we wish to compute $\log_7 N$, is it faster to use Binary Search or Linear Search?
+
+*** The Binary Search “Technique”
+:PROPERTIES:
+:CUSTOM_ID: the-binary-search-technique
+:END:
+
+Whenever a given informal specification requests assigning to an integer variable such that it and its neighbour,
+/x + 1/ or /x - 1/, satisfy some proposition, then tackle the problem by finding a suitable relation 𝒵 and using
+Binary Search.
+
++ Since /a < m < b/ at each inspection of /m/ in the loop body, one may postulate “fictitious” or “ghost” elements to
+  remove the precondition /a 𝒵 b/ for certain problems. In the predicate version, the array is never inspected at
+  /-1/ nor /N/, so their values are completely irrelevant to the computation.
++ When using the results of an algorithm annotated with fictitious elements, one must check that the result is valid
+  ---otherwise we may have “out of bounds errors”.
++ Other problems may have the alternative's guards simplified further by the particular choice of 𝒵 occurring in the
+  invariant ---as in the predicate variant!
+
+** Comparisons with the traditional algorithm
+:PROPERTIES:
+:CUSTOM_ID: comparisons-with-the-traditional-algorithm
+:END:
+
+Here is the traditional presentation, adapted from Bentley's /Programming Pearls/ and
+[[https://en.wikipedia.org/wiki/Binary_search_algorithm#Procedure][also on Wikipedia]].
+#+begin_example
+{ 0 ≤ N }
+found, l, r ≔ false, 0, N-1
+while l ≤ r ∧ ¬ found:
+    m ≔ (l + r) ÷ 2
+    if a[m] < K → l ≔ m + 1
+     ❙ a[m] = K → found ≔ true
+     ❙ K < a[m] → r ≔ m - 1
+    fi
+{ found ≡ K ∈ a[0..N-1] }
+#+end_example
+
++ Common-place algorithm.
++ It's short; only a few lines long.
++ Alas, many have a relatively hard time writing down correct program code for Binary Search.
++ It's the ‘±1’ that tends to ruin matters: “Off by one” errors!
++ Most believe it only works for searching in /sorted/ arrays.
+
+In contrast, our general algorithm has a pretty straight-forward /derivation/.
+
+** References
+:PROPERTIES:
+:CUSTOM_ID: references
+:END:
+
++ /A Survey of Binary Search/, Shin-Cheng Mu
++ /The Binary Search Revisited/, Wim Feijen
++ /Nearly all binary searches are broken/, Joshua Bloch
++ /Programming Pearls/, Jon Bentley: Chapter 4 discusses the common difficulties associated with the traditional
+  presentation of Binary Search.
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures.org::#3ea3-strengthening-invariants][Lecture 21: Strengthening Invariants]]

@@ -1,0 +1,653 @@
+#+title: COMP SCI 3EA3 Lectures, 2019: with Agda
+#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+#+article_style: multiple
+# The 2019 lectures of alhassy.com/specifications-and-correctness
+#
+# Every heading here is tagged :DRAFT: only so that the blog's index does not list it. Each is already published, and
+# listed by the course's own index, 3ea3/specifications-and-correctness.org. Do not make any of them a non-draft!
+# A new lecture joins them: tag it :DRAFT:, give it the :LISTED_BY: below, then link it from that index.
+#
+# Each article's Agda blocks form one file, in order, that needs no library; Agda 2.8.0 accepts all three.
+
+* Constructive Relations, in Agda :agda:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-constructive-relations
+:DATE:        <2019-02-05>
+:DESCRIPTION: How do we say “at most” in Agda? As a program that answers true or false, and as a type of reasons. We show that they agree, then that infinity is no number.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+Is =2 ≤ 5=? A program may answer /yes/; a proof tells us /why/. In Agda we may have both, and prove that they agree.
+
+#+begin_details The few definitions we rely on
+#+begin_src agda
+open import Agda.Builtin.Nat      using (zero ; suc ; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool     using (Bool ; true ; false)
+open import Agda.Builtin.Equality using (_≡_) renaming (refl to definition-chasing)
+
+-- Equals for equals: Apply `f` to both sides.
+_even-under_ : ∀ {A B : Set} {x y : A} → x ≡ y → (f : A → B) → f x ≡ f y
+definition-chasing even-under f = definition-chasing
+#+end_src
+#+end_details
+
+** “At most”, as a program
+:PROPERTIES:
+:CUSTOM_ID: at-most-as-a-program
+:END:
+
+#+begin_src agda
+-- Computational semantics
+leq : ℕ → ℕ → Bool
+leq zero    y       = true
+leq (suc x) zero    = false
+leq (suc x) (suc y) = leq x y
+
+test₀ : leq 2 5 ≡ true
+test₀ = definition-chasing
+#+end_src
+
+** “At most”, as a type of reasons
+:PROPERTIES:
+:CUSTOM_ID: at-most-as-a-type-of-reasons
+:END:
+
+There are two reasons why one number is at most another: The first is zero, or both are successors and their
+predecessors are so related.
+
+#+begin_src agda
+infix 4 _≤_
+data _≤_ : (x y : ℕ) → Set where
+  z≤n : ∀ {n}           → zero  ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+test₁ : 2 ≤ 5
+test₁ = s≤s (s≤s z≤n)
+#+end_src
+
+A reason is data, so we may compute with it. What number is hiding in a proof of =m ≤ n=? Their difference!
+
+#+begin_src agda
+difference : ∀ {m n} → m ≤ n → ℕ
+difference {n = n} z≤n = n
+difference (s≤s m≤n)   = difference m≤n
+
+useful : ∀ {m n} → (m≤n : m ≤ n) → m + difference m≤n  ≡  n
+useful z≤n       = definition-chasing
+useful (s≤s m≤n) = let indHyp = useful m≤n in indHyp even-under suc
+#+end_src
+
+In fact, forget the numbers, and rename the constructors to =Nil= and =Cons=: a proof of =2 ≤ 5= is a list of length 2!
+
+** Soundness and completeness
+:PROPERTIES:
+:CUSTOM_ID: soundness-and-completeness
+:END:
+
+The program and the type agree: whatever has a reason computes to true, and whatever computes to true has a reason.
+
+#+begin_src agda
+soundness : ∀ {m n} → m ≤ n → leq m n ≡ true
+soundness z≤n     = definition-chasing
+soundness (s≤s p) = soundness p
+
+completeness : ∀ {m n} → leq m n ≡ true → m ≤ n
+completeness {zero}          p = z≤n
+completeness {suc m} {zero}  ()  -- An absurd pattern: `false ≡ true` has no proof.
+completeness {suc m} {suc n} p = s≤s (completeness p)
+#+end_src
+
+** It is an order
+:PROPERTIES:
+:CUSTOM_ID: it-is-an-order
+:END:
+
+#+begin_src agda
+≤-refl : ∀ {m} → m ≤ m
+≤-refl {zero}  = z≤n
+≤-refl {suc m} = s≤s ≤-refl
+
+≤-trans : ∀ {x y z} → x ≤ y → y ≤ z → x ≤ z
+≤-trans z≤n     q       = z≤n
+≤-trans (s≤s p) (s≤s q) = s≤s (≤-trans p q)
+
+≤-antisym : ∀ {x y} → x ≤ y → y ≤ x → x ≡ y
+≤-antisym z≤n     z≤n     = definition-chasing
+≤-antisym (s≤s p) (s≤s q) = ≤-antisym p q even-under suc
+#+end_src
+
+** There is a reason!
+:PROPERTIES:
+:CUSTOM_ID: there-is-a-reason
+:END:
+
+How do we say that /some/ =x= satisfies =P=? We hand over a witness, along with a proof that it is one; so =Why P= is
+what logicians write as /∃ x • P x/.
+
+#+begin_src agda
+data Why {A : Set} (P : A → Set) : Set where
+  i-have-a-proof : (witness : A) (here-it-is : P witness) → Why P
+#+end_src
+
+By way of example, if =m ≤ n= then there is something at most =n=. The converse fails: knowing that /something/ is at
+most =n= tells us nothing about =m=.
+
+#+begin_src agda
+infix 3 ¬_
+data NOPE : Set where          -- No constructors, so no proofs: This is “false”.
+
+¬_ : Set → Set
+¬ P = P → NOPE
+
+neato : ∀ {m n} → m ≤ n → Why (λ k → k ≤ n)
+neato {m} pf = i-have-a-proof m pf
+
+not-neato : ¬ (∀ {m n} → Why (λ k → k ≤ n) → m ≤ n)
+not-neato claim with claim {1} {0} (i-have-a-proof 0 z≤n)
+... | ()
+#+end_src
+
+To /use/ an existential, we must cope with whatever witness we are given.
+
+#+begin_src agda
+exists-elim : ∀ {A : Set} {P : A → Set} {C : Set}
+            → (∀ {x : A} → P x → C) → (Why P → C)
+exists-elim f (i-have-a-proof witness here-it-is) = f here-it-is
+
+exists-elim˘ : ∀ {A : Set} {P : A → Set} {C : Set}
+             → (Why P → C) → (∀ {x : A} → P x → C)
+exists-elim˘ f {x} Px = f (i-have-a-proof x Px)
+#+end_src
+
+That the two function types are equivalent is, classically, a calculation:
+#+begin_math
+(∃ x \;•\; P\,x) ⇒ C
+≡{ Definition of implication }
+¬\,(∃ x \;•\; P\,x) \;∨\; C
+≡{ De Morgan }
+(∀ x \;•\; ¬ P\,x) \;∨\; C
+≡{ Distributivity of ∨ over ∀, as $x$ does not occur in $C$ }
+∀ x \;•\; ¬ P\,x \;∨\; C
+≡{ Definition of implication }
+∀ x \;•\; P\,x ⇒ C
+#+end_math
+
+** Infinity is no number
+:PROPERTIES:
+:CUSTOM_ID: infinity-is-no-number
+:END:
+
+Were there a largest number =∞=, its successor would be at most =∞=. That is absurd.
+
+#+begin_src agda
+Infinity : Set
+Infinity = Why (λ n → ∀ m → m ≤ n)
+
+suc-n≰n : ∀ {n} → ¬ (suc n ≤ n)
+suc-n≰n (s≤s p) = suc-n≰n p
+
+no-infinity-for-you : ¬ Infinity
+no-infinity-for-you (i-have-a-proof ∞ ∞-is-top) = suc-n≰n (∞-is-top (suc ∞))
+#+end_src
+
+--------------------------------------------------------------------------------
+
+[[file:lectures-2019.org::#3ea3-induction-on-programs][Induction on Programs]] →
+
+* Induction on Programs :c:agda:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-induction-on-programs
+:DATE:        <2019-02-14>
+:DESCRIPTION: We print stars, and prove it! A vague specification breaks our induction, a relation proves too much, and programs turn out to be a monoid.
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+Usually we are given a goal and find a program for it. To /verify/, we are instead given a program along with a property
+it should satisfy. Explicit induction is one way to do so.
+
+** Printing a line of stars
+:PROPERTIES:
+:CUSTOM_ID: printing-a-line-of-stars
+:END:
+
+Here is a tiny language for printing stars, as C macros.
+
+#+begin_src c
+#include <stdio.h>
+
+#define printstar  printf("*");
+#define NL         printf("\n");
+#define donothing  ;
+#define times(n)   for(int times_var = 0; times_var != n; times_var++)
+
+void A(int n)
+{
+  times(n) printstar
+}
+#+end_src
+
+All we need to know of =times= is how it unfolds:
+#+begin_example
+times(0)   P  =  donothing
+times(n+1) P  =  P ; times(n) P
+#+end_example
+
+*Claim:* =A(n)= prints /n/ stars, for /n ≥ 0/. We use induction on /n/. In the base case, =A(0)= is =donothing=, which
+indeed prints 0 stars. In the induction step:
+#+begin_math
+\mathsf{A}(n + 1)
+={ Definition of $\mathsf{A}$ }
+\mathsf{times}(n + 1)\; \mathsf{printstar}
+={ How $\mathsf{times}$ unfolds }
+\mathsf{printstar} \;;\; \mathsf{times}(n)\; \mathsf{printstar}
+={ Definition of $\mathsf{A}$ }
+\mathsf{printstar} \;;\; \mathsf{A}(n)
+={ Induction hypothesis }
+\text{print 1 star, then print } n \text{ stars}
+={ Arithmetic }
+\text{print } n + 1 \text{ stars}
+#+end_math
+
+** Printing a triangle, and being vague
+:PROPERTIES:
+:CUSTOM_ID: printing-a-triangle-and-being-vague
+:END:
+
+#+begin_src c
+void B(int n)
+{
+  for(int i = n; i != 0; i--)
+    { NL; times(i) printstar }
+}
+#+end_src
+
+What does =B(n)= do? The definition gives us =B(n+1) = { NL; times(n+1) printstar }; B(n)=. Let's try some
+specifications.
+
++ First attempt :: “Running =B(n)= prints /n/ lines, each having one more star than the line after it.”
+
+  The induction step gets stuck! By hypothesis, =B(3)= prints 3 lines, each having one more star than the next; print 4
+  stars before them, and we may have this:
+  #+begin_example
+  ****
+  *******
+  ******
+  *****
+  #+end_example
+  The claim is true, yet too weak to be its own induction hypothesis.
+
++ Second attempt :: “Running =B(n)= prints /n/ lines, /the first of which has n stars/, and each having one more star than the
+  line after it.”
+
+  The induction now goes through: we print a line of /n+1/ stars, then /n/ lines, the first of which has /n/ stars. We proved more, by
+  assuming more. This is [[file:lectures.org::#3ea3-strengthening-invariants][strengthening the invariant]], in other clothes.
+
++ Shucks :: The second specification also allows spaces among the stars! We ought to say that =B(n)= prints /only/
+  stars.
+
+These are the penalties of being vague: we implicitly assume so much. By way of example, we never mentioned where on the
+page the printing starts.
+
+** Programs are a monoid
+:PROPERTIES:
+:CUSTOM_ID: programs-are-a-monoid
+:END:
+
+What did we need of programs? A program that does nothing, and a way to run one after another. Let's say so, in Agda.
+
+#+begin_details The few definitions we rely on
+#+begin_src agda
+open import Agda.Builtin.Nat      using (zero ; suc ; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Equality using (_≡_) renaming (refl to definition-chasing)
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym definition-chasing = definition-chasing
+
+_even-under_ : ∀ {A B : Set} {x y : A} → x ≡ y → (f : A → B) → f x ≡ f y
+definition-chasing even-under f = definition-chasing
+
+-- Calculational proofs
+infix  1 begin_
+infixr 2 _≡⟨_⟩_
+infix  3 _∎
+
+begin_ : ∀ {A : Set} {x y : A} → x ≡ y → x ≡ y
+begin p = p
+
+_≡⟨_⟩_ : ∀ {A : Set} (x : A) {y z : A} → x ≡ y → y ≡ z → x ≡ z
+x ≡⟨ definition-chasing ⟩ q = q
+
+_∎ : ∀ {A : Set} (x : A) → x ≡ x
+x ∎ = definition-chasing
+#+end_src
+#+end_details
+
+#+begin_src agda
+record CoolStuff : Set₁ where   -- The monoid of imperative programs
+  infixr 5 _⨾_
+  field
+    Program   : Set
+    donothing : Program
+    _⨾_       : Program → Program → Program
+    assoc     : ∀ {P Q R} → (P ⨾ Q) ⨾ R  ≡  P ⨾ (Q ⨾ R)
+    leftId    : ∀ {P} → donothing ⨾ P ≡ P
+    rightId   : ∀ {P} → P ⨾ donothing ≡ P
+
+  -- times n P  ≈  P ⨾ P ⨾ ⋯ ⨾ P
+  times : ℕ → Program → Program
+  times zero    P = donothing
+  times (suc n) P = P ⨾ times n P   -- Split off at the start
+#+end_src
+
+We chose to split off a =P= at the start. Splitting it off at the end is then a theorem.
+
+#+begin_src agda
+  split-off-end : ∀ {n P} → times (suc n) P ≡ times n P ⨾ P
+  split-off-end {zero} {P} = begin
+      times 1 P
+    ≡⟨ definition-chasing ⟩
+      P ⨾ donothing
+    ≡⟨ rightId ⟩
+      P
+    ≡⟨ sym leftId ⟩
+      donothing ⨾ P
+    ≡⟨ definition-chasing ⟩
+      times 0 P ⨾ P
+    ∎
+  split-off-end {suc n} {P} = begin
+      times (suc (suc n)) P
+    ≡⟨ definition-chasing ⟩
+      P ⨾ times (suc n) P
+    ≡⟨ split-off-end {n} even-under (P ⨾_) ⟩
+      P ⨾ (times n P ⨾ P)
+    ≡⟨ sym assoc ⟩
+      (P ⨾ times n P) ⨾ P
+    ≡⟨ definition-chasing ⟩
+      times (suc n) P ⨾ P
+    ∎
+#+end_src
+
+** A relation that proves too much
+:PROPERTIES:
+:CUSTOM_ID: a-relation-that-proves-too-much
+:END:
+
+We want to prove that =times n printstar= prints /n/ stars. Nothing in our proof was about stars, so let's abstract: =P
+∼ n= is to mean that =P= prints /n/ stars.
+
+#+begin_src agda
+  infix 4 _∼_
+  data _∼_ : Program → ℕ → Set where
+    nothing : donothing ∼ 0
+    once    : ∀ {P} → P ∼ 1
+    both    : ∀ {P Q n m} → P ∼ n → Q ∼ m → (P ⨾ Q) ∼ (n + m)
+
+  neato : ∀ {n P} → times n P ∼ n
+  neato {zero}  = nothing
+  neato {suc n} = both once (neato {n})
+#+end_src
+
+Neato! Alas, a specification may be satisfied for the wrong reasons:
+
+#+begin_src agda
+  uhoh : ∀ {n P} → times n P ∼ 1
+  uhoh = once
+#+end_src
+
+According to =∼=, repeating a program /n/ times prints 1 star, for any /n/. Which constructor is to blame, and how do we
+fix it?
+
+#+begin_details Solution
+The culprit is =once=: it says that /every/ program prints one star. We abstracted too eagerly. Let's instead fix a
+program =P=, say =printstar=, and count the copies of it:
+
+#+begin_src agda
+  data CopiesOf (P : Program) : Program → ℕ → Set where
+    nothing : CopiesOf P donothing 0
+    once    : CopiesOf P P 1
+    both    : ∀ {Q R n m} → CopiesOf P Q n → CopiesOf P R m → CopiesOf P (Q ⨾ R) (n + m)
+
+  truly-neato : ∀ {n P} → CopiesOf P (times n P) n
+  truly-neato {zero}  = nothing
+  truly-neato {suc n} = both once (truly-neato {n})
+#+end_src
+#+end_details
+
+** Numbers are programs, too
+:PROPERTIES:
+:CUSTOM_ID: numbers-are-programs-too
+:END:
+
+Any monoid will do. If “programs” are numbers and we “run” them by adding, then =times= is multiplication!
+
+#+begin_src agda
++-assoc : ∀ x {y z} → (x + y) + z ≡ x + (y + z)
++-assoc zero    = definition-chasing
++-assoc (suc x) = +-assoc x even-under suc
+
++-rightId : ∀ x → x + 0 ≡ x
++-rightId zero    = definition-chasing
++-rightId (suc x) = +-rightId x even-under suc
+
+numbers : CoolStuff
+numbers = record { Program   = ℕ
+                 ; donothing = 0
+                 ; _⨾_       = _+_
+                 ; assoc     = λ {x} → +-assoc x
+                 ; leftId    = definition-chasing
+                 ; rightId   = λ {x} → +-rightId x
+                 }
+
+look-ma : CoolStuff.times numbers 2 5 ≡ 10
+look-ma = definition-chasing
+#+end_src
+
+** Exercises
+:PROPERTIES:
+:CUSTOM_ID: exercises
+:END:
+
+1. Prove that =times(m) { NL; times(n) printstar }= prints an /m × n/ rectangle of stars, for /m, n ≥ 0/. On which
+   variable do we induct?
+2. Prove that =X(n)= prints exactly /2ⁿ - 1/ stars, for /n ≥ 0/, where
+   #+begin_example
+X(n)  =  for i : 1..n do X(i-1); printstar od
+   #+end_example
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures-2019.org::#3ea3-constructive-relations][Constructive Relations, in Agda]] \\
+[[file:lectures-2019.org::#3ea3-typed-printf-and-bird-lists][A Typed printf, and Bird Lists]] →
+
+* A Typed printf, and Bird Lists :agda:DRAFT:
+:PROPERTIES:
+:CUSTOM_ID: 3ea3-typed-printf-and-bird-lists
+:DATE:        <2019-03-14>
+:DESCRIPTION: The type of C's printf depends on the text of its first argument. Agda can say so! Then: Are lists trees whose branching we ignore?
+:IMAGE:       interactive_way_to_c.png 350 350
+:LISTED_BY:   specifications-and-correctness
+:END:
+# This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the
+# course's own index: https://alhassy.com/specifications-and-correctness. Do not make it a non-draft!
+
+/This is part of the course [[file:specifications-and-correctness.org::#specifications-and-correctness][Specifications and Correctness]]./
+
+How many arguments does C's =printf= take? It depends on its first argument: =printf("%s is %d", …)= wants a string then a number. C's type
+system cannot say so, but Agda's can: types may be /computed/. This is after [[https://gist.github.com/chrisdone/672efcd784528b7d0b7e17ad9c115292][a gist by Chris Done]].
+
+#+begin_details The few definitions we rely on
+#+begin_src agda
+open import Agda.Builtin.Nat      using () renaming (Nat to ℕ)
+open import Agda.Builtin.List     using (List ; [] ; _∷_)
+open import Agda.Builtin.Char     using (Char)
+open import Agda.Builtin.String   using (String) renaming (primStringAppend to _<>_ ; primStringToList to chars
+                                                          ; primStringFromList to text ; primShowNat to showℕ)
+open import Agda.Builtin.Equality using (_≡_ ; refl)
+#+end_src
+#+end_details
+
+** From text to tokens
+:PROPERTIES:
+:CUSTOM_ID: from-text-to-tokens
+:END:
+
+A format string is a mixture of plain characters and holes for us to fill.
+
+#+begin_src agda
+data Format : Set where
+  %d %s %c : Format
+
+data Token : Set where
+  plain : Char   → Token
+  hole  : Format → Token
+
+tokens : List Char → List Token
+tokens []                = []
+tokens ('%' ∷ 'd' ∷ cs) = hole %d ∷ tokens cs
+tokens ('%' ∷ 's' ∷ cs) = hole %s ∷ tokens cs
+tokens ('%' ∷ 'c' ∷ cs) = hole %c ∷ tokens cs
+tokens (c ∷ cs)         = plain c ∷ tokens cs
+#+end_src
+
+Why lists of characters, instead of strings? In class we first recursed on strings, by converting back and forth, and
+Agda could not see that it terminates. As a student suggested, changing the input type avoids the issue. Another way out
+is “fuel”: an additional number that limits how many recursive calls we make. We've met it before: it is the /bound
+function/ of a loop.
+
+** From tokens to a type
+:PROPERTIES:
+:CUSTOM_ID: from-tokens-to-a-type
+:END:
+
+#+begin_src agda
+reify : Format → Set
+reify %d = ℕ
+reify %s = String
+reify %c = Char
+
+-- A function space, with one argument per hole.
+ValuesFor : List Token → Set
+ValuesFor []             = String
+ValuesFor (plain _ ∷ ts) = ValuesFor ts
+ValuesFor (hole f  ∷ ts) = reify f → ValuesFor ts
+
+_ : ValuesFor (tokens (chars "%d%s%s%c"))  ≡  (ℕ → String → String → Char → String)
+_ = refl
+
+_ : ValuesFor (tokens (chars "m")) ≡ String
+_ = refl
+#+end_src
+
+That is one /amazing/ type.
+
+** The program follows the type
+:PROPERTIES:
+:CUSTOM_ID: the-program-follows-the-type
+:END:
+
+#+begin_src agda
+show : (f : Format) → reify f → String
+show %d n = showℕ n
+show %s s = s
+show %c c = text (c ∷ [])
+
+-- `sofar` is what we have printed so far.
+fill : (sofar : String) (ts : List Token) → ValuesFor ts
+fill sofar []             = sofar
+fill sofar (plain c ∷ ts) = fill (sofar <> text (c ∷ [])) ts
+fill sofar (hole f  ∷ ts) = λ value → fill (sofar <> show f value) ts
+
+printf : (s : String) → ValuesFor (tokens (chars s))
+printf s = fill "" (tokens (chars s))
+
+_ : printf "%s is %d, grade %c!" "Yusuf" 12 'A'  ≡  "Yusuf is 12, grade A!"
+_ = refl
+#+end_src
+
+Forget an argument, or give a string where a number is due, and the program does not compile.
+
+** Associativity, in two ways
+:PROPERTIES:
+:CUSTOM_ID: associativity-in-two-ways
+:END:
+
+An operation =⊕= is associative when its sections compose: adding =y= on the left, then =x=, is the same as adding =x ⊕
+y= at once.
+
+#+begin_src agda
+_∘_ : ∀ {A B C : Set} → (B → C) → (A → B) → (A → C)
+f ∘ g = λ x → f (g x)
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+module TwoPresentationsOfAssociativity
+  (Carrier   : Set)
+  (_⊕_       : Carrier → Carrier → Carrier)
+  (⊕-isAssoc : ∀ {x y z} → (x ⊕ y) ⊕ z  ≡  x ⊕ (y ⊕ z))
+  where
+
+  ⊕-assoc-point-free : ∀ {x y} z → ((x ⊕_) ∘ (y ⊕_)) z  ≡  ((x ⊕ y) ⊕_) z
+  ⊕-assoc-point-free z = sym ⊕-isAssoc
+#+end_src
+
+** Bird lists
+:PROPERTIES:
+:CUSTOM_ID: bird-lists
+:END:
+
+Richard Bird builds lists from the empty list, singletons, and /catenation/. Let's try that as a datatype.
+
+#+begin_src agda
+infixr 5 _++_
+data BirdList (A : Set) : Set where
+  empty : BirdList A                             -- Empty tree
+  [_]   : A → BirdList A                         -- Leaf
+  _++_  : BirdList A → BirdList A → BirdList A   -- Branch
+#+end_src
+
+These are trees! So catenation is not associative: the /same/ list has different representations.
+
+#+begin_src agda
+“123” : BirdList ℕ
+“123” = [ 1 ] ++ ([ 2 ] ++ [ 3 ])    -- The left child is a leaf
+
+“123”′ : BirdList ℕ
+“123”′ = ([ 1 ] ++ [ 2 ]) ++ [ 3 ]   -- The left child is a tree
+
+data NOPE : Set where
+
+uh-oh : “123” ≡ “123”′ → NOPE
+uh-oh ()
+#+end_src
+
+*Solution:* Build in associativity! The usual lists nest to the right only, so each list has one representation.
+
+#+begin_src agda
+append : ∀ {A : Set} → List A → List A → List A
+append []       ys = ys
+append (x ∷ xs) ys = x ∷ append xs ys
+
+flatten : ∀ {A : Set} → BirdList A → List A
+flatten empty      = []
+flatten [ x ]      = x ∷ []
+flatten (xs ++ ys) = append (flatten xs) (flatten ys)
+
+phew : flatten “123” ≡ flatten “123”′
+phew = refl
+#+end_src
+
+--------------------------------------------------------------------------------
+
+← [[file:lectures-2019.org::#3ea3-induction-on-programs][Induction on Programs]]
