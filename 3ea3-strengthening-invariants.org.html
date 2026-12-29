@@ -1,0 +1,324 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>3ea3-strengthening-invariants.org</title>
+  </head>
+  <body style="color: #333333; background-color: #FFFFFF;">
+    <pre>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Lecture 21: Strengthening Invariants </span><span style="color: #9A9FA4; background-color: #ffffff; font-size: 130%; font-weight: bold; font-style: italic; text-decoration: overline;">:c:DRAFT:</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">3ea3-strengthening-invariants</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DATE:</span>        <span style="color: #00459E; text-decoration: underline;">&lt;2018-03-26&gt;</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DESCRIPTION:</span> <span style="color: #00A000;">When an invariant is too weak to maintain, we strengthen it ---and Fibonacci becomes a linear-time loop.</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:IMAGE:</span>       <span style="color: #00A000;">interactive_way_to_c.png 350 350</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:LISTED_BY:</span>   <span style="color: #00A000;">specifications-and-correctness</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+<span style="color: #A0A1A7; font-style: italic;"># This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the</span>
+<span style="color: #A0A1A7; font-style: italic;"># course's own index: <a href="https://alhassy.com/specifications-and-correctness">https://alhassy.com/specifications-and-correctness</a>. Do not make it a non-draft!</span>
+
+<span style="color: #999999; font-style: italic;">/This is part of the course </span><span style="color: #999999; font-style: italic; text-decoration: underline;">Specifications and Correctness</span><span style="color: #999999; font-style: italic;">./</span>
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate how to find an invariant when
+our first candidate cannot be maintained: We strengthen it, with a fresh variable.
+
+By way of example, we obtain a loop for the Fibonacci function, whose definition is recursive.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** The Heuristic</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">the-heuristic</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Quoting Anne Kaldewaij,
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_quote
+</span>When an invariant for a repetition has been chosen, the termination requirement guides the construction
+of the statement of the repetition. For such a candidate one applies the proof rules. This may lead to
+an expression E which cannot easily be expressed in terms of the program variables. A way to deal with
+this situation is to introduce a fresh program variable and an accompanying invariant stating that
+the variable equals E. Of course, the fact that this new invariant has to be established and kept invariant
+may pose other problems.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_quote
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Programming is a </span><span style="color: #999999; background-color: #E5F4FB; font-weight: bold; font-style: italic; text-decoration: overline;">/goal-oriented/</span><span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;"> activity</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">programming-is-a-goal-oriented-activity-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+This is essentially a rephrasing of the Invariance Theorem.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** &#8220;Algorithm&#8221; for Developing Programs</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">algorithm-for-developing-programs-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+0. Formalise <span style="color: #999999; font-style: italic;">/G/</span>-ivens and <span style="color: #999999; font-style: italic;">/R/</span>-equireds of the problem.
+1. Obtain an invariant $inv$ and initialise the variables to make it true.
+2. Bridge from invariant to post-condition: Solve for $done$ in $inv \land done \implies R$
+3. If $done$ holds then we're done, otherwise we construct a loop to obtain it.
+4. Solve for a &#8220;bound function&#8221; $bf$ in $inv \land &#172;done \implies bf &gt; 0$.
+5. Make progress towards termination: Find a program $S$ that <span style="color: #999999; font-style: italic;">/decreases/</span> the bound.
+
+ That is, we need to solve for $S$ in
+ \[ \{ bf = C \} \; S \;  \{ bf &lt; C \}\]
+ where $C$ can be thought of as any &#8220;candidate number of iterations remaining&#8221;.
+
+6. Refine program $S$ so that it <span style="color: #999999; font-style: italic;">/maintains/</span> the invariant!
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Program Outline</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">program-outline-4</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">G</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+initialisation
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> invariant inv ; bound bf </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> done </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> done </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> bf </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">C</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">S</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> bf </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">C</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> done; i</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">e</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">R</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 1: Formalizing the problem</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-1-formalizing-the-problem-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">-- </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">fib : &#8469; &#8594; &#8469;
+</span><span style="color: #006699; background-color: #FFFFE0;">fib</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">
+        </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">
+        </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> fib </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">n </span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> fib </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">n </span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+        </span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Solve for <span style="color: #006400; background-color: #F4FFF4;">~S~</span> in <span style="color: #006400; background-color: #F4FFF4;">~{N &#8805; 0} S {x = fib N}~</span> <span style="color: #000000; font-weight: bold;">*where*</span> <span style="color: #006400; background-color: #F4FFF4;">~S~</span> cannot invoke <span style="color: #006400; background-color: #F4FFF4;">~fib~</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Steps 2-4: Obtain an invariant and bridging to the post-condition</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">steps-2-4-obtain-an-invariant-and-bridging-to-the-post-condition-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Replacing Constants by Fresh Variables</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">replacing-constants-by-fresh-variables-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Since the required, call it <span style="color: #006400; background-color: #F4FFF4;">~R~</span>, contains no conjunct to delete, rather than massage it to introduce conjuncts, we simply
+introduce a fresh variable by replacing <span style="color: #006400; background-color: #F4FFF4;">~N~</span> by <span style="color: #006400; background-color: #F4FFF4;">~n~</span>.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">R</span><span style="color: #000088; background-color: #FFFFE0;">  </span><span style="color: #006699; background-color: #FFFFE0;">&#8656;</span><span style="color: #000088; background-color: #FFFFE0;">  x </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> fib n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Initializing the variables</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">initializing-the-variables-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Since <span style="color: #006400; background-color: #F4FFF4;">~G~</span> and the strengthened form of <span style="color: #006400; background-color: #F4FFF4;">~R~</span> both contain an expression of the form
+<span style="color: #006400; background-color: #F4FFF4;">~- &#8804; N~</span> ---namely <span style="color: #999999; font-style: italic;">/0 &#8804; N/</span> and <span style="color: #999999; font-style: italic;">/n &#8804; N/</span>--- this syntactic similarity motivates us to
+try initializing <span style="color: #999999; font-style: italic;">/n/</span> with 0.
+ - This immediately makes the second of the conjuncts true!
+ - As for the first conjunct, we do not know how <span style="color: #006400; background-color: #F4FFF4;">~x~</span> should be assigned and rather than guess
+   we can calculate.
+Simplifying
+$( x = fib n &#8743; 0 &#8804; n &#8804; N )[n, x &#8788; 0, ?]$
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_spoiler
+</span>Yields <span style="color: #999999; font-style: italic;">/?/</span> = ((0)).
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_spoiler
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Program outline so far</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">program-outline-so-far-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Hence we take the parts that have been truthified as invariant, and the rest as our done condition:
++ <span style="color: #335EA8; font-weight: bold;">inv ::</span> $x = fib n &#8743; 0 &#8804; n &#8804; N$
++ <span style="color: #335EA8; font-weight: bold;">done ::</span> $n = N$
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+  n, x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">???</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> done; i</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">e</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">R</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 5: Obtaining a bound function</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-5-obtaining-a-bound-function-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We solve for a bound function $bf$ in $inv \land &#172;done \implies 0 &lt; bf$.
+
+Within the loop-body, we have access to <span style="color: #999999; font-style: italic;">/inv/</span> and <span style="color: #999999; font-style: italic;">/n &#8800; N/</span>. Thus,
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math :hints (between folded)
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{inv} </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> n &#8800; N
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8658;{ The invariant has </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$n &#8804; N$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> as a conjunct; weakening }</span><span style="color: #000088; background-color: #FFFFE0;">
+n &#8804; N </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> n &#8800; N
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8658;{ Order theory }</span><span style="color: #000088; background-color: #FFFFE0;">
+n &lt; N
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8658;{ Arithmetic }</span><span style="color: #000088; background-color: #FFFFE0;">
+0 &lt; N - n
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+Hence we have found a positive integral expression which we may take as bound function,
+$bf : N - n$
+
+<span style="color: #000000; font-weight: bold;">*Justify the steps in this calculation!*</span>
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 6: Decreasing the bound function</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-6-decreasing-the-bound-function-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We need to make progress towards termination; we do so by finding a program $S$ that <span style="color: #999999; font-style: italic;">/decreases/</span> the bound function.
+
+The easiest way to decrease $bf : N - n$ is to increment $n$.
+
+Indeed this as a loop body decreases the bound:
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math :hints (between folded)
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\def</span><span style="color: #000088; background-color: #FFFFE0;">\</span><span style="color: #006699; background-color: #FFFFE0;">inv</span><span style="color: #000088; background-color: #FFFFE0;">{</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{inv}}
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\def</span><span style="color: #000088; background-color: #FFFFE0;">\</span><span style="color: #006699; background-color: #FFFFE0;">bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">{</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\mathsf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">{bf}</span><span style="color: #000088; background-color: #FFFFE0;">}
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\}</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> n, x := n + 1, ? </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\{</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> &lt; C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\}</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Definition of Hoare triples, and wp on assignment }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> (</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> &lt; C)[n, x := n + 1, ?]
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Definition of </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">$\bf$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;"> }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> (N - n &lt; C)[n, x := n + 1, ?]
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Substitution }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> N - (n + 1) &lt; C
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Arithmetic }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> (N - n) - 1 &lt; C
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Equals for equals, using the antecedent }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> C - 1 &lt; C
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Arithmetic: subtracting one makes a number smaller }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\mathsf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">{true}
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ True is the right zero of implication }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{true}
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+<span style="color: #000000; font-weight: bold;">*Justify the steps in this calculation!*</span>
+
+Note that we did not impose any value for <span style="color: #999999; font-style: italic;">/x/</span>, we simply assigned it a yet unknown value <span style="color: #006400; background-color: #F4FFF4;">~?~</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 7: Ensure the invariant is maintained</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-7-ensure-the-invariant-is-maintained-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Progressing as we normally do</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">progressing-as-we-normally-do</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We do not know what value <span style="color: #999999; font-style: italic;">/x/</span> should be assigned, so let us calculate what it ought to be.
+That is, let us calculate for <span style="color: #006400; background-color: #F4FFF4;">~?~</span> so that the loop body maintains the invariant; i.e.,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> n, x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #BA36A5; background-color: #FFFFE0;">?</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+---To the chalkboard!---
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Oh no!</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">oh-no</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+An increase of <span style="color: #999999; font-style: italic;">/n/</span> by 1 leads to expression <span style="color: #999999; font-style: italic;">/fib (n+1)/</span> which cannot be easily expressed in terms
+of <span style="color: #999999; font-style: italic;">/x/</span> and <span style="color: #999999; font-style: italic;">/n/</span>. Therefore, we introduce variable <span style="color: #999999; font-style: italic;">/y/</span> <span style="color: #000000; font-weight: bold;">*defined by invariant*</span>
++ <span style="color: #335EA8; font-weight: bold;">Q ::</span> <span style="color: #999999; font-style: italic;">/y = fib (n+1)/</span>
+
+That is, we now must redo (most of) our program development with a new invariant:
+ + <span style="color: #335EA8; font-weight: bold;">inv ::</span> $x = fib n &#8743; 0 &#8804; n &#8804; N &#8743; y = fib (n+1)$
+ + <span style="color: #335EA8; font-weight: bold;">done ::</span> $n = N$
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Initialisation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">initialisation-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+The strengthened invariant, $x = fib n &#8743; 0 &#8804; n &#8804; N &#8743; y = fib (n+1)$,
+is established by <span style="color: #006400; background-color: #F4FFF4;">~n, x, y &#8788; 0, 0, 1~</span>.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Bound</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">bound</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+The bound function derivation from earlier makes no reference to <span style="color: #999999; font-style: italic;">/y/</span> and so
+we may continue to use <span style="color: #999999; font-style: italic;">/bf : N -n/</span>.
+
+So we may propose to decrease it by incrementing <span style="color: #999999; font-style: italic;">/n/</span>, as before.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Maintaining the strengthened invariant</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">maintaining-the-strengthened-invariant</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+In an effort to prove, for <span style="color: #000000; font-weight: bold;">*yet unknown*</span> values <span style="color: #999999; font-style: italic;">/E/</span> and <span style="color: #999999; font-style: italic;">/F/</span>,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> done</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> n, x, y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">E</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">F</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+---To the chalkboard!---
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_spoiler
+</span>We find that <span style="color: #999999; font-style: italic;">/E/</span> = ((y)) and <span style="color: #999999; font-style: italic;">/F/</span> = ((x + y)) suffice.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_spoiler
+</span>
+Since Hoare Triples are an implication involving a <span style="color: #006400; background-color: #F4FFF4;">~wp~</span>, we shall prove
+<span style="color: #006400; background-color: #F4FFF4;">~{ inv &#8743; &#172; done} n, x, y &#8788; n + 1, E, F { inv }~</span> by assuming
+<span style="color: #006400; background-color: #F4FFF4;">~inv &#8743; &#172;done~</span> and showing <span style="color: #006400; background-color: #F4FFF4;">~inv[n, x, y &#8788; n + 1, E, F]~</span> is true.
+
+We shall show part of the calculation, and leave the rest to the reader as a useful exercise.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\def</span><span style="color: #000088; background-color: #FFFFE0;">\</span><span style="color: #006699; background-color: #FFFFE0;">fib</span><span style="color: #000088; background-color: #FFFFE0;">{</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{fib}</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">}
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{inv}[n, x, y := n + 1, E, F]
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Definitions }</span><span style="color: #000088; background-color: #FFFFE0;">
+&#8943; </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> F = </span><span style="color: #0000FF; background-color: #FFFFE0;">\fib</span><span style="color: #000088; background-color: #FFFFE0;"> ((n+1) + 1)
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Arithmetic }</span><span style="color: #000088; background-color: #FFFFE0;">
+&#8943; </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> F = </span><span style="color: #0000FF; background-color: #FFFFE0;">\fib</span><span style="color: #000088; background-color: #FFFFE0;"> (n + 2)
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Invariant tells us </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$0 &#8804; n$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> and so </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$2 = 0 + 2 &#8804; n + 2$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> and thus the final clause in the definition of </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$\fib$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> applies }</span><span style="color: #000088; background-color: #FFFFE0;">
+&#8943; </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> F = </span><span style="color: #0000FF; background-color: #FFFFE0;">\fib</span><span style="color: #000088; background-color: #FFFFE0;"> (n+2 - 1) + </span><span style="color: #0000FF; background-color: #FFFFE0;">\fib</span><span style="color: #000088; background-color: #FFFFE0;"> (n+2 - 2)
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Arithmetic }</span><span style="color: #000088; background-color: #FFFFE0;">
+&#8943; </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> F = </span><span style="color: #0000FF; background-color: #FFFFE0;">\fib</span><span style="color: #000088; background-color: #FFFFE0;"> (n + 1) + </span><span style="color: #0000FF; background-color: #FFFFE0;">\fib</span><span style="color: #000088; background-color: #FFFFE0;"> n
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Assumption: Invariant definitions of </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$x$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> and </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$y$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> }</span><span style="color: #000088; background-color: #FFFFE0;">
+&#8943; </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> F = y + x
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Resulting Program</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">resulting-program-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Guarded Command Language</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">guarded-command-language-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+  n, x, y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> n, x, y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, y, x</span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;">y </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> fib </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Frama-C</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">frama-c-5</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We leave it as a crucial exercise to formalise the <span style="color: #000000; font-weight: bold;">*fibonacci*</span> function
+logical in ACSL then to implement it in C and verify it with Frama-C.
+
+--------------------------------------------------------------------------------
+
+&#8592; <span style="color: #006DAF; text-decoration: underline;">Lecture 20: Compound Quantifications</span> \\
+<span style="color: #006DAF; text-decoration: underline;">Lecture 22: Generalised Binary Search</span> &#8594;
+
+
+</pre>
+  </body>
+</html>

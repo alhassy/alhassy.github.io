@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCL.h</title>
+<style>
+body { max-width: 65em; margin: 2em auto; padding: 0 1em; background: #fffdf8; color: #1a1a1a;
+       font-family: Palatino, 'Book Antiqua', Georgia, serif; }
+header { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 3px double #444; }
+h1 { margin: 0; font-size: 1.6em; }
+pre { overflow-x: auto; font: 0.9em/1.5 ui-monospace, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header><h1>GCL.h</h1><span><a href="GCL.h">Raw</a> · <a href="GCL.h" download>Download</a></span></header>
+<pre>
+<span style="color: #8D8D84;">/////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Musa Al-hassy       //
+</span><span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Winter 2018         //
+</span><span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">McMaster University //
+</span><span style="color: #8D8D84;">/////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span>
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">
+* This header is for an embedded domain specific language: 
+* Dijkstra's Guarded Command Language, (GCL).
+*
+* In doubt, run
+*
+*                  gcc -E myfile.c 
+*
+* and look at the offending line to find out what's wrong!
+*
+* See here for a quick and accessible introduction to the C preprocessor:
+* http://www.cprogramming.com/tutorial/cpreprocessor.html
+*
+* Example usage: This little program sorts 3 integers.
+*
+          int a = 6, b = 4, c = 2;
+          printf("a,b,c = %d, %d, %d\n", a, b,c);
+          DO
+            guard b &lt; a has swap(a, b);
+            guard c &lt; b has swap(b, c);
+          OD
+          printf("Sorting by looping yields a,b,c = %d, %d,%d\n", a,b,c);           
+*
+* For a *nondeterministic* implementation of IF-FI and DO-OD,
+* see https://alhassy.com/GCL-nondeterministic.h
+* Needless to say, using both headers at the same time will not work.
+*
+* The final section of this file are some helpful Frama-C axiomatics and
+* implementations, including a `pow` function, an array `sum` &amp; `min`, and a generic `swap`.
+</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #808080;">#include</span> <span style="color: #0E700E;">&lt;stdlib.h&gt;</span>  <span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">to use exit(n)
+</span><span style="color: #808080;">#include</span> <span style="color: #0E700E;">&lt;stdbool.h&gt;</span> 
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">SKIP is the identity of sequencing///////////////////////////////////////////
+</span>
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">SKIP</span> ;
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">ABORT is the zero of sequencing//////////////////////////////////////////////
+</span>
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">ABORT</span> exit(EXIT_FAILURE);
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">IF..FI///////////////////////////////////////////////////////////////////////
+</span>
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">With the following sequential implementation of guarded choice,
+ * 
+ *    IF c&#8321; &#8594; S&#8321; &#10073; &#8943; &#10073; c&#8345; &#8594; S&#8345; Fi
+ *  &#8776; if(false) SKIP   else if(c&#8321;){ S&#8321;; }  &#8943; else if(c&#8345;){ S&#8345;; }   else ABORT
+ *  &#8776; IF guard c&#8321;  has S&#8321; &#8943; guard c&#8345;  has S&#8345;  FI
+ *
+ * A syntactic definition is not too difficult to find.
+</span><span style="color: #8D8D84;"> */</span>
+
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">BEGIN_BLOCK</span>  {
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">END_BLOCK</span>    }
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">TERMINATOR</span>   ;
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">"guard C has S"  &#8614;  " } else if (B) {S "
+</span><span style="color: #808080;">#define</span> <span style="color: #BA36A5;">guard</span> TERMINATOR END_BLOCK <span style="color: #0000FF;">else</span> <span style="color: #0000FF;">if</span> (
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">has</span>  ) BEGIN_BLOCK
+
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">IF</span> <span style="color: #0000FF;">if</span> (<span style="color: #DA3B01;">false</span>) BEGIN_BLOCK
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">FI</span> TERMINATOR END_BLOCK <span style="color: #0000FF;">else</span> ABORT
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Terminate the most-recent clause and end its {..} block, then end the IF.
+</span>
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">
+ * Notice that ending the IF means we insert an abortion if none of the guards
+ * are true, as is the specification of the guarded choice.
+ *
+ * Also notice that in the concrete GCL syntax we do not require any 
+ * trailing/terminating semicolons at the end of statements, thereby treating
+ * semicolon as a sequencing operation.
+</span><span style="color: #8D8D84;"> */</span>
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">DO..OD///////////////////////////////////////////////////////////////////////
+</span>
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">Since guarded iteration can be defined using guarded choice,
+ * 
+ *    DO c&#8321; &#8594; S&#8321; &#10073; &#8943; &#10073; c&#8345; &#8594; S&#8345; OD
+ *  &#8776; DO c&#8321; &#8744; &#8943; &#8744; c&#8345; &#10230; IF c&#8321; &#8594; S&#8321; &#10073; &#8943; &#10073; c&#8345; &#8594; S&#8345; FI OD
+ *
+ *  ( This is not true for our syntax! )
+ *
+ *  A syntactic definition is not too difficult to find,
+ *
+ *    DO guard c&#8321;  has S&#8321; &#8943; guard c&#8345;  has S&#8345; DO
+ *  &#8776; while(true){ if(false) SKIP else if(c&#8321;){ S&#8321;; }  &#8943; else if(c&#8345;){ S&#8345;; }   else break; } 
+ * 
+</span><span style="color: #8D8D84;"> */</span>
+
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">DO</span> <span style="color: #0000FF;">while</span>(<span style="color: #DA3B01;">true</span>) BEGIN_BLOCK IF
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">OD</span> TERMINATOR END_BLOCK <span style="color: #0000FF;">else</span> <span style="color: #0000FF;">break</span>; END_BLOCK
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Close-off the previous guard, end the IF by exiting the loop, then end the loop body.
+</span>
+<span style="color: #8D8D84;">//////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">swap///////////////////////////////////////////////////////////////////////
+</span>
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">type agnostic swap operation
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">swap</span>(<span style="color: #BA36A5;">x</span>, <span style="color: #BA36A5;">y</span>) { <span style="color: #0000FF;">typeof</span>(x) <span style="color: #BA36A5;">temp</span> = x; x = y; y = temp; }
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">becomes of length 2//////////////////////////////////////////////////////////
+</span>
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">
+ * The expression `x , y &#8788; E, F` is executed by evaluating E and F simultaneously, 
+ * then assigning their values to x and y, respectively.
+ *
+ * Example: swap(x, y) &#8776; becomes(x,y , y,x)
+ *
+ * This construct assumes that E and F do not have state-altering effects, otherwise
+ * order matters and it is no longer concurrent assignment.
+</span><span style="color: #8D8D84;"> */</span>
+
+<span style="color: #808080;">#define</span> <span style="color: #006699;">becomes</span>(<span style="color: #BA36A5;">x</span>, <span style="color: #BA36A5;">y</span> , <span style="color: #BA36A5;">exp1</span>, <span style="color: #BA36A5;">exp2</span>) \
+  { <span style="color: #0000FF;">typeof</span>(x) <span style="color: #BA36A5;">temp1</span> = exp1; <span style="color: #0000FF;">typeof</span>(y) <span style="color: #BA36A5;">temp2</span> = exp2; x = temp1; y = temp2; }
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">Display Combinators//////////////////////////////////////////////////////////
+</span>
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">
+ * When playing around with code, it is occasionally pleasant to look at an
+ * expression E and its value, call it v, in the shape "E = v".
+ * If E is an expression of a primitive C-numeric type, which includes chars, 
+ * then we accomplish this with: show(E);
+ *
+ * E.g., show(x + y)  &#8614;  printf("Showing: %s = %d\n", "x + y", x + y)
+ *
+ * Alternatively, we may want to quickly see the effects of some operation `op`.
+ * This is accomplished by: showEffect(op);
+ *
+ * E.g.,  use:  int x = 5, y = 6; showEffect( becomes(x,y, y,x) , x, y);
+ * instead of:  
+                int x = 5, y = 6;
+                printf("Pre: x,y = %d,%d\n", x, y);
+                becomes(x,y , y,x);
+                printf("Post: x,y = %d,%d\n", x, y);  
+ *
+ * See http://stackoverflow.com/questions/479207/function-overloading-in-c
+ * for mimicking overloading using compile-time operator `_Generic`.
+</span><span style="color: #8D8D84;"> */</span>
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Gets Format Specifier for printf
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">gfs</span>(<span style="color: #BA36A5;">x</span>) <span style="color: #0000FF;">_Generic</span>(x, <span style="color: #6434A3;">int</span>:<span style="color: #0E700E;">'d'</span>, <span style="color: #6434A3;">char</span>*: <span style="color: #0E700E;">'s'</span>, <span style="color: #6434A3;">double</span>: <span style="color: #0E700E;">'f'</span>, <span style="color: #6434A3;">float</span>: <span style="color: #0E700E;">'f'</span>)
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">For ease of quick printing: ints, strings, and doubles/floats only; otherwise complier error.
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">show</span>(<span style="color: #BA36A5;">x</span>)                                                          \
+  { <span style="color: #6434A3;">char</span> <span style="color: #BA36A5;">msg</span>[18] = <span style="color: #0E700E;">"Showing: %s = %?\n"</span>;                                 \
+    msg[15] = <span style="color: #0000FF;">_Generic</span>(x, <span style="color: #6434A3;">int</span>:<span style="color: #0E700E;">'d'</span>, <span style="color: #6434A3;">char</span>*: <span style="color: #0E700E;">'s'</span>, <span style="color: #6434A3;">double</span>: <span style="color: #0E700E;">'f'</span>, <span style="color: #6434A3;">float</span>: <span style="color: #0E700E;">'f'</span>); \
+    printf(msg, #x, x);                                                  \
+  }
+
+<span style="color: #808080;">#define</span> <span style="color: #006699;">RunShow</span>(<span style="color: #BA36A5;">op</span>) op ; printf(<span style="color: #0E700E;">"Executed operation: %s\n"</span>, #op);
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Display the effect of nullary `op` with respect to variables `x, y`.
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">showEffect</span>(<span style="color: #BA36A5;">op</span>, <span style="color: #BA36A5;">x</span>, <span style="color: #BA36A5;">y</span>) \
+  { <span style="color: #6434A3;">char</span> <span style="color: #BA36A5;">pre</span>[20]  = <span style="color: #0E700E;">"Pre: %s,%s = %?,%?\n"</span>; pre[14] = gfs(x) ; pre[17] = gfs(y) ;    \
+    <span style="color: #6434A3;">char</span> <span style="color: #BA36A5;">post</span>[21] = <span style="color: #0E700E;">"Post: %s,%s = %?,%?\n"</span>; post[15] = gfs(x) ; post[18] = gfs(y) ; \
+    printf(pre, #x, #y, x, y);                                                       \
+    op ; printf(<span style="color: #0E700E;">"Executed operation: %s\n"</span>, #op);                                    \
+    printf(post, #x, #y, x, y);                                                      \
+  }
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Display the effect of nullary `op` with respect to variables `x` only.
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">showEffect1</span>(<span style="color: #BA36A5;">op</span>, <span style="color: #BA36A5;">x</span>) \
+  { <span style="color: #6434A3;">char</span> <span style="color: #BA36A5;">pre</span>[15]  = <span style="color: #0E700E;">"Pre: %s = %?\n"</span>; pre[11] = gfs(x) ;   \
+    <span style="color: #6434A3;">char</span> <span style="color: #BA36A5;">post</span>[16] = <span style="color: #0E700E;">"Post: %s = %?\n"</span>; post[12] = gfs(x) ; \
+    printf(pre, #x, x);                                    \
+    op ; printf(<span style="color: #0E700E;">"Executed operation: %s\n"</span>, #op);          \
+    printf(post, #x, x);                                   \
+  }
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Display the effect of nullary `op` with respect to variables `x` only.
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">showEffect0</span>(<span style="color: #BA36A5;">op</span>, <span style="color: #BA36A5;">_type</span>)                                          \
+  { <span style="color: #6434A3;">char</span> <span style="color: #BA36A5;">msg</span>[35]  = <span style="color: #0E700E;">"Executed operation %s yielding %?\n"</span>;              \
+    <span style="color: #6434A3;">_type</span> <span style="color: #BA36A5;">_temp</span> = op; msg[32] = gfs(_temp) ;                            \
+    printf(msg, #op, _temp);                                            \
+  }
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span>
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">@ axiomatic Sum {
+  @   // sum(t,i,j) denotes t[i]+...+t[j-1]
+  @   logic integer sum{L}(int *t, integer i, integer j)
+  @        reads i,j,t, t[..] ;
+  @
+  @   axiom sumEmptyRange{L} :
+  @     \forall int *t, integer i, j; i &gt;= j ==&gt; sum(t,i,j) == 0;
+  @
+  @   axiom sumSplitOffTerm{L} :
+  @     \forall int *t, integer i, j; i &lt;= j ==&gt;
+  @       sum(t,i,j+1) == sum(t,i,j) + t[j];
+  @
+  @   axiom sumMonotonicity{L} :
+  @     \forall int *t, integer a, b,c; a &lt;= b &lt;= c ==&gt;
+  @       sum(t, a, b) &lt;= sum(t, a, c);
+  @ }
+  @</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #808080;">#define</span> <span style="color: #006699;">minOp</span>(<span style="color: #BA36A5;">x</span>,<span style="color: #BA36A5;">y</span>) (x &lt;= y ? x : y)
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">@ axiomatic Min {
+  @   // min(t,i,j) denotes `t[i] &#8595; &#8943; &#8595; t[j-1]`
+  @   logic integer min{L}(int *t, integer i, integer j)
+  @        reads i,j,t, t[..] ;
+  @
+  @   axiom minEmptyRange{L} :
+  @     \forall int *t, integer i, j; i &gt;= j ==&gt; min(t,i,j) == INT_MAX; // Essentially `+&#8734;`.
+  @
+  @   axiom minSplitOffTerm{L} :
+  @     \forall int *t, integer i, j; i &lt;= j ==&gt;
+  @       min(t,i,j+1) == minOp( min(t,i,j) , t[j] );
+  @
+  @   axiom minAntitonicity{L} :
+  @     \forall int *t, integer a, b,c; a &lt;= b &lt;= c ==&gt;
+  @       min(t, a, b) &gt;= min(t, a, c);
+  @ }
+  @</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">@ axiomatic Power {
+  @   logic integer pow{L}(integer i, integer j)
+  @        reads i,j ;
+  @   axiom powEmptyRange{L} :
+  @     \forall integer i, j; 0 &gt;= j ==&gt; pow(i,j) == 1;
+  @   axiom powSplitOffTerm{L} :
+  @     \forall integer i, j; 0 &lt;= j ==&gt;
+  @       pow(i,j+1) == pow(i,j) * i;
+  @   axiom powStrictMonotonicity{L} :
+  @     \forall integer i, j, k; 0 &lt;= j &lt; k ==&gt;
+  @       pow(i,j) &lt; pow(i,k);
+  @   axiom powHomomorphism{L} :
+  @     \forall integer i, j, k; 0 &lt;= j &amp;&amp; 0 &lt;= k ==&gt;
+  @       pow(i,j+k) == pow(i,j) * pow(i,k);
+  @ }
+  @</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">Strict monotonicity is necessary for variant conditions. 
+ * Using non-strict monotonicity leaves the possibility
+ * that /pos/ is stationary, like a constant function, and so variants involving it
+ * are not necessary decreasing!
+ *</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">@ requires 0 &lt;= j &amp;&amp; INT_MIN &lt;= pow(i,j) &lt;= INT_MAX;
+  @ assigns \nothing;
+  @ ensures \result == pow(i, j);
+</span><span style="color: #8D8D84;"> */</span>
+<span style="color: #6434A3;">int</span> <span style="color: #006699;">pow</span>(<span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">i</span>, <span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">j</span>)
+{
+  <span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">power</span> = 1;
+  <span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">@ loop assigns power, x;
+    @ loop invariant 0 &lt;= x &lt;= j;
+    @ loop invariant power * pow(i, j-x) == pow(i, j);
+    @ loop invariant power == pow(i, x);
+    @ loop invariant x != j ==&gt; INT_MIN &lt;= power * i &lt;= INT_MAX;
+    @ loop variant j - x;
+</span><span style="color: #8D8D84;">  */</span>
+  <span style="color: #0000FF;">for</span>(<span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">x</span> = 0; x != j; x++)
+    power *= i;
+  
+  <span style="color: #0000FF;">return</span> power;
+}
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Type agnostic array printing
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">PrintArray</span>(<span style="color: #BA36A5;">A</span>, <span style="color: #BA36A5;">N</span>)            \
+  { printf(#A <span style="color: #0E700E;">" : "</span>);               \
+    <span style="color: #0000FF;">for</span> (<span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">i</span> = 0; i &lt; N; i++)     \
+      printf(<span style="color: #0E700E;">"%d "</span>, A[i]);          \
+                                    \
+    printf(<span style="color: #0E700E;">"\n"</span>);                   \ 
+  }
+
+<span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; font-style: italic;">
+</span>
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">Below are short commands for executing C programs or checking their Frama-C specifications.
+ *
+ * Shell command to execute file: NAME=yourFileNameHere ; gcc $NAME.c -o $NAME.exe ; ./$NAME.exe
+ * 
+ * Checking specifications: NAME=yourFileNameHere ; frama-c-gui -wp $NAME.c
+</span><span style="color: #8D8D84;"> */</span>
+</pre>
+</body>
+</html>

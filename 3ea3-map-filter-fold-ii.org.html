@@ -1,0 +1,513 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>3ea3-map-filter-fold-ii.org</title>
+  </head>
+  <body style="color: #333333; background-color: #FFFFFF;">
+    <pre>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Lecture 19: Map, Filter, Fold, Part II </span><span style="color: #9A9FA4; background-color: #ffffff; font-size: 130%; font-weight: bold; font-style: italic; text-decoration: overline;">:c:DRAFT:</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">3ea3-map-filter-fold-ii</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DATE:</span>        <span style="color: #00459E; text-decoration: underline;">&lt;2018-03-19&gt;</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DESCRIPTION:</span> <span style="color: #00A000;">One correct program for every finite quantification: sums, counts, maxima, and more.</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:IMAGE:</span>       <span style="color: #00A000;">interactive_way_to_c.png 350 350</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:LISTED_BY:</span>   <span style="color: #00A000;">specifications-and-correctness</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+<span style="color: #A0A1A7; font-style: italic;"># This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the</span>
+<span style="color: #A0A1A7; font-style: italic;"># course's own index: <a href="https://alhassy.com/specifications-and-correctness">https://alhassy.com/specifications-and-correctness</a>. Do not make it a non-draft!</span>
+
+<span style="color: #999999; font-style: italic;">/This is part of the course </span><span style="color: #999999; font-style: italic; text-decoration: underline;">Specifications and Correctness</span><span style="color: #999999; font-style: italic;">./</span>
+
+These notes accompany the slide-deck of the same title, which aims to demonstrate
+how a general finite quantification can be implemented. It is an example of
+the &#8220;replacing constants by variables&#8221; heuristic for finding invariants.
+
+We demonstrate a generic algorithm for implementing quantifications
+of the form:  <span style="color: #999999; font-style: italic;">/(&#8853; x : 0..N-1 &#8739; Q i &#8226; F(A[i]))/</span>, we alter the array $A$, via $F$, then aggregate 
+only those items whose index satisfies a desired constraint $Q$. Moreover, our solution will pass
+Frama-C checks.
+
+We then showcase usage of the general setup by instantiating it to the simple case
+<span style="color: #999999; font-style: italic;">/(+ x : 0..N-1 &#8739; A[i] = 3 &#8226; 1)/</span>,
+which counts the number of occurrences of the number 3 in the array <span style="color: #0066CC; background-color: #F7FDFF;">=A[0..N-1]=</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Fold, Map, Filter</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">fold-map-filter</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Motivation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">motivation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ To solve a job/problem &#119921;, we can split it up into a sequence of
+  jobs <span style="color: #999999; font-style: italic;">/&#119921;&#8320;; &#8230;; &#119921;_N&#8331;&#8321;/</span>.
+
++ What if we have multiple workers / CPUs ?
+
++ We use &#8220;concurrent composition&#8221; provided the jobs &#119921;&#7522; are &#8220;independent&#8221;.
+
++ What if we wish to simply aggregate the results <span style="color: #999999; font-style: italic;">/x&#7522;/</span> of the jobs &#119921;&#7522;?
+  - Only a subset of the results? Say those that satisfy some condition <span style="color: #999999; font-style: italic;">/Q/</span>?
+  - What if we wish to <span style="color: #999999; font-style: italic;">/alter/</span> the results before aggregation?
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Definitions</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">definitions-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ <span style="color: #335EA8; font-weight: bold;">Fold &#8853;  ::</span> <span style="color: #006400; background-color: #F4FFF4;">~[x&#8320;, &#8230;, x&#8342;&#8331;&#8321;] &#8614; x&#8320; &#8853; &#8943; &#8853; x&#8342;&#8331;&#8321;~</span>
+This is also known as <span style="color: #999999; font-style: italic;">/reduce/</span>; e.g., in Python or in the &#8220;MapReduce&#8221; technique.
++ <span style="color: #335EA8; font-weight: bold;">Filter Q ::</span> <span style="color: #006400; background-color: #F4FFF4;">~[x&#8320;, &#8230;, x&#8342;&#8331;&#8321;] &#8614; [ x&#7522; &#8739; Q&#7522; is true ]~</span>
++ <span style="color: #335EA8; font-weight: bold;">Map F    ::</span> <span style="color: #006400; background-color: #F4FFF4;">~[x&#8320;, &#8230;, x&#8342;&#8331;&#8321;] &#8614; [F x&#8320;, &#8230;, F x&#8342;&#8331;&#8321;]~</span>
+This is also known as <span style="color: #999999; font-style: italic;">/select/</span> in database communities.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Examples</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">examples</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+---To the chalkboard!---
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Programming is a </span><span style="color: #999999; background-color: #E5F4FB; font-weight: bold; font-style: italic; text-decoration: overline;">/goal-oriented/</span><span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;"> activity</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">programming-is-a-goal-oriented-activity-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+This is essentially a rephrasing of the Invariance Theorem.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** &#8220;Algorithm&#8221; for Developing Programs</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">algorithm-for-developing-programs-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+0. Formalise <span style="color: #999999; font-style: italic;">/G/</span>-ivens and <span style="color: #999999; font-style: italic;">/R/</span>-equireds of the problem.
+1. Obtain an invariant $inv$ and initialise the variables to make it true.
+2. Bridge from invariant to post-condition: Solve for $done$ in $inv \land done \implies R$
+3. If $done$ holds then we're done, otherwise we construct a loop to obtain it.
+4. Solve for a &#8220;bound function&#8221; $bf$ in $inv \land &#172;done \implies bf &gt; 0$.
+5. Make progress towards termination: Find a program $S$ that <span style="color: #999999; font-style: italic;">/decreases/</span> the bound.
+
+ That is, we need to solve for $S$ in
+ \[ \{ bf = C \} \; S \;  \{ bf &lt; C \}\]
+ where $C$ can be thought of as any &#8220;candidate number of iterations remaining&#8221;.
+
+6. Refine program $S$ so that it <span style="color: #999999; font-style: italic;">/maintains/</span> the invariant!
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Program Outline</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">program-outline-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">G</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+initialisation
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> invariant inv ; bound bf </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> done </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> done </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> bf </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">C</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">S</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> bf </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">C</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> done; i</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">e</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">R</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 1: Formalizing the problem</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-1-formalizing-the-problem-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We are asked to
+&#8853;-aggregate the result of mapping <span style="color: #999999; font-style: italic;">/F/</span> to the array <span style="color: #999999; font-style: italic;">/A[0..N-1]/</span> only considering
+the indices satisfying condition <span style="color: #999999; font-style: italic;">/Q/</span>.
+
++ Being the length of an array segment, <span style="color: #999999; font-style: italic;">/N/</span> must be a non-negative integer.
++ We choose as variable <span style="color: #006400; background-color: #F4FFF4;">~r~</span>, for &#8220;result&#8221;, and our goal is to ensure <span style="color: #006400; background-color: #F4FFF4;">~r~</span> is
+  set appropriately.
+
+We arrive at,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">G</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">?</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">R</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> r </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8226;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">F</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #709870; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">i</span><span style="color: #709870; background-color: #FFFFE0;">]</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Programming is the activity of solving this specification for <span style="color: #006400; background-color: #F4FFF4;">~?~</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Steps 2-4: Obtain an invariant and bridging to the post-condition</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">steps-2-4-obtain-an-invariant-and-bridging-to-the-post-condition-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Replacing Constants by Fresh Variables</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">replacing-constants-by-fresh-variables-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Since <span style="color: #006400; background-color: #F4FFF4;">~R~</span> contains no conjunct to delete, rather than massage it to introduce conjuncts, we simply
+introduce a fresh variable by replacing <span style="color: #006400; background-color: #F4FFF4;">~N~</span> by <span style="color: #006400; background-color: #F4FFF4;">~n~</span> ---we could instead replace <span style="color: #006400; background-color: #F4FFF4;">~0~</span> for example and we
+leave such an alternative as an exercise.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">R</span><span style="color: #000088; background-color: #FFFFE0;">  </span><span style="color: #006699; background-color: #FFFFE0;">&#8656;</span><span style="color: #000088; background-color: #FFFFE0;">  r </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8226;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">F</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #909183; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">i</span><span style="color: #909183; background-color: #FFFFE0;">]</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Initializing the variables</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">initializing-the-variables-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Since <span style="color: #006400; background-color: #F4FFF4;">~G~</span> and the strengthened form of <span style="color: #006400; background-color: #F4FFF4;">~R~</span> both contain an expression of the form
+<span style="color: #006400; background-color: #F4FFF4;">~- &#8804; N~</span> ---namely <span style="color: #999999; font-style: italic;">/0 &#8804; N/</span> and <span style="color: #999999; font-style: italic;">/n &#8804; N/</span>--- this syntactic similarity motivates us to
+try initializing <span style="color: #999999; font-style: italic;">/n/</span> with 0.
+ - This immediately makes the second of the conjuncts true!
+ - It does not truthify the third since we do not know <span style="color: #999999; font-style: italic;">/0 = N/</span>.
+ - As for the first conjunct, we do not know how <span style="color: #006400; background-color: #F4FFF4;">~r~</span> should be assigned and rather than guess
+   we can calculate.
+Simplifying
+$( r = (&#8853; i &#10073; 0 &#8804; i &lt; n &#8743; Q i &#8226; F (A[i]) ) )[n, r &#8788; 0, ?]$
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_spoiler
+</span>Yields <span style="color: #999999; font-style: italic;">/?/</span> = ((e, the identity of &#8853;)).
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_spoiler
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Program outline so far</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">program-outline-so-far-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Hence we take the parts that have been truthified as invariant, and the rest as our done condition:
++ <span style="color: #335EA8; font-weight: bold;">inv ::</span> $r = (&#8853; i &#10073; 0 &#8804; i &lt; n &#8743; Q i &#8226; F (A[i]) ) &#8743; n &#8804; N$
++ <span style="color: #335EA8; font-weight: bold;">done ::</span> $n = N$
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">G</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+  n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, e
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">???</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> done; i</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">e</span><span style="color: #BA36A5; background-color: #FFFFE0;">.</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">R</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 5: Obtaining a bound function</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-5-obtaining-a-bound-function-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We solve for a bound function $bf$ in $inv \land &#172;done \implies 0 &lt; bf$.
+
+Within the loop-body, we have access to <span style="color: #999999; font-style: italic;">/inv/</span> and <span style="color: #999999; font-style: italic;">/n &#8800; N/</span>. Thus,
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math :hints (between folded)
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{inv} </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> n &#8800; N
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8658;{ The invariant has </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$n &#8804; N$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> as a conjunct; weakening }</span><span style="color: #000088; background-color: #FFFFE0;">
+n &#8804; N </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> n &#8800; N
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8658;{ Order theory }</span><span style="color: #000088; background-color: #FFFFE0;">
+n &lt; N
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8658;{ Arithmetic }</span><span style="color: #000088; background-color: #FFFFE0;">
+0 &lt; N - n
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+Hence we have found a positive integral expression which we may take as bound function,
+$bf : N - n$
+
+<span style="color: #000000; font-weight: bold;">*Justify the steps in this calculation!*</span>
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 6: Decreasing the bound function</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-6-decreasing-the-bound-function-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We need to make progress towards termination; we do so by finding a program $S$ that <span style="color: #999999; font-style: italic;">/decreases/</span> the bound function.
+
+The easiest way to decrease $bf : N - n$ is to increment $n$.
+
+Indeed this as a loop body decreases the bound:
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math :hints (between folded)
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\def</span><span style="color: #000088; background-color: #FFFFE0;">\</span><span style="color: #006699; background-color: #FFFFE0;">inv</span><span style="color: #000088; background-color: #FFFFE0;">{</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{inv}}
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\def</span><span style="color: #000088; background-color: #FFFFE0;">\</span><span style="color: #006699; background-color: #FFFFE0;">bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">{</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\mathsf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">{bf}</span><span style="color: #000088; background-color: #FFFFE0;">}
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\}</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> n, r := n + 1, ? </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\{</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> &lt; C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\}</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Definition of Hoare triples, and wp on assignment }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> (</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\bf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> &lt; C)[n, r := n + 1, ?]
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Definition of </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">$\bf$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;"> }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> (N - n &lt; C)[n, r := n + 1, ?]
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Substitution }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> N - (n + 1) &lt; C
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Arithmetic }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> (N - n) - 1 &lt; C
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Equals for equals, using the antecedent }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> C - 1 &lt; C
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ Arithmetic: subtracting one makes a number smaller }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+N - n = C </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">&#8658;</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\;</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;"> </span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\mathsf</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">{true}
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-weight: bold; font-style: italic;">&#8801;{ True is the right zero of implication }</span><span style="color: #000000; background-color: #FFFFE0; font-weight: bold;">
+</span><span style="color: #0000FF; background-color: #FFFFE0; font-weight: bold;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{true}
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+<span style="color: #000000; font-weight: bold;">*Justify the steps in this calculation!*</span>
+
+Note that we did not impose any value for <span style="color: #999999; font-style: italic;">/r/</span>, we simply assigned it a yet unknown value <span style="color: #006400; background-color: #F4FFF4;">~?~</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Step 7: Ensure the invariant is maintained</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">step-7-ensure-the-invariant-is-maintained-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We do not know what value <span style="color: #999999; font-style: italic;">/r/</span> should be assigned, so let us calculate what it ought to be.
+That is, let us calculate for <span style="color: #006400; background-color: #F4FFF4;">~?~</span> so that the loop body maintains the invariant; i.e.,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #BA36A5; background-color: #FFFFE0;">?</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> inv </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+---To the chalkboard!---
+
+We would use the &#8220;Trading rule&#8221; along with the &#8220;Split-off term&#8221; rule as stated on
+the <span style="color: #006DAF; text-decoration: underline;">Theorem List</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Resulting Program</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">resulting-program-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Guarded Command Language</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">guarded-command-language-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+  n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, e
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;">   </span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> n  </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">F</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">n</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> n</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, r
+    </span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> r </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8226;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">F</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #709870; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">i</span><span style="color: #709870; background-color: #FFFFE0;">]</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Frama-C</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">frama-c-4</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Let us calm our conscience by having an external tool ensure our development did not go awry.
+
+<span style="color: #EA6300; font-weight: bold;">**** Axiomatisating our Setting</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">axiomatisating-our-setting</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Since quantifications can be rendered in recursive form, we obtain:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">For -op- : Ty &#8594; Ty &#8594; Ty; Q : &#8469; &#8594; &#120121;; F : Sy &#8594; Ty where A[] array of type Sy.
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">mapFilterFold(A,a,b) &#8776; (op x : a..b-1 &#10073; Q(x) &#8226; F(A[x]))
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">/*</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ axiomatic MapFilterFold {
+  @
+  @ logic Ty
+  @   mapFilterFold{L}(Ty *A, integer a, integer b)
+  @   reads a,b,A, A[..] ;
+  @
+  @ axiom mapFilterFoldEmptyRange{L} :
+  @   \forall Ty *A, integer a, b; a &gt;= b
+  @   ==&gt;  mapFilterFold(A,a,b) == id;
+  @
+  @ axiom mapFilterFoldSplitOffTermYES{L} :
+  @   \forall Ty *A, integer a, b; a &lt;= b &amp;&amp; Q(b)
+  @   ==&gt;     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  ) op F(A[b]);
+  @
+  @ axiom mapFilterFoldSplitOffTermNO{L} :
+  @   \forall Ty *A, integer a, b; a &lt;= b &amp;&amp; ! Q(b)
+  @   ==&gt;     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  );
+  @
+  @ }
+  @</span><span style="color: #8D8D84; background-color: #FFFFE0;">*/</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #EA6300; font-weight: bold;">**** Coding it up</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">coding-it-up</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">/*</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ requires \valid(A+(0..N-1)) &amp;&amp; 0 &lt;= N;
+  @ assigns \nothing;
+  @ ensures \result == mapFilterFold(A,0,N);
+  @</span><span style="color: #8D8D84; background-color: #FFFFE0;">*/</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">mapFilterFold</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;">* </span><span style="color: #BA36A5; background-color: #FFFFE0;">A</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+
+    </span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">total</span><span style="color: #000088; background-color: #FFFFE0;"> = id; </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">the identity of `op`
+</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #8D8D84; background-color: #FFFFE0;">/*</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ loop invariant 0 &lt;= n;
+      @ loop invariant n &lt;= N;
+      @ loop invariant total == mapFilterFold(A,0,n);
+      @ loop assigns n, total;
+      @ loop variant N-n;
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">    */</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #0000FF; background-color: #FFFFE0;">for</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">n</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">; n != N; n++</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+      total = total op </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">Q</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">n</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> ? F</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">A</span><span style="color: #709870; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">n</span><span style="color: #709870; background-color: #FFFFE0;">]</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> : id</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+
+    </span><span style="color: #0000FF; background-color: #FFFFE0;">return</span><span style="color: #000088; background-color: #FFFFE0;"> total;
+</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #EA6300; font-weight: bold;">**** Example Usage</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">example-usage-2</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Before our axiomatisation and method definition, we may use the following <span style="color: #006400; background-color: #F4FFF4;">~#define~</span>'s to solve the particular problem. E.g.,
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">Context for counting number of occurrences of 3 in the array A.
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;">   </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">op</span><span style="color: #000088; background-color: #FFFFE0;">   +
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">id</span><span style="color: #000088; background-color: #FFFFE0;">   </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">Q</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">x</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">A</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> == </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">F</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">x</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+In the file <span style="color: #006400; background-color: #F4FFF4;">~19_MapFilterFold.c~</span>:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">-*- compile-command: "NAME=19_MapFilterFold ; gcc -w $NAME.c -o $NAME.exe ; ./$NAME.exe ; sleep 3s"
+</span><span style="color: #808080; background-color: #FFFFE0;">#include</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&lt;</span><span style="color: #0E700E; background-color: #FFFFE0;">stdio.h</span><span style="color: #707183; background-color: #FFFFE0;">&gt;</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#include</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0E700E; background-color: #FFFFE0;">"GCL.h"</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"><a href="https://alhassy.com/GCL.h">https://alhassy.com/GCL.h</a>
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">To use type agnostic PrintArray().
+</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">frama-c-gui -wp 19_MapFilterFold.c
+</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">////////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">
+</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">Context for counting number of occurrences of 3 in the array A.
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;">   </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">op</span><span style="color: #000088; background-color: #FFFFE0;">   +
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">id</span><span style="color: #000088; background-color: #FFFFE0;">   </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">Q</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">x</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">A</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> == </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">F</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">x</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">For -op- : Ty &#8594; Ty &#8594; Ty; Q : &#8469; &#8594; &#120121;; F : Sy &#8594; Ty where A[] array of type Sy.
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">mapFilterFold(A,a,b) &#8776; (op x : a..b-1 &#10073; Q(x) &#8226; F(A[x]))
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">/*</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ axiomatic MapFilterFold {
+  @
+  @ logic Ty
+  @   mapFilterFold{L}(Ty *A, integer a, integer b)
+  @   reads a,b,A, A[..] ;
+  @
+  @ axiom mapFilterFoldEmptyRange{L} :
+  @   \forall Ty *A, integer a, b; a &gt;= b
+  @   ==&gt;  mapFilterFold(A,a,b) == id;
+  @
+  @ axiom mapFilterFoldSplitOffTermYES{L} :
+  @   \forall Ty *A, integer a, b; a &lt;= b &amp;&amp; Q(b)
+  @   ==&gt;     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  ) op F(A[b]);
+  @
+  @ axiom mapFilterFoldSplitOffTermNO{L} :
+  @   \forall Ty *A, integer a, b; a &lt;= b &amp;&amp; ! Q(b)
+  @   ==&gt;     mapFilterFold(A, a, b+1)
+  @        == mapFilterFold(A, a, b  );
+  @
+  @ }
+  @</span><span style="color: #8D8D84; background-color: #FFFFE0;">*/</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">c.f. Google's map-reduce.
+</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">/*</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ requires \valid(A+(0..N-1)) &amp;&amp; 0 &lt;= N;
+  @ assigns \nothing;
+  @ ensures \result == mapFilterFold(A,0,N);
+  @</span><span style="color: #8D8D84; background-color: #FFFFE0;">*/</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">mapFilterFold</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;">* </span><span style="color: #BA36A5; background-color: #FFFFE0;">A</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+
+    </span><span style="color: #6434A3; background-color: #FFFFE0;">Ty</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">total</span><span style="color: #000088; background-color: #FFFFE0;"> = id; </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">the identity of `op`
+</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #8D8D84; background-color: #FFFFE0;">/*</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ loop invariant 0 &lt;= n;
+      @ loop invariant n &lt;= N;
+      @ loop invariant total == mapFilterFold(A,0,n);
+      @ loop assigns n, total;
+      @ loop variant N-n;
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">    */</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #0000FF; background-color: #FFFFE0;">for</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">n</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">; n != N; n++</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+      total = total op </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">Q</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">n</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> ? F</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">A</span><span style="color: #709870; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">n</span><span style="color: #709870; background-color: #FFFFE0;">]</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> : id</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+
+    </span><span style="color: #0000FF; background-color: #FFFFE0;">return</span><span style="color: #000088; background-color: #FFFFE0;"> total;
+</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">////////////////////////////////////////////////////////////////////////////////////</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">
+</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">6</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #808080; background-color: #FFFFE0;">#define</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">RunTest</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">S</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">                                          \
+  </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> PrintArray</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">S, N</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">; </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">threes</span><span style="color: #000088; background-color: #FFFFE0;"> = mapFilterFold</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">N, S</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;   \
+    printf</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #0E700E; background-color: #FFFFE0;">"3 occurs %d times in this array!\n\n"</span><span style="color: #000088; background-color: #FFFFE0;">, threes</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">; </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">main</span><span style="color: #707183; background-color: #FFFFE0;">()</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">A</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">N</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">4</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">5</span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">B</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">N</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">4</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">C</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">N</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">D</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">N</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;">, -</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">4</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">5</span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">;
+
+  RunTest</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">A</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  RunTest</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">B</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  RunTest</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">C</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  RunTest</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">D</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+
+  printf</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #0E700E; background-color: #FFFFE0;">"Bye!\n"</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #0000FF; background-color: #FFFFE0;">return</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">;
+</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** BONUS Quick Derivation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">bonus-quick-derivation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** An old result</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">an-old-result</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Since we know a program for a plain-old fold, namely
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+  n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, e
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Z</span><span style="color: #707183; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">n</span><span style="color: #707183; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> r </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8226;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Z</span><span style="color: #909183; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">i</span><span style="color: #909183; background-color: #FFFFE0;">]</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Bridging between forms</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">bridging-between-forms</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We can &#8220;instantiate&#8221; this code for our new problem, since
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math
+</span><span style="color: #000088; background-color: #FFFFE0;">(&#8853;</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">|</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> 0 &#8804; i &lt; N &#8743; Q</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">i </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8226;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> F</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">(A[i]))
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">={ Trading, as </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$e$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> is the identity of &#8853; }</span><span style="color: #000088; background-color: #FFFFE0;">
+(&#8853;</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">|</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> 0 &#8804; i &lt; N </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8226;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{if}</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> Q</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">i </span><span style="color: #0000FF; background-color: #FFFFE0;">\;\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{then}</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> F</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">(A[i]) </span><span style="color: #0000FF; background-color: #FFFFE0;">\;\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{else}</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> e </span><span style="color: #0000FF; background-color: #FFFFE0;">\;\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{fi})
+</span><span style="color: #A0A1A7; background-color: #F7FDFF; font-style: italic;">={ Define </span><span style="color: #A0A1A7; background-color: #F7FDFF; font-style: italic;">$Z[i] \;=</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">\; \mathsf{if}\; Q\,i \;\mathsf{then}\; F\,(A[i]) \;\mathsf{else}\; e \;\mathsf{fi}$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> }</span><span style="color: #000088; background-color: #FFFFE0;">
+(&#8853;</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">|</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> 0 &#8804; i &lt; N </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8226;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> Z[i])
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Obtaining the code</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">obtaining-the-code</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Hence the map-filter-fold has the following correct algorithm since it is
+an instance of the <span style="color: #000000; font-weight: bold;">*already proven*</span> correct algorithm for fold.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+  n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, e
+; </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> n, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> n </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, r </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">F</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #909183; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">i</span><span style="color: #909183; background-color: #FFFFE0;">]</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8739;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> i</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> e </span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> r </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8853;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">N</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Q</span><span style="color: #000088; background-color: #FFFFE0;"> i </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8226;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">F</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #709870; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">i</span><span style="color: #709870; background-color: #FFFFE0;">]</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Since the context of an <span style="color: #006400; background-color: #F4FFF4;">~IF..FI~</span> distributes over it, we can bring the assignment within the <span style="color: #006400; background-color: #F4FFF4;">~IF..FI~</span>.
+
+--------------------------------------------------------------------------------
+
+&#8592; <span style="color: #006DAF; text-decoration: underline;">Lecture 18: Map, Filter, Fold, Part I</span> \\
+<span style="color: #006DAF; text-decoration: underline;">Lecture 20: Compound Quantifications</span> &#8594;
+
+
+</pre>
+  </body>
+</html>

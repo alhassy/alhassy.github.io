@@ -1,0 +1,484 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>3ea3-programming-vs-coding.org</title>
+  </head>
+  <body style="color: #333333; background-color: #FFFFFF;">
+    <pre>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Lecture 3: Programming vs Coding </span><span style="color: #9A9FA4; background-color: #ffffff; font-size: 130%; font-weight: bold; font-style: italic; text-decoration: overline;">:c:DRAFT:</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">3ea3-programming-vs-coding</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DATE:</span>        <span style="color: #00459E; text-decoration: underline;">&lt;2018-01-11&gt;</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DESCRIPTION:</span> <span style="color: #00A000;">Why we think in an abstract notation, Dijkstra's guarded commands, rather than directly in C.</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:IMAGE:</span>       <span style="color: #00A000;">interactive_way_to_c.png 350 350</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:LISTED_BY:</span>   <span style="color: #00A000;">specifications-and-correctness</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+<span style="color: #A0A1A7; font-style: italic;"># This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the</span>
+<span style="color: #A0A1A7; font-style: italic;"># course's own index: <a href="https://alhassy.com/specifications-and-correctness">https://alhassy.com/specifications-and-correctness</a>. Do not make it a non-draft!</span>
+
+<span style="color: #999999; font-style: italic;">/This is part of the course </span><span style="color: #999999; font-style: italic; text-decoration: underline;">Specifications and Correctness</span><span style="color: #999999; font-style: italic;">./</span>
+
+These notes accompany the slide-deck of the same title, which aims to answer why we use an
+abstract notation instead of thinking directly in a popular mechanical language.
+
+Abstract notation emphasizes ideas, whereas the concrete emphasizes 
+a particular implementation and syntax.
+
+The exposition follows mainly Bornat and Backhouse.
+
+A C-language header file that permits the rendition of guarded style code may be found
+at: <span style="color: #006DAF; text-decoration: underline;">GCL.h</span>
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Hierarchy of Planning</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">hierarchy-of-planning</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Programming problems can be decomposed into:
+
+  - constructing a number of statements to be executed <span style="color: #999999; font-style: italic;">/sequentially/</span>.
+
+  - a number of distinct cases, solutions to which can be combined in a <span style="color: #999999; font-style: italic;">/conditional statement/</span>.
+
+  - <span style="color: #999999; font-style: italic;">/iteration/</span> of a number of statements.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Sequencing</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">sequencing</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Operationally <span style="color: #006400; background-color: #F4FFF4;">~S&#8321; ; S&#8322;~</span> is performed by performing <span style="color: #006400; background-color: #F4FFF4;">~S&#8321;~</span> first then performing <span style="color: #006400; background-color: #F4FFF4;">~S&#8322;~</span>.
+
+To solve <span style="color: #006400; background-color: #F4FFF4;">~{G} S {R}~</span>:
+
+  + Invent a suitable intermediary assertion <span style="color: #999999; font-style: italic;">/Q/</span> then construct
+     programs <span style="color: #006400; background-color: #F4FFF4;">~S&#8321;~</span> and <span style="color: #006400; background-color: #F4FFF4;">~S&#8322;~</span> specified by <span style="color: #006400; background-color: #F4FFF4;">~{G} S&#8321; {Q}~</span> and <span style="color: #006400; background-color: #F4FFF4;">~{Q} S&#8322; {R}~</span>.
+  + Then take <span style="color: #006400; background-color: #F4FFF4;">~S~</span> to be <span style="color: #006400; background-color: #F4FFF4;">~S&#8321; ; S&#8322;~</span>.
+
+Later we'll see that, mathematically, program composition is function composition:
+<span style="color: #999999; font-style: italic;">/wp (S&#8321; ; S&#8322;) R = wp S&#8321; (wp S&#8322; R) = (wp S&#8321; &#8728; wp S&#8322;) R/</span>.
+
+  - Notice that the <span style="color: #999999; font-style: italic;">/Q/</span> needed earlier can be <span style="color: #999999; font-style: italic;">/calculated/</span>!
+
+Frama-C rendition,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">//</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ assert G;
+</span><span style="color: #000088; background-color: #FFFFE0;">S1;
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">//</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ assert Q;
+</span><span style="color: #000088; background-color: #FFFFE0;">S2;
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">//</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ assert R;
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Skip</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">skip</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ Like addition of numbers having an <span style="color: #999999; font-style: italic;">/identity element/</span>, <span style="color: #999999; font-style: italic;">/a + 0 = 0 + a = a/</span>,
+  sequential composition does too: It is the &#8220;do nothing operation&#8221;, denoted <span style="color: #006400; background-color: #F4FFF4;">~skip~</span>.
+
++ The importance of <span style="color: #006400; background-color: #F4FFF4;">~skip~</span> is the same as the importance of 0 for addition:
+    It is difficult to use and discuss an unnamed concept.
+
++ If two assertions appear consecutively, then the intended meaning is that the
+     first is always true at that point in the program's execution, but may be <span style="color: #999999; font-style: italic;">/weakened/</span>
+     to the second assertion without affecting the program's correctness.
+
+Frama-C rendition,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">//</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ assert G;
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">//</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ assert R;
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
++ The C-language calls <span style="color: #006400; background-color: #F4FFF4;">~skip~</span> simply <span style="color: #006400; background-color: #F4FFF4;">~;~</span> ---a terminated command without any command.
+    - It is also thought of as being written with zero ink since it does zero work
+      and rather than writing <span style="color: #999999; font-style: italic;">/{G} skip {R}/</span> it is common to write <span style="color: #999999; font-style: italic;">/{G} {R}/</span>.
+      * This is tremendously helpful when we write our assertions down.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Conditional</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">conditional</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Binary Choice</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">binary-choice</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ We want to be able to execute different code fragments depending on the state of the variables.
+
++ The common construct <span style="color: #006400; background-color: #F4FFF4;">~if b then t else f~</span> permits this and is executed by evaluating the
+    Boolean expression <span style="color: #006400; background-color: #F4FFF4;">~b~</span>; if it is true then statements <span style="color: #006400; background-color: #F4FFF4;">~t~</span> are executed, otherwise (<span style="color: #006400; background-color: #F4FFF4;">~else~</span>)
+    statements <span style="color: #006400; background-color: #F4FFF4;">~f~</span> are executed.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">Assigns y the absolute value of x.
+</span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x &lt;= </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> y = -x; </span><span style="color: #0000FF; background-color: #FFFFE0;">else</span><span style="color: #000088; background-color: #FFFFE0;"> y = x;
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
++ The use of <span style="color: #006400; background-color: #F4FFF4;">~else~</span> leads to a usually <span style="color: #000000; font-weight: bold;">*unnecessary asymmetry*</span> in the branches of the conditional.
+  - The case <span style="color: #999999; font-style: italic;">/x = 0/</span> can be handled by either assignment <span style="color: #006400; background-color: #F4FFF4;">~y &#8788; -x~</span> or by <span style="color: #006400; background-color: #F4FFF4;">~y &#8788; x~</span>; it does
+      not matter which is chosen, yet this conditional insists on the first,
+      which negates 0 to obtain 0.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** A Modest Improvement</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">a-modest-improvement</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Reduce the asymmetry by &#8220;guarding&#8221; each statement by the condition under which it is executed.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #000088; background-color: #FFFFE0;">  </span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;"> x
+  </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;">  x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> x
+  </span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+This statement is executed by:
+
+ + Evaluating the guards, and
+ + Randomly executing any one statement whose guard evaluates to <span style="color: #999999; font-style: italic;">/true/</span>, and
+ + crash if none are <span style="color: #999999; font-style: italic;">/true/</span>.
+
+This makes evaluation of a conditional statement <span style="color: #999999; font-style: italic;">/non-deterministic/</span> in that it may be the case
+    that both guards evaluate to true ---as in when <span style="color: #999999; font-style: italic;">/x = 0/</span>. It does not matter which is executed
+    since both branches ensure <span style="color: #999999; font-style: italic;">/y/</span> will be assigned <span style="color: #999999; font-style: italic;">/0/</span>.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Benefits</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">benefits</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_quote
+</span>It is precisely this non-determinism that is the advantage of the guarded command style
+   of writing conditionals. It saves the programmer from making arbitrary and possibly confusing
+   distinctions. Also, efficiency improvements can be automated in an optimising compiler.
+   (Freeing the programmer from the task of making detailed efficiency improvements
+   improves reliability and erases program reuse.)
+
+---Roland Backhouse
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_quote
+</span>
+He goes on to say:
+
+In general, with multiple guards, a concurrent program waits until one of the guards becomes
+   true. We will not be considering concurrent programs in this class; so, if none of the guards
+   evaluates to true, execution of the conditional statement will be forever &#8216;stuck&#8217; (because there
+   is no other program running concurrently that can make the guard true) and the program is incorrect.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Common Forms</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">common-forms</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ Zero guards: <span style="color: #006400; background-color: #F4FFF4;">~IF FI~</span>, there are no guards that evaluate to <span style="color: #999999; font-style: italic;">/true/</span> and so the program crashes.
+  This is also called <span style="color: #006400; background-color: #F4FFF4;">~abort~</span>.
+
++ Two complementary guards: <span style="color: #006400; background-color: #F4FFF4;">~IF b &#10230; S &#10073; &#172; b &#10230; T FI~</span> is the same as <span style="color: #006400; background-color: #F4FFF4;">~if (b) {S;} else {T;}~</span>
+
++ <span style="color: #006400; background-color: #F4FFF4;">~else~</span>-less <span style="color: #006400; background-color: #F4FFF4;">~if~</span>'s: <span style="color: #006400; background-color: #F4FFF4;">~if (b) {S;}~</span> is the same as <span style="color: #006400; background-color: #F4FFF4;">~IF b &#10230; S &#10073; &#172; b &#10230; SKIP FI~</span>
+
+  + This shorthand has nothing to recommend it expect its conciseness.
+  + There are positive advantages in being made to recognize the existence of a do-nothing, a <span style="color: #006400; background-color: #F4FFF4;">~skip~</span>,
+    alternative if there is one.
+  + This shorthand makes it easy to overlook the fact that <span style="color: #006400; background-color: #F4FFF4;">~skip~</span> is always a possible action.
+
+<span style="color: #000000; font-weight: bold;">*Adventure*</span> Look at the Kotlin language's <span style="color: #006400; background-color: #F4FFF4;">~when~</span> construct for guarded conditionals,
+which evaluates the guards sequentially. As of Summer 2017, this language is intended to replace
+Java as the main language for Android development.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** A Pronounced Need for Guarded Commands</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">a-pronounced-need-for-guarded-commands</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Under what conditions is <span style="color: #006400; background-color: #F4FFF4;">~P(3)~</span> executed?
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a &lt; </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> P</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+</span><span style="color: #0000FF; background-color: #FFFFE0;">else</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">b != </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> P</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+     </span><span style="color: #0000FF; background-color: #FFFFE0;">else</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a == b</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> P</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+          </span><span style="color: #0000FF; background-color: #FFFFE0;">else</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a == </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> P</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">4</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Under what conditions is <span style="color: #006400; background-color: #F4FFF4;">~P(4)~</span> executed?
+
+( The lovely example is due to Bornat. )
+
+<span style="color: #EA6300; font-weight: bold;">**** Rewritten in guarded notation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">rewritten-in-guarded-notation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;">    a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">  </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P1</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;">   b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">  </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P2</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;">   a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> b  </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P3</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> b</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;">   a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">  </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P4</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> b</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">SKIP</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #EA6300; font-weight: bold;">**** Simplifying the negations</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">simplifying-the-negations</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P1</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P2</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> b  </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P3</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P4</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">SKIP</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #EA6300; font-weight: bold;">**** Simplifying by substituting equals for equals</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">simplifying-by-substituting-equals-for-equals</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+For example, the second guard simplifies as follows,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\def</span><span style="color: #000088; background-color: #FFFFE0;">\</span><span style="color: #006699; background-color: #FFFFE0;">true</span><span style="color: #000088; background-color: #FFFFE0;">{</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{true}}
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\def</span><span style="color: #000088; background-color: #FFFFE0;">\</span><span style="color: #006699; background-color: #FFFFE0;">false</span><span style="color: #000088; background-color: #FFFFE0;">{</span><span style="color: #0000FF; background-color: #FFFFE0;">\mathsf</span><span style="color: #000088; background-color: #FFFFE0;">{false}}
+a &#8805; 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> b = 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> a = b
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Equals for equals using </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$b = 0$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> }</span><span style="color: #000088; background-color: #FFFFE0;">
+a &#8805; 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> b = 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> a = 0
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Equals for equals using </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$a = 0$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> }</span><span style="color: #000088; background-color: #FFFFE0;">
+0 &#8805; 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> b = 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> a = 0
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Reflexivity of inclusion: </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$x &#8805; x &#8801; \true$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> }</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #0000FF; background-color: #FFFFE0;">\true</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> b = 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> a = 0
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Identity of conjunction: </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$\true &#8743; p &#8801; p$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> }</span><span style="color: #000088; background-color: #FFFFE0;">
+b = 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> a = 0
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Symmetry of conjunction: </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">$p &#8743; q &#8801; q &#8743; p$</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;"> }</span><span style="color: #000088; background-color: #FFFFE0;">
+a = 0 </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> b = 0
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+Simplify the other guards as well!
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">          </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P1</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8805;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8800;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P2</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P3</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> false          </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">P4</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> a </span><span style="color: #BA36A5; background-color: #FFFFE0;">&gt;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">SKIP</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Hence the fourth arm's guard is always false.
++ It will <span style="color: #999999; font-style: italic;">/never/</span> be executed.
++ It may be omitted from the resulting program.
+
+<span style="color: #EA6300; font-weight: bold;">**** Comparison</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">comparison</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Transcriptions from notation to C are provided, but it is a learning experience to
+develop them yourself!
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #6434A3; background-color: #FFFFE0;">void</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">cond</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">a</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">b</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a &lt; </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">       P</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #0000FF; background-color: #FFFFE0;">else</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">b != </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> P</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #0000FF; background-color: #FFFFE0;">else</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a == b</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> P</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #0000FF; background-color: #FFFFE0;">else</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a == </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> P</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">4</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #808080; background-color: #FFFFE0;">#include</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0E700E; background-color: #FFFFE0;">"GCL.h"</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #6434A3; background-color: #FFFFE0;">void</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">cond_DO</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">a</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">b</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+  IF
+  guard a &lt;  </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">            has  P</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+  guard a &gt;= </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> &amp;&amp; b != </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">  has  P</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #6434A3; background-color: #FFFFE0;">guard</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">a</span><span style="color: #000088; background-color: #FFFFE0;"> == </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> &amp;&amp; b == </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">  has  P</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+  guard a &gt;  </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> &amp;&amp; b == </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">  has  SKIP
+  FI
+</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
++ One of the original alternatives has been eliminated.
++ The condition labelling P3 is much clearer.
++ The condition labelling the no-op is much more prominent than expected.
+
+It can often be difficult to calculate the effect of complicated, nested, if-then-else instructions.
+
+The if-then-else notation makes implicit the conditions under which instructions get executed, whereas
+the guarded if..fi makes those conditions explicit.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Iteration</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">iteration</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Notation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">notation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+All but the most trivial programs involve some sort of iterative process whereby the values of the
+program variables are continually updated until the desired final state is reached.
+
+C-language,
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;"> #+begin_src c
+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">while</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">b</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+ </span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+   s&#8321;; &#8230; s&#8345;;
+ </span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;"> #+end_src
+</span>
+ Our notation,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;"> #+begin_src haskell
+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> b </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8321;; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8230;</span><span style="color: #000088; background-color: #FFFFE0;">; s&#8345; </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;"> #+end_src
+</span>
++ Utilizing the same benefits of the guarded command style as was for conditionals.
+
++ The use of a parenthesis pair, DO-OD, improves readability and minimizes the use of additional
+    brackets which are otherwise needed to delimit the extend of the loop-body.
+
++ Also note that our notation uses <span style="color: #006400; background-color: #F4FFF4;">~;~</span> to <span style="color: #999999; font-style: italic;">/sequence/</span> statements rather than &#8220;terminate&#8221; them
+    as is in C.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Execution</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">execution</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+In general, for Boolean expressions <span style="color: #006400; background-color: #F4FFF4;">~b&#7522;~</span> and statements <span style="color: #006400; background-color: #F4FFF4;">~s&#7522;~</span>,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8321; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8321;
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8322; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8322;
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8942;</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8345; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8345;
+</span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+is a program that is executed by iterating the process of non-deterministically
+choosing an <span style="color: #999999; font-style: italic;">/i/</span> such that <span style="color: #999999; font-style: italic;">/b&#7522;/</span> evaluates to true, and then executing the statement <span style="color: #999999; font-style: italic;">/s&#7522;/</span>.
+If none of the guards evaluates to true, then execution terminates.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Guarded Choice Suffices</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">guarded-choice-suffices</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Multiple loop guards can be thought of as syntactic sugar for a single-condition loop
+whose body is then a multi-guarded conditional:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8321; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8321;         </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8321; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8744;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8943;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8744;</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8345;
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8322; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8322;             </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8942;</span><span style="color: #000088; background-color: #FFFFE0;">               </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8776;</span><span style="color: #000088; background-color: #FFFFE0;">           </span><span style="color: #6434A3; background-color: #FFFFE0;">IF</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8321; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8321;
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8345; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8345;                 </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8322; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8322;
+</span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">                          </span><span style="color: #006699; background-color: #FFFFE0;">&#8942;</span><span style="color: #000088; background-color: #FFFFE0;">
+                            </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> b&#8345; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> s&#8345;
+                            </span><span style="color: #6434A3; background-color: #FFFFE0;">FI</span><span style="color: #000088; background-color: #FFFFE0;">
+                    </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Sorting 3 Elements</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">sorting-3-elements</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+The program in <span style="color: #999999; font-style: italic;">/notation/</span>
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #707183; background-color: #FFFFE0;">&#10214;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Var</span><span style="color: #000088; background-color: #FFFFE0;"> x, y, z </span><span style="color: #6434A3; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Int</span><span style="color: #000088; background-color: #FFFFE0;">;
+    </span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">&#119935;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">&#119936;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> z </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">&#119937;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> y</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> x, y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> y, x
+    </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#172;</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> z</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> y, z </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> z, y
+    </span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8804;</span><span style="color: #000088; background-color: #FFFFE0;"> z </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8743;</span><span style="color: #000088; background-color: #FFFFE0;"> bag</span><span style="color: #909183; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">x, y, z</span><span style="color: #909183; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> bag</span><span style="color: #909183; background-color: #FFFFE0;">[</span><span style="color: #6434A3; background-color: #FFFFE0;">&#119935;</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">&#119936;</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">&#119937;</span><span style="color: #909183; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">&#10215;</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Is rendered in a mechanical code,
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src c
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">/*</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@
+@ requires \valid(x) &amp;&amp; \valid(y) &amp;&amp; \valid(z);
+@ assigns *x , *y, *z;
+@ ensures *x &lt;= *y &lt;= *z;
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">*/</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">void</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">sort3</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;">* </span><span style="color: #BA36A5; background-color: #FFFFE0;">x</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;">* </span><span style="color: #BA36A5; background-color: #FFFFE0;">y</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #6434A3; background-color: #FFFFE0;">int</span><span style="color: #000088; background-color: #FFFFE0;">* </span><span style="color: #BA36A5; background-color: #FFFFE0;">z</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #707183; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #8D8D84; background-color: #FFFFE0;">//</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">@ loop assigns *x, *y, *z;
+</span><span style="color: #000088; background-color: #FFFFE0;">  </span><span style="color: #0000FF; background-color: #FFFFE0;">while</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">*y &lt; *x || *z &lt; * y</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;">
+    </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">*y &lt; *x</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> swap</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">*x, *y</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+    </span><span style="color: #0000FF; background-color: #FFFFE0;">if</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">*z &lt; *y</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> swap</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">*y, *z</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">;
+  </span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">end of while
+</span><span style="color: #707183; background-color: #FFFFE0;">}</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">/*@
+@ requires \valid(x) &amp;&amp; \valid(y) &amp;&amp; \valid(z);
+@ assigns *x , *y, *z;
+@ ensures *x &lt;= *y &lt;= *z;
+*/
+void sort3_DO(int* x, int* y, int* z)
+{
+   //@ loop assigns *x, *y, *z;
+    DO
+    guard *y &lt; *x has swap(*x, *y) //@ assert *x &lt; *y ;
+    guard *z &lt; *y has swap(*y, *z) //@ assert *y &lt; *z ;
+    OD
+}
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+Loop while there are elements out of order, put said elements in order.
+
+<span style="color: #000000; font-weight: bold;">*Adventure*</span> The mechanical renditions are incomplete; fix this.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Adventure</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">adventure</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+What does the following do? Check that it does so in Frama-C.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src haskell
+</span><span style="color: #6434A3; background-color: #FFFFE0;">DO</span><span style="color: #000088; background-color: #FFFFE0;">  x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&lt;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10073;</span><span style="color: #000088; background-color: #FFFFE0;">  x </span><span style="color: #BA36A5; background-color: #FFFFE0;">&gt;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#10230;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8788;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">+</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">OD</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+That is, fill in the blanks <span style="color: #006400; background-color: #F4FFF4;">~???~</span> in
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">/*@ requires ???;   // the pre-condition
+    assigns  ???;   // declaring a side-effect
+    ensures  ???;   // the post-condition
+*/
+void whatDo(int* x, int* y)
+{
+    /*@ loop assigns ???;
+        loop variant ???;   // ie What's getting smaller?
+    */
+    DO
+    guard *x &lt; *y has *x = *x + 1
+    guard *x &gt; *y has *y = *y + 1
+    OD
+}
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+Notice how the concrete pointer syntax introduces more &#8220;noise&#8221; into the program than
+the abstract notation contains.
+
+--------------------------------------------------------------------------------
+
+&#8592; <span style="color: #006DAF; text-decoration: underline;">Lecture 2: Programming is Planning</span> \\
+<span style="color: #006DAF; text-decoration: underline;">Lecture 4: Datatypes</span> &#8594;
+
+
+</pre>
+  </body>
+</html>

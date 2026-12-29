@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCL-nondeterministic.h</title>
+<style>
+body { max-width: 65em; margin: 2em auto; padding: 0 1em; background: #fffdf8; color: #1a1a1a;
+       font-family: Palatino, 'Book Antiqua', Georgia, serif; }
+header { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 3px double #444; }
+h1 { margin: 0; font-size: 1.6em; }
+pre { overflow-x: auto; font: 0.9em/1.5 ui-monospace, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header><h1>GCL-nondeterministic.h</h1><span><a href="GCL-nondeterministic.h">Raw</a> · <a href="GCL-nondeterministic.h" download>Download</a></span></header>
+<pre>
+<span style="color: #8D8D84;">/////</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Musa Al-hassy
+</span><span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">February 2017
+</span><span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">McMaster University
+</span><span style="color: #8D8D84;">/////</span><span style="color: #A0A1A7; font-style: italic;">
+</span>
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">
+* This header is for an embedded domain specific language: Dijkstra's guarded command language.
+*
+* In doubt, run
+*
+*                  gcc -E myfile.c 
+*
+* and look at the offending line to find out what's wrong!
+*
+* See here for a quick and accessible introduction to the C preprocessor:
+* http://www.cprogramming.com/tutorial/cpreprocessor.html
+*
+* The simpler version, https://alhassy.com/GCL.h, only provides notation, a syntax for GCL.
+* In contrast, this version not only provides an honest syntax but also a somewhat
+* honest semantics: guarded commands are evaluated non-deterministically.
+* It needs GCC proper, not Clang, since it relies on nested functions; e.g., gcc-15 on a Mac.
+*
+* Example usage: this little program sorts 3 integers and prints out the trace of how
+* it did its sorting. The trace output is non-deterministic :-)
+
+          int a = 6, b = 4, c = 2;
+          printf("a,b,c = %d, %d, %d\n", a, b,c);
+          DO
+            GUARD b &lt; a HAS printf("We swap a(%d) and b(%d)\n", a, b); swap(a,b);
+            GUARD c &lt; b HAS printf("We swap b(%d) and c(%d)\n", b, c); swap(b, c);
+          OD
+          printf("Sorting by looping yields a,b,c = %d, %d,%d\n", a,b,c);           
+*
+</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #808080;">#include</span> <span style="color: #0E700E;">&lt;stdlib.h&gt;</span>     <span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">to use exit(-)
+</span><span style="color: #808080;">#include</span> <span style="color: #0E700E;">&lt;time.h&gt;</span>       <span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">to use time(-)
+</span><span style="color: #808080;">#include</span> <span style="color: #0E700E;">&lt;stdlib.h&gt;</span>     <span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">to use NULL
+</span>
+<span style="color: #808080;">#include</span> <span style="color: #0E700E;">&lt;stdbool.h&gt;</span>
+
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">BEGIN</span>      {
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">END</span>        }
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">TERMINATOR</span> ;
+
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">How to pick a guard at random.
+ * 
+ * Whenever a guarded command list occurs, we keep track of a list of guards that
+ * have been tried and failed. We then randomly choose one of the non-tried guards to
+ * try. If all the guards have been tried, we return -1 and let the enclosing construct
+ * handle it. In particular, an alternative (if..fi) construct will crash if all guards
+ * have been tried and none succeeded; whereas, an iterative (do..od) construct will
+ * do nothing if all guards fail.
+ *
+</span><span style="color: #8D8D84;"> */</span>
+
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">returns a random integer `i : 0..N-1` such that `tried[i] != true`
+ * returns -1 if all `tried[i] == true`
+</span><span style="color: #8D8D84;"> */</span>
+<span style="color: #6434A3;">int</span> <span style="color: #006699;">rndm</span>(<span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">N</span>, <span style="color: #6434A3;">bool</span> <span style="color: #BA36A5;">tried</span>[])
+{
+  <span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">check if any are even false, otherwise we'll loop forever so instead return -1
+</span>  <span style="color: #6434A3;">bool</span> <span style="color: #BA36A5;">all</span> = <span style="color: #DA3B01;">true</span>;
+  <span style="color: #0000FF;">for</span>(<span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">i</span> = 0; i &lt; N; i++)
+    all = all &amp;&amp; tried[i];
+
+  <span style="color: #0000FF;">if</span>(all) <span style="color: #0000FF;">return</span> -1;
+
+  srand(time(<span style="color: #DA3B01;">NULL</span>)); <span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">pos</span> = -1;
+  
+  <span style="color: #DA3B01;">PickI</span>:
+    pos = rand() % N;
+    <span style="color: #0000FF;">if</span>(tried[pos]) <span style="color: #0000FF;">goto</span> <span style="color: #DA3B01;">PickI</span>;
+  
+  <span style="color: #0000FF;">return</span> pos;
+}
+
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">Anonymous functions from `Src` to `Tgt` can be made using the syntax: lambda( Tgt, Src, {...; return s;} )
+ * The implementation of `lambda` ensures that the braces `{` and `}`, and the final terminator `;` are
+ * unnecessary ---this is handy for small functions that only return an expression.
+ *
+ * Along with the combinator below, we can write, for example
+ *
+ *      int z = apply( lambda(int, (int x), printf("I add 7 to the arg!         \n"); int y = x + y; return y) , 0 );
+</span><span style="color: #8D8D84;"> */</span>
+<span style="color: #808080;">#define</span> <span style="color: #006699;">lambda</span>(<span style="color: #BA36A5;">resType</span>, <span style="color: #BA36A5;">args</span>, <span style="color: #BA36A5;">body</span>) ({ resType <span style="color: #6434A3;">_</span> <span style="color: #BA36A5;">args</span> { body ; }    &amp; _; })
+
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">Apply function pointer `f` to argument `x`.
+ *
+ * If `f` takes no arguments, then `apply(f,())` works, which will not if we had written `(*f)(x)`
+ * in the implementation.
+</span><span style="color: #8D8D84;"> */</span>
+<span style="color: #808080;">#define</span> <span style="color: #006699;">apply</span>(<span style="color: #BA36A5;">f</span>,<span style="color: #BA36A5;">x</span>)           (*f)x
+
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">GCL notation is implemented by realising each guarded command as a ``function pointer'' that returns a Boolean
+ * indicating whether the guard is true or false.
+ *
+ * As mentioned earlier, when an alternative/iterative construct begins we actually keep track of which guards have been
+ * tried, initially all false since none tried, then as the guarded commands are written, we surround with them with the 
+ * necessary syntax so that they are function pointers behind the scenes. Afterwards, the closing pieces of the alternative/iterative
+ * construct randomly selects one of the guarded commands to try and applies the corresponding code.
+ *
+ * In the alternative case, if all guarded commands have been tried and so are false, then the system crashes, `exit(-1)`, 
+ * as per the GCL definition. In the iterative case, when all the guarded commands fail, it does nothing.
+ *
+ * For a uniform syntax, both constructs begin with an implicitly false guard, which is marked as ``already tried''.
+ *
+ * Finally, both constructs begin with a `BEGIN` and end with an `END`, that is are blocks.
+ * This way, their variables have limited scope and do not pollute the namespace; more importantly,
+ * doing so ensures there's no name-clashes when multiples instances of a construct occur in sequence.
+</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">IF</span>                                                                      \
+   BEGIN                                                                        \
+      <span style="color: #6434A3;">bool</span> <span style="color: #BA36A5;">__tried</span>[100] = {0}; __tried[0] = <span style="color: #DA3B01;">true</span>;                               \
+      <span style="color: #6434A3;">bool</span> (*<span style="color: #006699;">__codes</span>[])(<span style="color: #6434A3;">void</span>) = { ({ bool _ (<span style="color: #6434A3;">void</span>) { <span style="color: #0000FF;">if</span>(<span style="color: #DA3B01;">false</span>){ <span style="color: #0000FF;">return</span> <span style="color: #DA3B01;">false</span>;   \
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Do the necessary plumbing needed to close a previous guarded-command arm
+</span><span style="color: #808080;">#define</span> <span style="color: #BA36A5;">_CLOSE</span>   ; <span style="color: #0000FF;">return</span> <span style="color: #DA3B01;">true</span>;} <span style="color: #0000FF;">else</span>{<span style="color: #0000FF;">return</span> <span style="color: #DA3B01;">false</span>;}  ; }    &amp; _; })
+
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">GUARD</span>   _CLOSE , ({ <span style="color: #6434A3;">bool</span> <span style="color: #006699;">_</span> (<span style="color: #6434A3;">void</span>) { <span style="color: #0000FF;">if</span>(
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">HAS</span>     ){
+
+<span style="color: #8D8D84;">/* </span><span style="color: #A0A1A7; font-style: italic;">We close the most-recent arm, pick a guard to perform and crash if none are valid,
+ * then we end the scope of the alternative construct.
+</span><span style="color: #8D8D84;"> */</span>
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">FI</span>                                                                      \
+      _CLOSE};                                                                  \
+     <span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">__len</span> = <span style="color: #0000FF;">sizeof</span> __codes / <span style="color: #0000FF;">sizeof</span> *__codes;                              \
+     <span style="color: #0000FF;">while</span>(<span style="color: #DA3B01;">true</span>){                                                               \
+         <span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">__pos</span> = rndm(__len, __tried);                                      \
+         <span style="color: #0000FF;">if</span>(__pos == -1) exit(-1);                                              \
+         <span style="color: #6434A3;">bool</span> <span style="color: #BA36A5;">__success</span> = apply(__codes[__pos], ());                            \
+         <span style="color: #0000FF;">if</span>(!__success){ __tried[__pos] = <span style="color: #DA3B01;">true</span>; } <span style="color: #0000FF;">else</span> <span style="color: #0000FF;">break</span>;                   \
+         }                                                                      \
+   END
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">Notice that this `END` aligns with the `BEGIN` above in the definition of `IF`.
+</span>
+<span style="color: #8D8D84;">/*</span><span style="color: #A0A1A7; font-style: italic;">
+* Likewise for the iterative constructs, but we skip if no guard succeeds.
+</span><span style="color: #8D8D84;">*/</span>
+
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">DO</span>                                                                      \
+  BEGIN                                                                         \
+    <span style="color: #6434A3;">bool</span> <span style="color: #BA36A5;">__done</span> = <span style="color: #DA3B01;">false</span>; <span style="color: #0000FF;">while</span>(!__done) { IF
+     
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">OD</span>                                                                      \
+     _CLOSE};                                                                   \
+     <span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">__len</span> = <span style="color: #0000FF;">sizeof</span> __codes / <span style="color: #0000FF;">sizeof</span> *__codes;                              \
+     <span style="color: #0000FF;">while</span>(<span style="color: #DA3B01;">true</span>){                                                               \
+         <span style="color: #6434A3;">int</span> <span style="color: #BA36A5;">__pos</span> = rndm(__len, __tried);                                      \
+         <span style="color: #0000FF;">if</span>(__pos == -1){ __done = <span style="color: #DA3B01;">true</span>; <span style="color: #0000FF;">break</span>;}                                \
+         <span style="color: #6434A3;">bool</span> <span style="color: #BA36A5;">__success</span> = apply(__codes[__pos], ());                            \
+         <span style="color: #0000FF;">if</span>(!__success){ __tried[__pos] = <span style="color: #DA3B01;">true</span>; } <span style="color: #0000FF;">else</span> <span style="color: #0000FF;">break</span>;                   \
+         }                                                                      \
+  }}END
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">end the IF, end the while-loop, end the block defining `done` et al.
+</span>
+<span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">///////////////// </span><span style="color: #A0A1A7; font-style: italic;">Other GCL like tidbits /////////////////////////////////////////
+</span><span style="color: #8D8D84;">///</span><span style="color: #A0A1A7; font-style: italic;">
+</span>
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">type agnostic swap operation
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">swap</span>(<span style="color: #BA36A5;">x</span>, <span style="color: #BA36A5;">y</span>) { <span style="color: #0000FF;">typeof</span>(x) <span style="color: #BA36A5;">temp</span> = x; x = y; y = temp; }
+
+<span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">parallel assignment: x,y := exp1, exp2
+</span><span style="color: #808080;">#define</span> <span style="color: #006699;">becomes</span>(<span style="color: #BA36A5;">x</span>, <span style="color: #BA36A5;">y</span> , <span style="color: #BA36A5;">exp1</span>, <span style="color: #BA36A5;">exp2</span>) { <span style="color: #0000FF;">typeof</span>(x) <span style="color: #BA36A5;">temp1</span> = exp1; <span style="color: #0000FF;">typeof</span>(y) <span style="color: #BA36A5;">temp2</span> = exp2; x = temp1; y = temp2; }
+<span style="color: #8D8D84;">//</span><span style="color: #A0A1A7; font-style: italic;">
+</span><span style="color: #8D8D84;">// </span><span style="color: #A0A1A7; font-style: italic;">consequently, swap(x,y) == becomes(x,y , y,x)
+</span>
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">donothing</span> ;
+<span style="color: #808080;">#define</span> <span style="color: #BA36A5;">SKIP</span>      ;
+</pre>
+</body>
+</html>

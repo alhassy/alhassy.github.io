@@ -1,0 +1,296 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>3ea3-generalised-binary-search.org</title>
+  </head>
+  <body style="color: #333333; background-color: #FFFFFF;">
+    <pre>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Lecture 22: Generalised Binary Search </span><span style="color: #9A9FA4; background-color: #ffffff; font-size: 130%; font-weight: bold; font-style: italic; text-decoration: overline;">:c:DRAFT:</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">3ea3-generalised-binary-search</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DATE:</span>        <span style="color: #00459E; text-decoration: underline;">&lt;2018-03-29&gt;</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:DESCRIPTION:</span> <span style="color: #00A000;">Binary search does not need sorted data! We derive it in general, for related neighbours.</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:IMAGE:</span>       <span style="color: #00A000;">interactive_way_to_c.png 350 350</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:LISTED_BY:</span>   <span style="color: #00A000;">specifications-and-correctness</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+<span style="color: #A0A1A7; font-style: italic;"># This is tagged :DRAFT: only so that the blog's index does not list it. It is already published, and listed by the</span>
+<span style="color: #A0A1A7; font-style: italic;"># course's own index: <a href="https://alhassy.com/specifications-and-correctness">https://alhassy.com/specifications-and-correctness</a>. Do not make it a non-draft!</span>
+
+<span style="color: #999999; font-style: italic;">/This is part of the course </span><span style="color: #999999; font-style: italic; text-decoration: underline;">Specifications and Correctness</span><span style="color: #999999; font-style: italic;">./</span>
+
+Searching an array for a value? Sort it, then use Binary Search ---or so the story goes. Yet Binary Search does not
+need sorted data! We derive a general form of it, whose only demand is a relation between neighbours, and then obtain
+the familiar algorithms as instances. The original slides are available <span style="color: #006DAF; text-decoration: underline;">as a PDF</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** A story of related neighbours</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">a-story-of-related-neighbours</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We are given a <span style="color: #999999; font-style: italic;">/non-empty/</span> array over index-interval <span style="color: #999999; font-style: italic;">/a..b/</span> and we are interested in
+finding a pair of neighbours that satisfy some given relation &#119989;.
+
+Write <span style="color: #999999; font-style: italic;">/x &#119989; y/</span> to indicate that two indices <span style="color: #999999; font-style: italic;">/x/</span> and <span style="color: #999999; font-style: italic;">/y/</span> are related by &#119989;. Example relations include,
++ Array is all zero: <span style="color: #999999; font-style: italic;">/x &#119989; y &#8801; f x = f y = 0/</span>.
++ Array is constant: <span style="color: #999999; font-style: italic;">/x &#119989; y &#8801; f x = f y/</span>.
++ Adjacent elements are distinct: <span style="color: #999999; font-style: italic;">/x &#119989; y &#8801; f x &#8800; f y/</span>.
++ Array is increasing: <span style="color: #999999; font-style: italic;">/x &#119989; y &#8801; f x &lt; f y/</span>.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Givens and requireds</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">givens-and-requireds</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Being given a non-empty interval is an assertion, or pre-condition, for our program; finding a pair of related
+neighbours is its post-condition.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ a &lt; b }
+program
+{ a &#8804; x &lt; b &#8743; x &#119989; (x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Structuring our program</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">structuring-our-program</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We shall think imperatively and so attempt to solve the problem by forming a loop that alters <span style="color: #999999; font-style: italic;">/x/</span> successively to
+produce the desired post-condition.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ a &lt; b }
+x &#8788; ???
+while ???:
+   ???
+{ a &#8804; x &lt; b &#8743; x &#119989; (x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Guarding the loop</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">guarding-the-loop</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+There is no elementary choice of an initial assignment to <span style="color: #999999; font-style: italic;">/x/</span>: neither <span style="color: #999999; font-style: italic;">/a/</span> nor <span style="color: #999999; font-style: italic;">/b/</span> is adequate since we know nothing
+about <span style="color: #999999; font-style: italic;">/a + 1/</span> nor <span style="color: #999999; font-style: italic;">/b + 1/</span>. So introduce a new variable <span style="color: #999999; font-style: italic;">/y/</span>, and when <span style="color: #999999; font-style: italic;">/y = x + 1/</span> then we are done.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ a &lt; b }
+x, y &#8788; ???
+while x + 1 &#8800; y:
+   ???
+{ a &#8804; x &lt; b &#8743; x &#119989; (x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Invariance</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">invariance</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+How are <span style="color: #999999; font-style: italic;">/x/</span> and the new <span style="color: #999999; font-style: italic;">/y/</span> related?
+- Goal: <span style="color: #999999; font-style: italic;">/a &#8804; x &lt; b &#8743; x &#119989; (x + 1)/</span>
+- Loop guard: <span style="color: #999999; font-style: italic;">/x + 1 &#8800; y/</span>
+
+So if we ensure that <span style="color: #999999; font-style: italic;">/within/</span> the loop we have \[ a &#8804; x &lt; y &#8804; b \;&#8743;\; x\, &#119989;\, y \] then <span style="color: #999999; font-style: italic;">/after/</span> the loop we will still
+have this along with the <span style="color: #999999; font-style: italic;">/negation/</span> of the loop-guard, i.e. <span style="color: #999999; font-style: italic;">/x + 1 = y/</span>, and so we can then obtain the post-condition.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ a &lt; b }
+x, y &#8788; ???
+{ Invariant a &#8804; x &lt; y &#8804; b &#8743; x &#119989; y }
+while x + 1 &#8800; y:
+   ???
+{ a &#8804; x &lt; b &#8743; x &#119989; (x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+<span style="color: #999999; font-style: italic;">/The invariant serves to </span><span style="color: #000000; font-weight: bold; font-style: italic;">*define*</span><span style="color: #999999; font-style: italic;"> program variables!/</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Initialisation</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">initialisation-3</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Looking at the pre-condition, it seems the left-part of the invariant is easily &#8220;truthified&#8221; if we select
+<span style="color: #999999; font-style: italic;">/x, y &#8788; a, b/</span>. This seems like a tremendously natural choice. It does leave us with requiring an additional,
+<span style="color: #999999; font-style: italic;">/reasonable/</span>, assumption on our program: <span style="color: #999999; font-style: italic;">/a &#119989; b/</span>.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ a &lt; b &#8743; a &#119989; b }
+x, y &#8788; a, b
+{ Invariant a &#8804; x &lt; y &#8804; b &#8743; x &#119989; y }
+while x + 1 &#8800; y:
+   ???
+{ a &#8804; x &lt; b &#8743; x &#119989; (x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Termination</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">termination</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Recall that <span style="color: #999999; font-style: italic;">/Invariant &#8743; &#172; (Loop Guard) &#8658; Goal/</span>. By definition, the invariant is always kept true, and so if the loop
+terminates then we achieve our desired end-goal.
+
+The invariant ensures <span style="color: #999999; font-style: italic;">/y - x &gt; 0/</span> will always be true within the loop-body, and so <span style="color: #999999; font-style: italic;">/if we make that value smaller, we
+can terminate the loop!/</span> That is, <span style="color: #999999; font-style: italic;">/y - x/</span> is our bound function.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Progress: Reducing the bound</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">progress-reducing-the-bound</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ We can make the bound smaller by making <span style="color: #999999; font-style: italic;">/y/</span> smaller, say <span style="color: #999999; font-style: italic;">/y &#8788; m/</span> for some <span style="color: #999999; font-style: italic;">/m &lt; y/</span>.
++ The invariant will only remain true if <span style="color: #999999; font-style: italic;">/x &#119989; m/</span>, so we guard the assignment by such a condition: <span style="color: #999999; font-style: italic;">/x &#119989; m &#8594; y &#8788; m/</span>.
++ Likewise, we can make the bound smaller by making <span style="color: #999999; font-style: italic;">/x/</span> larger, say <span style="color: #999999; font-style: italic;">/x &#8788; m/</span> for some <span style="color: #999999; font-style: italic;">/x &lt; m/</span>.
++ Does such an <span style="color: #999999; font-style: italic;">/m/</span> exist, <span style="color: #999999; font-style: italic;">/strictly/</span> between <span style="color: #999999; font-style: italic;">/x/</span> and <span style="color: #999999; font-style: italic;">/y/</span>? Yes: the loop guard ensures they are not adjacent.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ a &lt; b &#8743; a &#119989; b }
+x, y &#8788; a, b
+{ Invariant a &#8804; x &lt; y &#8804; b &#8743; x &#119989; y, Bound y - x }
+while x + 1 &#8800; y:
+   m &#8788; (x + y) &#247; 2
+   { a &#8804; x &lt; m &lt; y &#8804; b }
+   if m &#119989; y &#8594; x &#8788; m
+    &#10073; x &#119989; m &#8594; y &#8788; m
+   fi
+{ a &#8804; x &lt; b &#8743; x &#119989; (x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Subtlety</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">subtlety</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Is the conditional well-defined? Will either branch ever be true?
+
+The invariant ensures <span style="color: #999999; font-style: italic;">/x &#119989; y/</span> and we would like to obtain <span style="color: #999999; font-style: italic;">/x &#119989; m &#8744; m &#119989; y/</span>, so we make that a proviso on the relation &#119989;:
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math
+</span><span style="color: #000088; background-color: #FFFFE0;">&#8704; x, m, y </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8226;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">&#119989;</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;"> m </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8744;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> m </span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">&#119989;</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #0000FF; background-color: #FFFFE0;">\;\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8656;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;\;</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;">&#119989;</span><span style="color: #0000FF; background-color: #FFFFE0;">\,</span><span style="color: #000088; background-color: #FFFFE0;"> y   </span><span style="color: #0000ff; background-color: #FFFFE0;">blue:</span><span style="color: #0000ff; background-color: #FFFFE0;">&lt;</span><span style="color: #0000ff; background-color: #FFFFE0;">&lt;</span><span style="color: #0000ff; background-color: #FFFFE0;">Co-transitivity</span><span style="color: #0000ff; background-color: #FFFFE0;">&gt;&gt;</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+Such relations are precisely the &#8216;co&#8217;-mplements of transitive ones. By way of example, for a transitive relation &#8764; and
+any function <span style="color: #999999; font-style: italic;">/f/</span>, take \[ x \,&#119989;\, y \;&#8801;\; &#172;\,(f\,x &#8764; f\,y) \]
+Let <span style="color: #999999; font-style: italic;">/f i/</span> be the value of an array at index <span style="color: #999999; font-style: italic;">/i/</span>, then taking &#8764; to be
++ equality, &#119989; ensures adjacent elements are different;
++ &#8805;, &#119989; ensures a pair is in increasing order.
+
+Not as obvious, but the following are also co-transitive:
++ <span style="color: #999999; font-style: italic;">/x &#119989; y &#8801; f x &#183; f y &#8804; 0/</span>, for non-zero values of <span style="color: #999999; font-style: italic;">/f/</span> in between ---or, with zeros, an exercise!
++ <span style="color: #999999; font-style: italic;">/x &#119989; y &#8801; f x &#8744; f y/</span>, for Boolean array <span style="color: #999999; font-style: italic;">/f/</span>.
++ <span style="color: #999999; font-style: italic;">/x &#119989; y &#8801; Q x &#8743; &#172; (Q y)/</span>, for any predicate <span style="color: #999999; font-style: italic;">/Q/</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** The Binary Search Algorithm(s)</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">the-binary-search-algorithms</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** (General) Binary Search</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">general-binary-search</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Provided &#119989; is a co-transitive relation,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ a &lt; b &#8743; a &#119989; b }
+x, y &#8788; a, b
+{ Invariant a &#8804; x &lt; y &#8804; b &#8743; x &#119989; y, Bound y - x }
+while x + 1 &#8800; y:
+   m &#8788; (x + y) &#247; 2
+   { x &lt; m &lt; y }
+   if m &#119989; y &#8594; x &#8788; m
+    &#10073; x &#119989; m &#8594; y &#8788; m
+   fi
+{ a &#8804; x &lt; b &#8743; x &#119989; (x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Predicate Instance of Binary Search</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">predicate-instance-of-binary-search</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Provided Boolean array <span style="color: #0066CC; background-color: #F7FDFF;">=p=</span> is defined on <span style="color: #0066CC; background-color: #F7FDFF;">=0..N-1=</span>,
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ 0 &#8804; N &#8743; &#8220;p(-1) &#8743; &#172; p(N)&#8221; }
+x, y &#8788; -1, N
+{ Invariant -1 &#8804; x &lt; y &#8804; N &#8743; p(x) &#8743; &#172; p(y), Bound y - x }
+while x + 1 &#8800; y:
+   m &#8788; (x + y) &#247; 2
+   { -1 &#8804; x &lt; m &lt; y &#8804; N }
+   if   p(m) &#8594; x &#8788; m
+    &#10073; &#172; p(m) &#8594; y &#8788; m
+   fi
+{ -1 &#8804; x &lt; N &#8743; p(x) &#8743; &#172; p(x + 1) }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
+Notice that all array accesses in the program are at <span style="color: #999999; font-style: italic;">/valid/</span> indices <span style="color: #0066CC; background-color: #F7FDFF;">=0..N-1=</span> ---the fictitious elements
+<span style="color: #0066CC; background-color: #F7FDFF;">=p(-1), p(N)=</span> are there only to simplify reasoning and avoid the need to handle these edge cases as exceptional.
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** Absurdly fast searching!</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">absurdly-fast-searching</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+If <span style="color: #999999; font-style: italic;">/p/</span> is of the shape <span style="color: #999999; font-style: italic;">/[True, True, &#8230;, True, False, False, &#8230;, False]/</span> ---a segment of <span style="color: #999999; font-style: italic;">/True/</span> followed by a segment
+of <span style="color: #999999; font-style: italic;">/False/</span>--- then this code ensures in logarithmic time that <span style="color: #999999; font-style: italic;">/x/</span> is the largest index <span style="color: #999999; font-style: italic;">/i : -1..N-1/</span> satisfying <span style="color: #999999; font-style: italic;">/p/</span>.
+Why?
+
+If we wish to compute $\log_7 N$, is it faster to use Binary Search or Linear Search?
+
+<span style="color: #005522; background-color: #EFFFEF; font-weight: bold;">*** The Binary Search &#8220;Technique&#8221;</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">the-binary-search-technique</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Whenever a given informal specification requests assigning to an integer variable such that it and its neighbour,
+<span style="color: #999999; font-style: italic;">/x + 1/</span> or <span style="color: #999999; font-style: italic;">/x - 1/</span>, satisfy some proposition, then tackle the problem by finding a suitable relation &#119989; and using
+Binary Search.
+
++ Since <span style="color: #999999; font-style: italic;">/a &lt; m &lt; b/</span> at each inspection of <span style="color: #999999; font-style: italic;">/m/</span> in the loop body, one may postulate &#8220;fictitious&#8221; or &#8220;ghost&#8221; elements to
+  remove the precondition <span style="color: #999999; font-style: italic;">/a &#119989; b/</span> for certain problems. In the predicate version, the array is never inspected at
+  <span style="color: #999999; font-style: italic;">/-1/</span> nor <span style="color: #999999; font-style: italic;">/N/</span>, so their values are completely irrelevant to the computation.
++ When using the results of an algorithm annotated with fictitious elements, one must check that the result is valid
+  ---otherwise we may have &#8220;out of bounds errors&#8221;.
++ Other problems may have the alternative's guards simplified further by the particular choice of &#119989; occurring in the
+  invariant ---as in the predicate variant!
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Comparisons with the traditional algorithm</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">comparisons-with-the-traditional-algorithm</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Here is the traditional presentation, adapted from Bentley's <span style="color: #999999; font-style: italic;">/Programming Pearls/</span> and
+<span style="color: #006DAF; text-decoration: underline;"><a href="https://en.wikipedia.org/wiki/Binary_search_algorithm#Procedure">also on Wikipedia</a></span>.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_example
+</span><span style="color: #000088; background-color: #FFFFE0;">{ 0 &#8804; N }
+found, l, r &#8788; false, 0, N-1
+while l &#8804; r &#8743; &#172; found:
+    m &#8788; (l + r) &#247; 2
+    if a[m] &lt; K &#8594; l &#8788; m + 1
+     &#10073; a[m] = K &#8594; found &#8788; true
+     &#10073; K &lt; a[m] &#8594; r &#8788; m - 1
+    fi
+{ found &#8801; K &#8712; a[0..N-1] }
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_example
+</span>
++ Common-place algorithm.
++ It's short; only a few lines long.
++ Alas, many have a relatively hard time writing down correct program code for Binary Search.
++ It's the &#8216;&#177;1&#8217; that tends to ruin matters: &#8220;Off by one&#8221; errors!
++ Most believe it only works for searching in <span style="color: #999999; font-style: italic;">/sorted/</span> arrays.
+
+In contrast, our general algorithm has a pretty straight-forward <span style="color: #999999; font-style: italic;">/derivation/</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** References</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">references</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ <span style="color: #999999; font-style: italic;">/A Survey of Binary Search/</span>, Shin-Cheng Mu
++ <span style="color: #999999; font-style: italic;">/The Binary Search Revisited/</span>, Wim Feijen
++ <span style="color: #999999; font-style: italic;">/Nearly all binary searches are broken/</span>, Joshua Bloch
++ <span style="color: #999999; font-style: italic;">/Programming Pearls/</span>, Jon Bentley: Chapter 4 discusses the common difficulties associated with the traditional
+  presentation of Binary Search.
+
+--------------------------------------------------------------------------------
+
+&#8592; <span style="color: #006DAF; text-decoration: underline;">Lecture 21: Strengthening Invariants</span>
+</pre>
+  </body>
+</html>
