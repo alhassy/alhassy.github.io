@@ -252,6 +252,10 @@ Publishing is then just axing the marker ---or moving the file out of =draft/=--
 bumped =:MODIFIED:= makes it new on the index and in RSS that day.  Mind that unlisted isn't secret:
 the =.org= source is on GitHub, and its colourised copy is deployed beside the article.
 
+Some drafts are done, and unlisted only since another page lists them: by way of example, the lectures of
+=3ea3/lectures.org= would flood the index, so their course's page lists them instead.  Such a heading says so,
+=:LISTED_BY: specifications-and-correctness=, and =@listed-by= then spares it the banner, the =noindex=, and =alhassy.com/drafts=.
+
 ** REDIRECT: zero-duplication bridges to external Org files        :details:
 :PROPERTIES:
 :CUSTOM_ID: redirect-zero-duplication-bridges-to-external-org-files
@@ -1024,6 +1028,7 @@ maintaining a stable [Org source | xwidget] side-by-side layout."
               (org-export-use-babel t)) ;; As in CI, so an article's own `org-defblock's take effect.
           (blog--publish-single-subtree (point) (buffer-file-name) info))
         (when (file-exists-p html-out)
+          (blog--surface-files html-out) ;; As in CI, lest the page's images and files be missing.
           ;; blog--show-preview reuses the existing xwidget window when present,
           ;; so the [Org | xwidget] split is stable across repeated saves.
           (blog--show-preview (concat "file://" (expand-file-name html-out))))))))
@@ -1175,6 +1180,45 @@ the site, yet turns the run red ---and so we hear of the regression.
           (should (equal (funcall drafts nil) '(nil t)))
           (should (equal (funcall drafts "t") '(t t))))
       (delete-directory blog-posts-directory t))))
+
+(ert-deftest blog-links-into-containers-reach-real-pages ()
+  "Checks that a link into a container goes to an article's page, or a section of it, and errs when there's no one such."
+  (let* ((blog-posts-directory (file-name-as-directory (make-temp-file "blog" t)))
+         (blog--link-base-directory blog-posts-directory)
+         (blog-posts '((("slug" . "induction") ("container" . "lectures")) (("slug" . "search") ("container" . "lectures"))))
+         (heading (lambda (stars id) (format "%s H\n:PROPERTIES:\n:CUSTOM_ID: %s\n:END:\n" stars id)))
+         (href (lambda (target)
+                 (let ((html (org-export-string-as (format "[[file:%s][I]]" target) 'blog-link-test t)))
+                   (string-match "href=\"\\([^\"]*\\)\"" html)
+                   (match-string 1 html)))))
+    (org-export-define-derived-backend 'blog-link-test 'html :translate-alist '((link . blog--link)))
+    (unwind-protect
+        (progn
+          (f-write-text "* S\n" 'utf-8 (concat blog-posts-directory "alone.org"))
+          (f-write-text (concat "#+article_style: multiple\n\n"
+                                (funcall heading "*" "induction") (funcall heading "**" "base-case") (funcall heading "**" "recap")
+                                (funcall heading "*" "search") (funcall heading "***" "recap") (funcall heading "**" "induction")
+                                (funcall heading "*" "private") (funcall heading "**" "secret"))
+                        'utf-8 (concat blog-posts-directory "lectures.org"))
+          (should (equal (funcall href "lectures.org::#induction") "induction.html"))
+          (should (equal (funcall href "lectures.org::#base-case") "induction.html#base-case"))
+          (should (equal (funcall href "alone.org::#s") "alone.html#s"))
+          (dolist (id '("recap" "secret" "nowhere"))
+            (should-error (funcall href (concat "lectures.org::#" id)))))
+      (delete-directory blog-posts-directory t))))
+
+(ert-deftest blog-drafts-may-be-listed-by-another-page ()
+  "Checks that a draft that another page lists is unlisted, yet isn't one we're still mulling over."
+  (let ((file (make-temp-file "blog" nil ".org")))
+    (unwind-protect
+        (progn
+          (f-write-text "#+article_style: multiple\n\n* A :draft:\n:PROPERTIES:\n:CUSTOM_ID: a\n:LISTED_BY: course\n:END:\n\n* B :draft:\n:PROPERTIES:\n:CUSTOM_ID: b\n:END:\n"
+                        'utf-8 file)
+          (let ((posts (blog--info-multiple file)))
+            (should (equal (mapcar #'@draft? posts) '(t t)))
+            (should (equal (mapcar #'@listed-by posts) '("course" nil)))
+            (should (equal (mapcar #'@mulled-over? posts) '(nil t)))))
+      (delete-file file))))
 
 (ert-deftest blog-youtube-videos-play ()
   "Checks that a page's YouTube <iframe>s, and no others, send YouTube our address, sans which it won't play them."
@@ -1362,7 +1406,7 @@ the site, yet turns the run red ---and so we hear of the regression.
   "Checks that a heading's emphasis is rendered in the TOC, the heading, and its details drawer, and is absent from its URL."
   (let ((html (org-export-string-as "* /Wait, what!/ :details:\nHello" 'blog-page t '(:with-toc 2 :section-numbers nil))))
     (should (s-contains? "<li><a href=\"#wait-what\"><i>Wait, what!</i></a></li>" html))
-    (should (string-match-p "<h2 id=\"wait-what\">.*<i>Wait, what!</i>.*</h2>" html))
+    (should (string-match-p "<h2 id=\"wait-what\"[^>]*>.*<i>Wait, what!</i>.*</h2>" html))
     (should (string-match-p "<summary>.*<i>Wait, what!</i>.*</summary>" html))))
 
 (ert-deftest blog-headings-use-org-markup-not-html ()
@@ -1491,6 +1535,58 @@ the site, yet turns the run red ---and so we hear of the regression.
             (file "resources/c.png" "another") (file "public/p.html" "<a href=\"emacs/c.png\">")
             (should-error (blog--surface-files) :type 'user-error))
         (delete-directory blog-posts-directory t)))))
+
+(ert-deftest blog-code-files-are-shown-in-colour ()
+  "Checks that a link to a C header goes to a page of its code in colour, which links to the header, itself served as is."
+  (let* ((blog-posts-directory (file-name-as-directory (make-temp-file "blog" t)))
+         (blog-publish-directory (concat blog-posts-directory "public/"))
+         (page (concat blog-publish-directory "p.html"))
+         (code "#define X 1 // <3\nint f(void);\n"))
+    (dolist (dir '("course" "public")) (make-directory (concat blog-posts-directory dir)))
+    (unwind-protect
+        (progn
+          (f-write-text code 'utf-8 (concat blog-posts-directory "course/x.h"))
+          (f-write-text "<a href=\"course/x.h\">x</a>" 'utf-8 page)
+          (blog--surface-files page)
+          (blog--surface-files page) ;; Previews redo it, to no effect.
+          (should (equal (f-read-text page) "<a href=\"x.h.html\">x</a>"))
+          (should (equal (f-read-text (concat blog-publish-directory "x.h")) code))
+          (let ((html (f-read-text (concat blog-publish-directory "x.h.html"))))
+            (should (s-contains? "<a href=\"x.h\">Raw</a>" html))
+            (should (string-match-p "<span style=\"[^\"]*color[^\"]*\">int</span>" html))
+            (should (s-contains? "&lt;3" html)))
+          ;; An edit to the header shows, even when all pages have since been gone through.
+          (set-file-times (concat blog-publish-directory "x.h.html") (time-subtract nil 60))
+          (f-write-text "int g;" 'utf-8 (concat blog-posts-directory "course/x.h"))
+          (make-directory (concat blog-posts-directory "resources"))
+          (blog--surface-files) ;; No page links to the header by its source's name, so its page stays stale, and looks it.
+          (f-write-text "<a href=\"course/x.h\">x</a>" 'utf-8 page)
+          (blog--surface-files)
+          (should-not (s-contains? "void" (f-read-text (concat blog-publish-directory "x.h.html")))))
+      (delete-directory blog-posts-directory t))))
+
+(ert-deftest blog-previews-of-container-articles-show-their-images ()
+  "Checks that previewing one article of a nested container surfaces the images it links to, and no other page's."
+  (let* ((blog-posts-directory (file-name-as-directory (make-temp-file "blog" t)))
+         (blog-publish-directory (concat blog-posts-directory "public/"))
+         (org (concat blog-posts-directory "course/week.org")) shown)
+    (dolist (dir '("course" "public")) (make-directory (concat blog-posts-directory dir)))
+    (dolist (image '("me" "you")) (f-write-text image 'utf-8 (format "%scourse/%s.jpg" blog-posts-directory image)))
+    (f-write-text "<img src=\"course/you.jpg\">" 'utf-8 (concat blog-publish-directory "other.html"))
+    (f-write-text (concat "#+title: Week\n#+article_style: multiple\n\n* Monday\n:PROPERTIES:\n:CUSTOM_ID: monday\n"
+                          ":DATE: <2026-12-29>\n:DESCRIPTION: Day\n:TAGS: c\n:END:\n\n[[file:me.jpg]]\n")
+                  'utf-8 org)
+    (unwind-protect
+        (cl-letf (((symbol-function 'blog--show-preview) (lambda (url) (setq shown url))))
+          (with-current-buffer (find-file-noselect org)
+            (unwind-protect
+                (progn (goto-char (point-max)) (blog--preview-subtree))
+              (set-buffer-modified-p nil) (kill-buffer)))
+          (should (string-suffix-p "public/monday.html" shown))
+          (should (s-contains? "src=\"me.jpg\"" (f-read-text (concat blog-publish-directory "monday.html"))))
+          (should (file-exists-p (concat blog-publish-directory "me.jpg")))
+          (should-not (file-exists-p (concat blog-publish-directory "you.jpg"))))
+      (delete-directory blog-posts-directory t))))
 
 (ert-deftest blog-articles-may-use-other-backends ()
   "Checks that `#+export_with: jeopardy' yields a game, the same one each time, and that an unknown backend is an error."
@@ -1946,6 +2042,7 @@ These are ignored for ordinary standalone files (regex yields nil, fallback appl
                       "htmlized_source_url"  "^\\#\\+htmlized_source_url:[ ]*\\(.+\\)$"  nil
                       "modified"             "^\\#\\+modified:[ ]*\\(.+\\)$"             nil
                       "export_with"          "^\\#\\+export_with:[ ]*\\([^ \n]+\\)"       nil
+                      "listed_by"            "^\\#\\+listed_by:[ ]*\\([^ \n]+\\)"         nil
                       )
                   by 'cdddr
                   ;; See: https://stackoverflow.com/questions/19774603/convert-alist-to-from-regular-list-in-elisp
@@ -1990,6 +2087,14 @@ Since "accessor" begins with 'a', and '@' looks like one, every accessor starts 
 (defun @draft? (json)
   "JSON ↦ non-nil when it's a draft: published at its URL, yet unlisted; see §“Drafts”."
   (equal "t" (map-elt json "draft")))
+
+(defun @listed-by (json)
+  "Returns the slug of the page that lists JSON, a finished draft, in the index's stead; else nil.  See §“Drafts”."
+  (map-elt json "listed_by"))
+
+(defun @mulled-over? (json)
+  "Returns whether JSON is a draft we're still mulling over, rather than one that another page lists."
+  (and (@draft? json) (not (@listed-by json))))
 
 (defun blog--title-html (title)
   "Returns TITLE's Org markup as HTML: `/x/' is emphasised, and `@@html: <br>@@' is a line break.
@@ -2345,6 +2450,7 @@ Returns an alist with the same keys as blog--info plus \"slug\" and \"container\
               (cons "url"         url)
               (cons "history"     history)
               (cons "draft"       (if draft? "t" nil))
+              (cons "listed_by"   (org-element-property :LISTED_BY headline-node))
               (cons "redirect"    redirect)
               (cons "load"        (org-element-property :LOAD headline-node))
               (cons "export_with" (org-element-property :EXPORT_WITH headline-node))
@@ -2654,7 +2760,7 @@ Our pages' <meta name=\"referrer\"> sends it to nobody else."
 
 (defun blog--draft-noindex (info _backend)
   "INFO ↦ INFO, with a noindex robots tag in a draft's <head>, so search engines skip it."
-  (when (@draft? (blog--info (plist-get info :input-file)))
+  (when (@mulled-over? (blog--info (plist-get info :input-file)))
     (plist-put info :html-head-extra
                (concat (plist-get info :html-head-extra) "\n<meta name=\"robots\" content=\"noindex\">")))
   info)
@@ -2672,11 +2778,43 @@ Our pages' <meta name=\"referrer\"> sends it to nobody else."
 
 `blog--publish-single-subtree' binds it to the container's directory, since it exports a temp copy.")
 
+(defun blog--container-section-articles (file id)
+  "Returns the slugs of the articles in container FILE that have a section whose :CUSTOM_ID: is ID."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (let ((case-fold-search t) level article found)
+      (while (re-search-forward "^\\(?:\\(\\*+\\) \\|[ \t]*:CUSTOM_ID:[ \t]+\\(\\S-+\\)\\)" nil t)
+        (cond ((match-string 1)
+               (setq level (length (match-string 1)))
+               (when (= level 1) (setq article nil)))
+              ((equal level 1) (setq article (match-string 2)))
+              ((and article (equal (match-string 2) id)) (push article found))))
+      (seq-uniq (nreverse found)))))
+
+(defun blog--container-link-target (file search)
+  "Returns the page, or its section, that SEARCH, say “#induction”, names in container FILE; nil if FILE is no container.
+
+An article wins over a section of the same id.  Signals an error when SEARCH names nothing published, or sections of
+several articles: a container has no page of its own to fall back on."
+  (when (and search (string-prefix-p "#" search) (file-exists-p file)
+             (equal (blog--file-keyword file "article_style") "multiple"))
+    (let* ((id (substring search 1))
+           (slugs (mapcar #'@slug (seq-filter (lambda (post) (equal (map-elt post "container") (f-base file))) blog-posts))))
+      (if (member id slugs)
+          (concat id ".html")
+        (pcase (seq-intersection (blog--container-section-articles file id) slugs)
+          (`(,article) (format "%s.html#%s" article id))
+          ('nil (user-error "%s has no published article, nor section, “%s”" (f-filename file) id))
+          (articles (user-error "“%s” is a section of several articles in %s: %s; give it a unique :CUSTOM_ID:"
+                                id (f-filename file) (s-join ", " articles))))))))
+
 (defun blog--link (link desc info)
   "Org's HTML for LINK, a relative file path re-rooted at `blog-posts-directory'; the site is flat.
 
 By way of example, in =emacs/foo.org=, =[[file:../resources/x.png]]= ↦ =resources/x.png= and
-=[[file:../life/bar.org]]= ↦ =bar.html=, since every page is served from the root.  Files outside
+=[[file:../life/bar.org]]= ↦ =bar.html=, since every page is served from the root.  A container's
+article is a page of its own: =[[file:lectures.org::#induction]]= ↦ =induction.html=, and a section
+of it, =[[file:lectures.org::#base-case]]= ↦ =induction.html#base-case=.  Files outside
 the blog keep their links as written.  Radio links point at their =<<<target>>>='s label, not a random id."
   (let ((root (file-name-as-directory (expand-file-name blog-posts-directory)))
         (base (or blog--link-base-directory
@@ -2689,7 +2827,10 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
         ;; Another article is a sibling on the flat site, wherever its source lives.
         (org-element-put-property link :path (if (equal (file-name-extension target) "org")
                                                  (file-name-nondirectory target)
-                                               (file-relative-name target root)))))
+                                               (file-relative-name target root)))
+        (when-let ((page (blog--container-link-target target (org-element-property :search-option link))))
+          (org-element-put-property link :path page)
+          (org-element-put-property link :search-option nil))))
     ;; Org's own radio links use a random id, while their <<<target>>> uses its label; agree on the label.
     (if-let ((radio (and (equal (org-element-property :type link) "radio")
                          (org-export-resolve-radio-link link info))))
@@ -2702,7 +2843,7 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
          (post (blog--info file)))
     (concat
      (blog--header-html)
-     (when (@draft? post)
+     (when (@mulled-over? post)
        (concat "<center><p style=\"background:#fff3cd;border:1px dashed #b58900;padding:0.5em;"
                "max-width:40em;\">🚧 <b>Draft</b> &mdash;unlisted while I think it over; "
                "please don't share it just yet.</p></center>"))
@@ -3654,7 +3795,7 @@ The caller kills the buffer when done."
     (blog--export-page "tags.html" "All tags" (concat (heading "All tags") (blog--tags-html)))
     ;; Unlisted like the drafts it lists: linked from nowhere, noindex, and no feed.
     (blog--export-page "drafts.html" "Drafts"
-                       (concat (heading "Drafts: published, yet unlisted") (blog--cards (seq-filter #'@draft? blog-posts)))
+                       (concat (heading "Drafts: published, yet unlisted") (blog--cards (seq-filter #'@mulled-over? blog-posts)))
                        :draft t)
     (pcase-dolist (`(,name ,slug . ,_) blog-topics)
       (blog--export-page (concat slug ".html") name
@@ -4042,6 +4183,7 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
              "#+filetags: "            (cdr (assoc "tags"         info)) "\n"
              "#+description: "        (cdr (assoc "description"  info)) "\n"
              (if (equal "t" (cdr (assoc "draft" info))) "#+draft: t\n" "")
+             (if-let ((page (@listed-by info))) (format "#+listed_by: %s\n" page) "")
              (if-let ((backend (cdr (assoc "export_with" info)))) (format "#+export_with: %s\n" backend) "")
              ;; Synthetic overrides ---blog--info prefers these over auto-derived values.
              "#+history_url: "         (cdr (assoc "history"      info)) "\n"
@@ -4208,8 +4350,13 @@ for us alone.  So an article may keep its images beside itself, say in =emacs/=,
 + every file in =resources/=, save the Org and vendored ones; and
 + any other file of the blog, but only if a page links to it, lest our scraps go public.
 
-Our sources, and previews, name files by where they are; only once all pages are made does =blog--surface-files= rewrite
-the URLs in them.  Hence, as with articles, file names must be unique: a clash is an error.
+Browsers show code, such as =GCL.h=, as plain text.  So a link to one of the =blog-code-extensions= goes to a page of it in
+colour, =GCL.h.html=, which links to the file itself; the latter keeps its URL, for those who wish to =#include= it.
+
+Our sources name files by where they are; only once all pages are made does =blog--surface-files= rewrite the URLs in them.
+A preview of an article in a container lives in =public/= too, so it does likewise, for itself alone; otherwise its images
+would be missing.  A standalone article's preview is at the blog's root, where such names work as they are.
+Hence, as with articles, file names must be unique: a clash is an error.
 
 #+begin_src emacs-lisp
 (defun blog--sync-assets ()
@@ -4219,11 +4366,48 @@ the URLs in them.  Hence, as with articles, file names must be unique: a clash i
   (copy-file (expand-file-name "CNAME" blog-posts-directory) (expand-file-name "CNAME" blog-publish-directory) t)
   (blog--surface-files))
 
-(defun blog--surface-files ()
-  "Copies our files to the root of `blog-publish-directory', and has its pages refer to them there; an error if names clash."
+(defvar blog-code-extensions '("h")
+  "Extensions of the files that a link shows in colour, on a page of their own; see `blog--colour-code'.")
+
+(defun blog--colour-code (file)
+  "Returns the name of the page showing FILE's code in colour, beside a link to FILE itself, having written it if it's stale."
+  (let* ((name (f-filename file))
+         (page (expand-file-name (concat name ".html") blog-publish-directory)))
+    (when (file-newer-than-file-p file page)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (let ((buffer-file-name file) (enable-local-variables nil)) (delay-mode-hooks (set-auto-mode)))
+        (let* ((htmlize-output-type 'inline-css)
+               (code (htmlize-region-for-paste (point-min) (point-max))))
+          (f-write-text (format "<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+<meta charset=\"utf-8\">
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
+<title>%1$s</title>
+<style>
+body { max-width: 65em; margin: 2em auto; padding: 0 1em; background: #fffdf8; color: #1a1a1a;
+       font-family: Palatino, 'Book Antiqua', Georgia, serif; }
+header { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 3px double #444; }
+h1 { margin: 0; font-size: 1.6em; }
+pre { overflow-x: auto; font: 0.9em/1.5 ui-monospace, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header><h1>%1$s</h1><span><a href=\"%2$s\">Raw</a> · <a href=\"%2$s\" download>Download</a></span></header>
+%3$s
+</body>
+</html>
+" (xml-escape-string name) (url-hexify-string name) code)
+                        'utf-8 page))))
+    (f-filename page)))
+
+(defun blog--surface-files (&optional page)
+  "Copies our files to the root of `blog-publish-directory', and has its pages refer to them there; an error if names clash.
+With PAGE, does so for that page alone, and only for the files it links to."
   (let* ((root (file-name-as-directory (expand-file-name blog-posts-directory)))
          (dist (file-name-as-directory (expand-file-name blog-publish-directory)))
-         (pages (directory-files dist t "\\.html\\'"))
+         (pages (if page (list page) (directory-files dist t "\\.html\\'")))
          (made (append (directory-files dist nil "\\.\\(?:html\\|xml\\)\\'")
                        (cl-loop for file in (blog--org-files)
                                 when (equal (blog--file-keyword file "pdf") "t") collect (concat (f-base file) ".pdf"))))
@@ -4241,6 +4425,7 @@ the URLs in them.  Hence, as with articles, file names must be unique: a clash i
                 (rewrite (page before after base)
                   (with-temp-buffer
                     (insert-file-contents page)
+                    (set-buffer-modified-p nil) ;; So as to write only pages we change, lest stale ones look new.
                     (while (re-search-forward before nil t)
                       (let* ((start (point))
                              (end (when (re-search-forward after nil t) (match-beginning 0))))
@@ -4253,10 +4438,15 @@ the URLs in them.  Hence, as with articles, file names must be unique: a clash i
                               (save-excursion
                                 (goto-char start)
                                 (delete-region start (+ start (skip-chars-forward "^?#\"')")))
-                                (insert (if absolute? (blog--url) "") (url-hexify-string (surface file)))))))))
+                                (insert (if absolute? (blog--url) "")
+                                        (url-hexify-string (let ((name (surface file)))
+                                                             (if (member (file-name-extension file) blog-code-extensions)
+                                                                 (blog--colour-code file)
+                                                               name))))))))))
                     (when (buffer-modified-p) (write-region nil nil page nil 'silent)))))
-      (mapc #'surface (directory-files-recursively (concat root "resources") "\\`[^.]" nil
-                                                   (lambda (dir) (not (equal (f-filename dir) "redirects")))))
+      (unless page
+        (mapc #'surface (directory-files-recursively (concat root "resources") "\\`[^.]" nil
+                                                     (lambda (dir) (not (equal (f-filename dir) "redirects"))))))
       (dolist (page pages)
         (rewrite page "[ \n:]\\(?:src\\|href\\|content\\|data\\|poster\\)=[\"']" "[\"']" root)))))
 
@@ -4372,6 +4562,7 @@ jobs:
             standalone
             preview
             smartdiagram
+            tikz-cd
             pgf
             xkeyval
             xstring
