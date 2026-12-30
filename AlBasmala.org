@@ -1613,6 +1613,24 @@ the site, yet turns the run red ---and so we hear of the regression.
     (skip-unless (and (file-exists-p pdf) (executable-find "pdfinfo")))
     (should (string-match-p "^Pages: +1$" (shell-command-to-string (concat "pdfinfo " (shell-quote-argument pdf)))))))
 
+(ert-deftest blog-goju-ryu-pdf-is-two-landscape-pages ()
+  "Checks that the published goju-ryu-cheat-sheet.pdf, which its page calls “2-page”, is two landscape pages."
+  (let ((pdf (expand-file-name "goju-ryu-cheat-sheet.pdf" blog-publish-directory)))
+    (skip-unless (and (file-exists-p pdf) (executable-find "pdfinfo")))
+    (let ((info (shell-command-to-string (concat "pdfinfo " (shell-quote-argument pdf)))))
+      (should (string-match-p "^Pages: +2$" info))
+      (should (string-match-p "^Page size: +792 x 612" info)))))
+
+(ert-deftest blog-unknown-pdf-backends-are-errors ()
+  "Checks that `#+pdf:' names a known backend, or is absent."
+  (with-temp-buffer
+    (should-not (blog--pdf-backend))
+    (insert "#+pdf: cheat-sheet\n")
+    (should (eq 'cheat-sheet (nth 1 (blog--pdf-backend))))
+    (erase-buffer)
+    (insert "#+pdf: nonesuch\n")
+    (should-error (blog--pdf-backend) :type 'user-error)))
+
 (ert-deftest blog-read-next-suggests-three-others ()
   "Checks that each article suggests three distinct articles, none being itself."
   (blog--refresh-posts)
@@ -4025,13 +4043,31 @@ To support another backend, say =foo=, add a row below: its name, where =ox-foo.
 A standalone article with =#+pdf: t= is published as a PDF too: =resume.org= ↦ =resume.html= and =resume.pdf=.  So the PDF
 is never committed, nor stale.  The article's =#+latex_class:= and such say how it looks; whatever LaTeX packages it
 loads must be among those of §[[#ci-workflow-githubworkflowsciyml][our CI workflow]].
+
+With =#+pdf: cheat-sheet= instead, as in [[file:goju-ryu-cheat-sheet.org][goju-ryu-cheat-sheet.org]], the PDF is a two-column reference sheet, by the backend
+=ox-cheat-sheet= of our [[https://github.com/alhassy/CheatSheet][CheatSheet repo]].  The article says =#+cheatsheet_author:= and such, and tags what's only for its page =:web:=.
 #+begin_src emacs-lisp
+(defconst blog-pdf-backends
+  '(("t" latex) ("cheat-sheet" cheat-sheet "~/CheatSheet"))
+  "The values an article's `#+pdf:' may have, each with its Org backend, and the directory of its library unless Org has it.")
+
+(defun blog--pdf-backend (&optional file)
+  "Returns the row of `blog-pdf-backends' for FILE, or the current buffer, or nil if it wants no PDF; an error if there's no such row."
+  (when-let ((name (blog--file-keyword file "pdf")))
+    (or (assoc name blog-pdf-backends)
+        (user-error "%s has “#+pdf: %s”, yet that's not among `blog-pdf-backends'" (or file (buffer-name)) name))))
+
 (defun blog--publish-pdf (file)
   "Typesets the current buffer, that of article FILE, as a PDF in `blog-publish-directory'; an error if LaTeX makes none."
   ;; LaTeX runs beside FILE, so its images and classes resolve; only the PDF is moved to the site.
   (let* ((default-directory (file-name-directory (expand-file-name file)))
          (org-latex-pdf-process (make-list 2 "pdflatex -interaction nonstopmode -output-directory %o %f"))
-         (tex (org-export-to-file 'latex (concat (f-base file) ".tex"))))
+         (backend (blog--pdf-backend))
+         (tex (progn
+                (when-let ((dir (nth 2 backend)))
+                  (add-to-list 'load-path (expand-file-name dir))
+                  (require (intern (concat "ox-" (car backend)))))
+                (org-export-to-file (nth 1 backend) (concat (f-base file) ".tex")))))
     (rename-file (expand-file-name (org-latex-compile tex))
                  (expand-file-name (concat (f-base file) ".pdf") blog-publish-directory) t)))
 #+end_src
@@ -4114,7 +4150,7 @@ Dispatches on #+article_style: per file:
             ;; entries pointing at ~/blog/ (valid locally, absent on CI) never
             ;; become the output destination.
             (blog--export-article target)
-            (when (equal (blog--file-keyword nil "pdf") "t") (blog--publish-pdf f))))))
+            (when (blog--pdf-backend) (blog--publish-pdf f))))))
     (blog-make-index-page)
     (blog--make-rss-feed)
     (blog--sync-assets)))
@@ -4410,7 +4446,7 @@ With PAGE, does so for that page alone, and only for the files it links to."
          (pages (if page (list page) (directory-files dist t "\\.html\\'")))
          (made (append (directory-files dist nil "\\.\\(?:html\\|xml\\)\\'")
                        (cl-loop for file in (blog--org-files)
-                                when (equal (blog--file-keyword file "pdf") "t") collect (concat (f-base file) ".pdf"))))
+                                when (blog--pdf-backend file) collect (concat (f-base file) ".pdf"))))
          (surfaced (make-hash-table :test #'equal))) ;; Name ↦ the file of ours having it.
     (cl-labels ((surface (file)
                   (let* ((name (f-filename file))
@@ -4615,6 +4651,10 @@ jobs:
       # Articles with #+export_with: jeopardy need it, where `blog-export-backends' says it lives.
       - name: Fetch ox-jeopardy, for our games
         run: git clone --depth 1 https://github.com/alhassy/ox-jeopardy ~/ox-jeopardy
+
+      # Articles with #+pdf: cheat-sheet need it, where `blog-pdf-backends' says it lives.
+      - name: Fetch ox-cheat-sheet, for our PDF cheat sheets
+        run: git clone --depth 1 https://github.com/alhassy/CheatSheet ~/CheatSheet
 
       - name: Build all articles
         run: |
