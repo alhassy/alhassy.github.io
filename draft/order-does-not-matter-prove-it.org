@@ -1,0 +1,564 @@
+#+title: Order Doesn't Matter? Prove It!
+#+author: Musa Al-hassy
+#+date: March 21, 2018
+#+modified: 2026-12-31
+#+filetags: types agda program-proving
+#+agda: checked
+#+description: Add up a shopping cart in any order, and the total is the same. Obviously! Proving it took us a summer, and then some:
+#+description: we need to say what a reordering /is/, how to undo one, and how to do one after another. Agda checks every step.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+Add up the prices in a shopping cart, in any order, and the total is the same. Obviously!
+
+In the summer of 2017 we needed that fact, in Agda, for a larger proof. We wrote down the statement, left a hole where its proof should go, and
+moved on. The hole did not. “The pesky hole from the summer” is how our notes refer to it from then on.
+
+This article fills the hole, and then the holes that were dug to fill it:
+
+| Question                                        | Answer                                        |
+|-------------------------------------------------+-----------------------------------------------|
+| What /is/ a reordering?                           | A list of instructions: “insert here”         |
+| Why does the total survive it?                  | One insertion does no harm; now repeat        |
+| How do we undo a reordering?                    | Read the same instructions as “take from here” |
+| How do we do one reordering, and then another? | Follow one item through, then the rest        |
+
+The code is self-contained, uses no library, and Agda has checked it all. Click on a name to see its definition.
+
+#+begin_details Agda preliminaries: Numbers, equality, and calculations
+Two expressions are equal, ~≡~, when they compute to the same thing. The remaining names let us write proofs as calculations, with a reason for each step.
+
+#+begin_src agda :tangle Reordering.agda
+{-# OPTIONS --safe #-}
+module Reordering where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+cong : ∀ {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+infixr 2 _≡⟨_⟩_
+infix  3 _∎
+
+_≡⟨_⟩_ : ∀ {A : Set} (x : A) {y z : A} → x ≡ y → y ≡ z → x ≡ z
+x ≡⟨ refl ⟩ y≡z = y≡z
+
+_∎ : ∀ {A : Set} (x : A) → x ≡ x
+x ∎ = refl
+#+end_src
+#+end_details
+
+* It isn't obvious
+:PROPERTIES:
+:CUSTOM_ID: it-isnt-obvious
+:END:
+
+Here are some totals that do care about the order:
+
+#+begin_src js
+["a", "b", "c"].reduce((x, y) => x + y)   // ⇒ "abc"
+["c", "a", "b"].reduce((x, y) => x + y)   // ⇒ "cab"
+
+[0.1, 0.2, 0.3].reduce((x, y) => x + y)   // ⇒ 0.6000000000000001
+[0.3, 0.2, 0.1].reduce((x, y) => x + y)   // ⇒ 0.6
+#+end_src
+
+Joining strings fails since ~x + y~ needn't be ~y + x~. Decimals are sneakier: there ~x + y~ always is ~y + x~, yet ~(x + y) + z~ needn't be ~x + (y + z)~.
+So a proof had better make use of both laws, or else it proves too much.
+
+This matters whenever we don't control the order: a database sums a column in whichever order it finds the rows, and a parallel ~reduce~
+combines partial results as they arrive.
+
+* What is a reordering?
+:PROPERTIES:
+:CUSTOM_ID: what-is-a-reordering
+:END:
+
+Think of how we sort a hand of cards: take the cards one by one, and /insert/ each somewhere among those we already hold. Any order can be reached that
+way. So a reordering is a list of places to insert at.
+
+How many places? Between and around ~n~ cards there are ~n + 1~ gaps. So we need lists that know their length, and numbers that know their bound.
+
+#+begin_src agda :tangle Reordering.agda
+infixr 5 _∷_
+
+-- Lists of length n.
+data Vec (A : Set) : ℕ → Set where
+  []  : Vec A 0
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+-- The numbers 0, 1, …, n-1.
+data Fin : ℕ → Set where
+  zero : ∀ {n} → Fin (suc n)
+  suc  : ∀ {n} → Fin n → Fin (suc n)
+
+-- Put a new item at the given place.
+insert : ∀ {A n} → Vec A n → Fin (suc n) → A → Vec A (suc n)
+insert xs       zero    a = a ∷ xs
+insert (x ∷ xs) (suc i) a = x ∷ insert xs i a
+#+end_src
+
+And here are our reorderings, with what they /do/: reorder the tail, then insert the head.
+
+#+begin_src agda :tangle Reordering.agda
+data Permutation : ℕ → Set where
+  []  : Permutation 0
+  _∷_ : ∀ {n} → Fin (suc n) → Permutation n → Permutation (suc n)
+
+infixr 6 _◈_
+
+_◈_ : ∀ {A n} → Permutation n → Vec A n → Vec A n
+[]       ◈ []       = []
+(p ∷ ps) ◈ (x ∷ xs) = insert (ps ◈ xs) p x
+#+end_src
+
+By way of example, “put the first item two places later, and leave the rest alone”:
+
+#+begin_src agda :tangle Reordering.agda
+first-to-last : Permutation 3
+first-to-last = suc (suc zero) ∷ zero ∷ zero ∷ []
+
+_ : first-to-last ◈ (10 ∷ 20 ∷ 30 ∷ []) ≡ 20 ∷ 30 ∷ 10 ∷ []
+_ = refl
+#+end_src
+
+The type is honest about its size. A ~Permutation 3~ is a choice among 3 places, then among 2, then 1; so there are 3 × 2 × 1 of them, which is 3!, the number
+of ways to order three things. There is no junk, such as a list of places that names one place twice, and so nothing to rule out later.
+
+* Why does the total survive?
+:PROPERTIES:
+:CUSTOM_ID: why-does-the-total-survive
+:END:
+
+We don't need numbers. We need some ~M~, a way to combine two of them, somewhere to start, and the two laws from above.
+
+#+begin_src agda :tangle Reordering.agda
+module Totals {M : Set} (_⊕_ : M → M → M) (e : M)
+              (assoc : ∀ x y z → (x ⊕ y) ⊕ z ≡ x ⊕ (y ⊕ z))
+              (comm  : ∀ x y → x ⊕ y ≡ y ⊕ x) where
+
+  total : ∀ {n} → Vec M n → M
+  total []       = e
+  total (x ∷ xs) = x ⊕ total xs
+#+end_src
+
+The two laws, together, let neighbours trade places:
+
+#+begin_src agda -i :tangle Reordering.agda
+  trade : ∀ x y z → x ⊕ (y ⊕ z) ≡ y ⊕ (x ⊕ z)
+  trade x y z =
+      x ⊕ (y ⊕ z)
+    ≡⟨ sym (assoc x y z) ⟩
+      (x ⊕ y) ⊕ z
+    ≡⟨ cong (_⊕ z) (comm x y) ⟩
+      (y ⊕ x) ⊕ z
+    ≡⟨ assoc y x z ⟩
+      y ⊕ (x ⊕ z)
+    ∎
+#+end_src
+
+Then it doesn't matter where we insert an item, since it can trade its way to the front:
+
+#+begin_src agda -i :tangle Reordering.agda
+  total-insert : ∀ {n} (xs : Vec M n) i x → total (insert xs i x) ≡ x ⊕ total xs
+  total-insert xs       zero    x = refl
+  total-insert (y ∷ xs) (suc i) x =
+      y ⊕ total (insert xs i x)
+    ≡⟨ cong (y ⊕_) (total-insert xs i x) ⟩
+      y ⊕ (x ⊕ total xs)
+    ≡⟨ trade y x (total xs) ⟩
+      x ⊕ (y ⊕ total xs)
+    ∎
+#+end_src
+
+A reordering is nothing but insertions, so we're done. Here is the pesky hole, filled:
+
+#+begin_src agda -i :tangle Reordering.agda
+  order-does-not-matter : ∀ {n} (p : Permutation n) (xs : Vec M n)
+                        → total (p ◈ xs) ≡ total xs
+  order-does-not-matter []       []       = refl
+  order-does-not-matter (p ∷ ps) (x ∷ xs) =
+      total (insert (ps ◈ xs) p x)
+    ≡⟨ total-insert (ps ◈ xs) p x ⟩
+      x ⊕ total (ps ◈ xs)
+    ≡⟨ cong (x ⊕_) (order-does-not-matter ps xs) ⟩
+      x ⊕ total xs
+    ∎
+#+end_src
+
+That is all?! It is, /now/. The proof is short since the definition of ~Permutation~ is right: it has the shape of the proof. With a reordering given as,
+say, a function on places that happens to have an inverse, the first item may land anywhere, and we'd spend our summer shuffling indices.
+
+#+begin_quote
+*When a proof fights back, change the definition.*
+#+end_quote
+
+* How do we undo a reordering?
+:PROPERTIES:
+:CUSTOM_ID: how-do-we-undo-a-reordering
+:END:
+
+A bag is a list whose order doesn't matter, so we'd like to say: two lists are the same bag when some reordering takes one to the other. For this to deserve the name “same”, whenever
+~xs~ is the same as ~ys~, ~ys~ had better be the same as ~xs~. That is, we need to undo reorderings.
+
+Our first attempt was to invert the instructions directly, by a clever recursion that deletes from permutations. Our notes say how it went, beside a test: “Oh no, this looks bad!” Undoing twice didn't
+get us back to where we began.
+
+** Read the instructions differently
+:PROPERTIES:
+:CUSTOM_ID: read-the-instructions-differently
+:END:
+
+Leave the instructions alone, and /read/ them differently. Where ~◈~ reads a place as “insert here”, let ~◇~ read it as “take from here”.
+
+#+begin_src agda :tangle Reordering.agda
+-- The item at the given place.
+_‼_ : ∀ {A n} → Vec A n → Fin n → A
+(x ∷ xs) ‼ zero  = x
+(x ∷ xs) ‼ suc i = xs ‼ i
+
+-- All the other items.
+remove : ∀ {A n} → Vec A (suc n) → Fin (suc n) → Vec A n
+remove (x ∷ xs)     zero    = xs
+remove (x ∷ y ∷ xs) (suc i) = x ∷ remove (y ∷ xs) i
+
+infixr 6 _◇_
+
+_◇_ : ∀ {A n} → Permutation n → Vec A n → Vec A n
+[]       ◇ [] = []
+(p ∷ ps) ◇ xs = (xs ‼ p) ∷ (ps ◇ remove xs p)
+
+_ : first-to-last ◇ (20 ∷ 30 ∷ 10 ∷ []) ≡ 10 ∷ 20 ∷ 30 ∷ []
+_ = refl
+#+end_src
+
+Inserting is undone by taking, and vice versa:
+
+#+begin_src agda :tangle Reordering.agda
+lookup-insert : ∀ {A n} (xs : Vec A n) i x → insert xs i x ‼ i ≡ x
+lookup-insert xs       zero    x = refl
+lookup-insert (y ∷ xs) (suc i) x = lookup-insert xs i x
+
+remove-insert : ∀ {A n} (xs : Vec A n) i x → remove (insert xs i x) i ≡ xs
+remove-insert xs           zero          x = refl
+remove-insert (y ∷ xs)     (suc zero)    x = refl
+remove-insert (y ∷ z ∷ xs) (suc (suc i)) x = cong (y ∷_) (remove-insert (z ∷ xs) (suc i) x)
+
+insert-remove : ∀ {A n} (xs : Vec A (suc n)) i → insert (remove xs i) i (xs ‼ i) ≡ xs
+insert-remove (x ∷ xs)     zero    = refl
+insert-remove (x ∷ y ∷ xs) (suc i) = cong (x ∷_) (insert-remove (y ∷ xs) i)
+#+end_src
+
+So the two readings undo one another:
+
+#+begin_src agda :tangle Reordering.agda
+◇-undoes-◈ : ∀ {A n} (p : Permutation n) (xs : Vec A n) → p ◇ (p ◈ xs) ≡ xs
+◇-undoes-◈ []       []       = refl
+◇-undoes-◈ (p ∷ ps) (x ∷ xs)
+  rewrite lookup-insert (ps ◈ xs) p x
+        | remove-insert (ps ◈ xs) p x
+        | ◇-undoes-◈ ps xs = refl
+
+◈-undoes-◇ : ∀ {A n} (p : Permutation n) (xs : Vec A n) → p ◈ (p ◇ xs) ≡ xs
+◈-undoes-◇ []       [] = refl
+◈-undoes-◇ (p ∷ ps) xs
+  rewrite ◈-undoes-◇ ps (remove xs p) = insert-remove xs p
+#+end_src
+
+** Two readings, one reordering
+:PROPERTIES:
+:CUSTOM_ID: two-readings-one-reordering
+:END:
+
+Yet ~p ◇_~ isn't of the form ~q ◈_~, which is what “some reordering takes ~ys~ to ~xs~” asks for. This is where we stopped, in 2018: we /postulated/ that each ~p~ has an inverse ~p ˘~, and moved on. Again.
+
+Let's not guess it this time. We calculate it, from what we want: that ~(p ˘) ◈ xs~ is ~p ◇ xs~.
+
+#+begin_math
+((p ∷ ps)\,˘) ◈ xs
+={ What we want of $˘$ }
+(p ∷ ps) ◇ xs
+={ Definition of $◇$ }
+(xs\,‼\,p) ∷ (ps ◇ \mathsf{remove}\; xs\; p)
+={ What we want of $˘$, for the shorter $ps$ }
+(xs\,‼\,p) ∷ (ps\,˘ ◈ \mathsf{remove}\; xs\; p)
+={ Wish: some $\mathsf{pick}$ for which this holds }
+\mathsf{pick}\; p\; (ps\,˘) ◈ xs
+#+end_math
+
+So we wish for ~pick i ps~: the reordering that brings the item at place ~i~ to the front, and reorders the others by ~ps~. If ~i~ is ~zero~, the item is at the front already.
+Otherwise the first item is one of the others. It would have gone to place ~p~; but now there's a new item at the front, so it goes one place later.
+
+#+begin_src agda :tangle Reordering.agda
+pick : ∀ {n} → Fin (suc n) → Permutation n → Permutation (suc n)
+pick zero    ps       = zero ∷ ps
+pick (suc i) (p ∷ ps) = suc p ∷ pick i ps
+
+pick-◈ : ∀ {A n} (i : Fin (suc n)) (ps : Permutation n) (xs : Vec A (suc n))
+       → pick i ps ◈ xs ≡ (xs ‼ i) ∷ (ps ◈ remove xs i)
+pick-◈ zero    ps       (x ∷ xs)     = refl
+pick-◈ (suc i) (p ∷ ps) (x ∷ y ∷ xs) rewrite pick-◈ i ps (y ∷ xs) = refl
+#+end_src
+
+Wish granted, and the inverse is now two lines. So is its proof, which is the above calculation.
+
+#+begin_src agda :tangle Reordering.agda
+infix 8 _˘
+
+_˘ : ∀ {n} → Permutation n → Permutation n
+[] ˘       = []
+(p ∷ ps) ˘ = pick p (ps ˘)
+
+˘-◈ : ∀ {A n} (p : Permutation n) (xs : Vec A n) → (p ˘) ◈ xs ≡ p ◇ xs
+˘-◈ []       [] = refl
+˘-◈ (p ∷ ps) xs
+  rewrite pick-◈ p (ps ˘) xs | ˘-◈ ps (remove xs p) = refl
+#+end_src
+
+By way of example, undoing “first to last” is “last to first”; and this time, undoing twice does get us back:
+
+#+begin_src agda :tangle Reordering.agda
+_ : (first-to-last ˘) ◈ (10 ∷ 20 ∷ 30 ∷ []) ≡ 30 ∷ 10 ∷ 20 ∷ []
+_ = refl
+
+_ : (first-to-last ˘) ˘ ≡ first-to-last
+_ = refl
+#+end_src
+
+* How do we do one, and then another?
+:PROPERTIES:
+:CUSTOM_ID: how-do-we-do-one-and-then-another
+:END:
+
+If ~xs~ is the same bag as ~ys~, and ~ys~ as ~zs~, then ~xs~ had better be the same as ~zs~. So we want ~p ⨾ q~, the one reordering that does ~p~ and then ~q~.
+We had postulated this one, too.
+
+Again we calculate. The first item, ~x~, is inserted at ~p~, and then ~q~ moves everything about:
+
+#+begin_math
+((p ∷ ps) ⨾ q) ◈ (x ∷ xs)
+={ What we want of $⨾$ }
+q ◈ ((p ∷ ps) ◈ (x ∷ xs))
+={ Definition of $◈$ }
+q ◈ \mathsf{insert}\; (ps ◈ xs)\; p\; x
+={ Wish: $q$ sends place $p$ to $p'$, and does $\mathit{rest}$ to the others }
+\mathsf{insert}\; (\mathit{rest} ◈ (ps ◈ xs))\; p'\; x
+={ What we want of $⨾$, for the shorter $ps$ }
+\mathsf{insert}\; ((ps ⨾ \mathit{rest}) ◈ xs)\; p'\; x
+={ Definition of $◈$ }
+(p' ∷ (ps ⨾ \mathit{rest})) ◈ (x ∷ xs)
+#+end_math
+
+The wish is to /extract/ a place from a reordering: where does the item there end up, and what happens to the others? “What is permutation deletion?” is the title of one of our commits,
+from early 2018. The calculation has just told us: it's whatever makes the third step true.
+
+** Two insertions, in the other order
+:PROPERTIES:
+:CUSTOM_ID: two-insertions-in-the-other-order
+:END:
+
+To extract, we need to see what happens when we insert ~x~ and then ~y~, had we inserted ~y~ first. The result can be the same, if we adjust the places:
+
+#+begin_src agda :tangle Reordering.agda
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+open _×_
+
+infixr 4 _,_
+
+-- Inserting at i and then j, is inserting at j' and then i'.
+exchange : ∀ {n} → Fin (suc (suc n)) → Fin (suc n) → Fin (suc (suc n)) × Fin (suc n)
+exchange         zero    i       = suc i , zero
+exchange         (suc j) zero    = zero , j
+exchange {suc n} (suc j) (suc i) = let i' , j' = exchange j i in suc i' , suc j'
+
+exchange-insert : ∀ {A n} (xs : Vec A n) j i x y → let i' , j' = exchange j i in
+                  insert (insert xs i x) j y ≡ insert (insert xs j' y) i' x
+exchange-insert xs       zero    i       x y = refl
+exchange-insert xs       (suc j) zero    x y = refl
+exchange-insert (z ∷ xs) (suc j) (suc i) x y = cong (z ∷_) (exchange-insert xs j i x y)
+#+end_src
+
+To extract the first place, take the head of the reordering. To extract a later one, extract it from the tail, then exchange it with the head, which is inserted afterwards.
+
+#+begin_src agda :tangle Reordering.agda
+extract : ∀ {n} → Permutation (suc n) → Fin (suc n) → Fin (suc n) × Permutation n
+extract (q ∷ qs)     zero    = q , qs
+extract (q ∷ r ∷ qs) (suc i) = let i'  , rest = extract (r ∷ qs) i
+                                   i'' , q'   = exchange q i'
+                               in  i'' , (q' ∷ rest)
+
+extract-◈ : ∀ {A n} (q : Permutation (suc n)) (xs : Vec A n) i x
+          → let i' , rest = extract q i in
+            q ◈ insert xs i x ≡ insert (rest ◈ xs) i' x
+extract-◈ (q ∷ qs)     xs       zero    x = refl
+extract-◈ (q ∷ r ∷ qs) (y ∷ xs) (suc i) x
+  rewrite extract-◈ (r ∷ qs) xs i x
+  = let i' , rest = extract (r ∷ qs) i in exchange-insert (rest ◈ xs) q i' x y
+#+end_src
+
+** One after another
+:PROPERTIES:
+:CUSTOM_ID: one-after-another
+:END:
+
+The rest is our calculation:
+
+#+begin_src agda :tangle Reordering.agda
+infixl 7 _⨾_
+
+_⨾_ : ∀ {n} → Permutation n → Permutation n → Permutation n
+[]       ⨾ [] = []
+(p ∷ ps) ⨾ q  = let p' , rest = extract q p in p' ∷ (ps ⨾ rest)
+
+⨾-◈ : ∀ {A n} (p q : Permutation n) (xs : Vec A n) → (p ⨾ q) ◈ xs ≡ q ◈ (p ◈ xs)
+⨾-◈ []       [] []       = refl
+⨾-◈ (p ∷ ps) q  (x ∷ xs)
+  rewrite ⨾-◈ ps (snd (extract q p)) xs = sym (extract-◈ q (ps ◈ xs) p x)
+
+_ : (first-to-last ⨾ first-to-last) ◈ (10 ∷ 20 ∷ 30 ∷ []) ≡ 30 ∷ 10 ∷ 20 ∷ []
+_ = refl
+#+end_src
+
+* Reorderings form a group
+:PROPERTIES:
+:CUSTOM_ID: reorderings-form-a-group
+:END:
+
+Doing nothing is a reordering too: insert everything at the front.
+
+#+begin_src agda :tangle Reordering.agda
+Id : ∀ {n} → Permutation n
+Id {zero}  = []
+Id {suc n} = zero ∷ Id
+
+Id-◈ : ∀ {A n} (xs : Vec A n) → Id ◈ xs ≡ xs
+Id-◈ []       = refl
+Id-◈ (x ∷ xs) = cong (x ∷_) (Id-◈ xs)
+#+end_src
+
+Something to do nothing, a way to compose, and a way to undo: that's a /group/. Two reorderings count as equal when they do the same to every list, and the laws follow at once:
+
+#+begin_src agda :tangle Reordering.agda
+infix 4 _≐_
+
+_≐_ : ∀ {n} → Permutation n → Permutation n → Set₁
+_≐_ {n} p q = ∀ {A : Set} (xs : Vec A n) → p ◈ xs ≡ q ◈ xs
+
+⨾-assoc : ∀ {n} (p q r : Permutation n) → (p ⨾ q) ⨾ r ≐ p ⨾ (q ⨾ r)
+⨾-assoc p q r xs
+  rewrite ⨾-◈ (p ⨾ q) r xs | ⨾-◈ p q xs | ⨾-◈ p (q ⨾ r) xs = sym (⨾-◈ q r (p ◈ xs))
+
+⨾-leftId : ∀ {n} (p : Permutation n) → Id ⨾ p ≐ p
+⨾-leftId p xs rewrite ⨾-◈ Id p xs | Id-◈ xs = refl
+
+⨾-rightId : ∀ {n} (p : Permutation n) → p ⨾ Id ≐ p
+⨾-rightId p xs rewrite ⨾-◈ p Id xs = Id-◈ (p ◈ xs)
+
+undo-after : ∀ {n} (p : Permutation n) → p ⨾ p ˘ ≐ Id
+undo-after p xs rewrite ⨾-◈ p (p ˘) xs | ˘-◈ p (p ◈ xs) | Id-◈ xs = ◇-undoes-◈ p xs
+
+undo-before : ∀ {n} (p : Permutation n) → p ˘ ⨾ p ≐ Id
+undo-before p xs rewrite ⨾-◈ (p ˘) p xs | ˘-◈ p xs | Id-◈ xs = ◈-undoes-◇ p xs
+#+end_src
+
+* Bags, at last
+:PROPERTIES:
+:CUSTOM_ID: bags-at-last
+:END:
+
+Two lists are the same bag when some reordering takes one to the other:
+
+#+begin_src agda :tangle Reordering.agda
+infix 4 _≈_
+
+record _≈_ {A : Set} {n : ℕ} (xs ys : Vec A n) : Set where
+  constructor via
+  field
+    witness : Permutation n
+    proof   : witness ◈ xs ≡ ys
+#+end_src
+
+Each law of “the same” is one of the things we now know how to do. Do nothing, undo, and do one after another:
+
+#+begin_src agda :tangle Reordering.agda
+≈-refl : ∀ {A n} {xs : Vec A n} → xs ≈ xs
+≈-refl {xs = xs} = via Id (Id-◈ xs)
+
+≈-sym : ∀ {A n} {xs ys : Vec A n} → xs ≈ ys → ys ≈ xs
+≈-sym {xs = xs} (via p refl) = via (p ˘) (
+    (p ˘) ◈ (p ◈ xs)
+  ≡⟨ ˘-◈ p (p ◈ xs) ⟩
+    p ◇ (p ◈ xs)
+  ≡⟨ ◇-undoes-◈ p xs ⟩
+    xs
+  ∎)
+
+≈-trans : ∀ {A n} {xs ys zs : Vec A n} → xs ≈ ys → ys ≈ zs → xs ≈ zs
+≈-trans {xs = xs} (via p refl) (via q refl) = via (p ⨾ q) (⨾-◈ p q xs)
+#+end_src
+
+And equal bags have equal totals. For our shopping cart, with ~+~ and its two laws:
+
+#+begin_src agda :tangle Reordering.agda
++-assoc : ∀ x y z → (x + y) + z ≡ x + (y + z)
++-assoc zero    y z = refl
++-assoc (suc x) y z = cong suc (+-assoc x y z)
+
++-zero : ∀ x → x + 0 ≡ x
++-zero zero    = refl
++-zero (suc x) = cong suc (+-zero x)
+
++-suc : ∀ x y → x + suc y ≡ suc (x + y)
++-suc zero    y = refl
++-suc (suc x) y = cong suc (+-suc x y)
+
++-comm : ∀ x y → x + y ≡ y + x
++-comm zero    y = sym (+-zero y)
++-comm (suc x) y =
+    suc (x + y)
+  ≡⟨ cong suc (+-comm x y) ⟩
+    suc (y + x)
+  ≡⟨ sym (+-suc y x) ⟩
+    y + suc x
+  ∎
+
+open Totals _+_ 0 +-assoc +-comm
+
+same-cart-same-price : ∀ {n} {xs ys : Vec ℕ n} → xs ≈ ys → total xs ≡ total ys
+same-cart-same-price {xs = xs} (via p refl) = sym (order-does-not-matter p xs)
+#+end_src
+
+Obviously.
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *The definition is most of the proof.* The hole outlived a summer; with the right ~Permutation~, it takes two short inductions.
++ *Undoing needn't change the program.* One list of instructions has two readings, and each undoes the other.
++ *Don't guess; calculate.* We failed to write ~˘~ and ~⨾~ by staring at them. Write down what they must do, instead, and the missing helpers, ~pick~ and ~extract~, name themselves.
++ *Tests before proofs.* “Oh no, this looks bad!” came from a one-line test, and saved us from trying to prove something false.
+
+* Where this comes from
+:PROPERTIES:
+:CUSTOM_ID: where-this-comes-from
+:END:
+
+The original is the [[https://github.com/JacquesCarette/TheoriesAndDataStructures/tree/master/Structures/Experiments/Sidequest][Sidequest]] of [[https://github.com/JacquesCarette/TheoriesAndDataStructures][TheoriesAndDataStructures]], which we worked on with [[https://www.cas.mcmaster.ca/~carette/][Jacques Carette]] and [[https://www.cas.mcmaster.ca/~kahl/][Wolfram Kahl]].
+The representation of permutations is inspired by copumkin's Agda library for them.
+
+For this article, we filled the holes: ~˘~, ~⨾~, and the laws of a group were postulates in the Sidequest. We also use Agda's own equality, ~≡~, whereas the original lets each type of item bring its own.
+
+For why anyone would want bags in the first place, see [[file:where-do-data-structures-come-from.org][Where Do Data Structures Come From?]]; there, too, they were the ones that put up a fight.
