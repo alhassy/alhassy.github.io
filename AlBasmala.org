@@ -1103,7 +1103,9 @@ the site, yet turns the run red ---and so we hear of the regression.
                                     ("https://x.org/a.png" . "Image credit https://x.org/a.png")))
     (let ((html (@image `(("image" . ,image)) (blog--url))))
       (should (equal tip (cadr (s-match "class=\"tooltip\" title=\"\\([^\"]*\\)\"" html))))
-      (should (s-contains? "<img src=" html)))))
+      (should (s-contains? "<img src=" html))))
+  (should (s-contains? "is Imam Ali" (blog--image-story "city-of-knowledge.jpg")))
+  (should-not (blog--image-story "toolbox.jpg")))
 
 (ert-deftest blog-maths-survives-the-browser ()
   "Checks that maths' < is no HTML tag, and that articles name MathJax 3's extensions as it does: a wrong name stops all maths."
@@ -2236,6 +2238,17 @@ Credits live in one place: =resources/credits.org= holds a table, one row per fi
             ;; The site is flat, images and all.
             (t (blog--url (f-filename image)))))))
 
+(defun blog--image-story (file)
+  "Returns the HTML of what FILE's image shows, from the heading of resources/credits.org named after it; or nil."
+  (let ((credits (expand-file-name "resources/credits.org" blog-posts-directory)))
+    (when (file-exists-p credits)
+      (with-temp-buffer
+        (insert-file-contents credits)
+        (when (re-search-forward (format "^\\* %s$" (regexp-quote (file-name-nondirectory file))) nil t)
+          (format "<div class=\"image-story\">%s</div>"
+                  (org-export-string-as (buffer-substring (point) (if (re-search-forward "^\\* " nil t) (pos-bol) (point-max)))
+                                        'html 'body-only '(:with-toc nil))))))))
+
 (defun blog--image-tooltip (image tip)
   "Returns the HTML attributes of a link showing TIP, or else where IMAGE is from; none for our own, uncredited, images."
   (let ((ours? (or (not (string-match-p "\\`https?://" image)) (string-prefix-p (blog--url) image))))
@@ -2278,7 +2291,8 @@ Here are 3 example uses:
           (height (or height (and thumbnail "263")))
           (no-border? (equal (car rest) "no-border"))
           (credit (or (s-presence (s-join " " (if no-border? (cdr rest) rest)))
-                      (blog--credit image))))
+                      (blog--credit image)))
+          (story (when-let ((story (blog--image-story image))) (format "<template>%s</template>" story))))
     (setq width (or width 350))
     (setq height (or height 350))
     (setq no-border? (if no-border? "" "style=\"border: 1px solid #ddd;\""))
@@ -2288,13 +2302,16 @@ Here are 3 example uses:
      ((not (s-contains? "/" image)) (setq image (format "resources/%s" image))))
     (s-collapse-whitespace
      (format "<center class=\"post-image\"><a href=\"%s\"%s><img src=\"%s\" alt=\"Article image\"
-             %s width=\"%s\" height=\"%s\" align=\"top\"/></a>%s</center>"
+             %s width=\"%s\" height=\"%s\" align=\"top\"/>%s</a>%s</center>"
              (or href image)
-             (blog--image-tooltip image (if thumbnail "🍿 Click me to see the video; or click the title to read the article 📚"
-                                          (and credit (blog--org-links-to-plain credit))))
-             image no-border? width height
+             (if story " class=\"tooltip\"" (blog--image-tooltip image (if thumbnail "🍿 Click me to see the video; or click the title to read the article 📚"
+                                          (and credit (blog--org-links-to-plain credit)))))
+             image no-border? width height (or story "")
              (if (s-blank? credit) ""
-               (format "<br><small class=\"image-credit\">%s</small>" (blog--org-links-to-html credit)))))))
+               (format "<br><small class=\"image-credit\">%s%s</small>"
+                       ;; A phone can't hover, and tapping the image opens it; so the caption offers its story too.
+                       (if story (format "<abbr class=\"tooltip\" tabindex=\"0\">Who's who?%s</abbr> " story) "")
+                       (blog--org-links-to-html credit)))))))
 #+end_src
 
 ** blog--article-style, blog--make-slug: Utilities for the =multiple= article style :details:
