@@ -1,0 +1,331 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>compositionality-schemes.org</title>
+  </head>
+  <body style="color: #333333; background-color: #FFFFFF;">
+    <pre>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+title:</span> <span style="color: #000000; font-size: 180%; font-weight: bold;">Compositionality Schemes
+</span><span style="color: #008ED1; background-color: #EAEAFF;">#+author:</span> <span style="color: #484848;">Musa Al-hassy
+</span><span style="color: #008ED1; background-color: #EAEAFF;">#+date:</span> <span style="color: #484848;">June 25, 2019
+</span><span style="color: #008ED1; background-color: #EAEAFF;">#+modified: 2026-12-31</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+filetags: category-theory types javascript</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+description: Monoids, categories, functors, natural transformations, and adjunctions, for programmers: each is a way to compose, and</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+description: each earns its keep by letting us rewrite a program into a better one.</span>
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Abstract                                                           </span><span style="color: #9A9FA4; background-color: #ffffff; font-size: 130%; font-weight: bold; font-style: italic; text-decoration: overline;">:ignore:</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">abstract</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+We build big programs by composing small ones. This article is about what composes, and what we gain from noticing. The whole of it, in four slogans:
+
+0. Monoids model untyped programming, categories model typed programming.
+1. Homomorphisms preserve structure; functors are homomorphisms that also preserve typing.
+2. Functors are structures, and natural transformations are uniform ways to restructure.
+3. For a simple <span style="color: #006400; background-color: #F4FFF4;">~g~</span>, there may be a useful <span style="color: #006400; background-color: #F4FFF4;">~f~</span> that is its best approximate inverse: <span style="color: #006400; background-color: #F4FFF4;">~f &#8867; g~</span>.
+
+Each comes with an example in JavaScript, and with a law that lets us rewrite a program into a better one.
+
+This was the background section of a paper draft with <span style="color: #006DAF; text-decoration: underline;"><a href="https://www.cas.mcmaster.ca/~carette/">Jacques Carette</a></span> and Wolfram Kahl, on how
+<span style="color: #006DAF; text-decoration: underline;"><a href="https://github.com/JacquesCarette/TheoriesAndDataStructures">theories yield data structures</a></span>. Its sequel is <span style="color: #006DAF; text-decoration: underline;">Where Do Data Structures Come From?</span>
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src javascript :tangle compositionality-schemes.js
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">Do f, then g.
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">then</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">f, g</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; x =&gt; g</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">f</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+We write <span style="color: #006400; background-color: #F4FFF4;">~f &#10814; g~</span> for &#8220;do <span style="color: #006400; background-color: #F4FFF4;">~f~</span>, then <span style="color: #006400; background-color: #F4FFF4;">~g~</span>&#8221;, so that programs read from left to right.
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Monoids: Composing without types</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">monoids-composing-without-types</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Programming begins with the program that does nothing, <span style="color: #006400; background-color: #F4FFF4;">~skip~</span>. We form new programs <span style="color: #006400; background-color: #F4FFF4;">~S &#10814; T~</span> by doing one after the other. Moreover, we never write parentheses around our
+statements, since <span style="color: #006400; background-color: #F4FFF4;">~(S &#10814; T) &#10814; R~</span> and <span style="color: #006400; background-color: #F4FFF4;">~S &#10814; (T &#10814; R)~</span> do the same thing.
+
+This is a <span style="color: #999999; font-style: italic;">/monoid/</span>: a collection, with an operation <span style="color: #006400; background-color: #F4FFF4;">~&#10814;~</span> that is associative, and an element <span style="color: #006400; background-color: #F4FFF4;">~Id~</span> that does nothing.
+
+<span style="color: #006400; background-color: #EEFFEE;">| Monoid                    | Composition    | Do nothing         |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">|---------------------------+----------------+--------------------|</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Programs                  | Sequencing     | </span><span style="color: #006400; background-color: #F4FFF4;">~skip~</span><span style="color: #006400; background-color: #EEFFEE;">               |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Strings                   | Catenation     | The empty string   |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Numbers                   | Addition       | 0                  |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Numbers, again            | Multiplication | 1                  |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Functions from </span><span style="color: #006400; background-color: #F4FFF4;">~A~</span><span style="color: #006400; background-color: #EEFFEE;"> to </span><span style="color: #006400; background-color: #F4FFF4;">~A~</span><span style="color: #006400; background-color: #EEFFEE;">     | </span><span style="color: #006400; background-color: #F4FFF4;">~then~</span><span style="color: #006400; background-color: #EEFFEE;">           | </span><span style="color: #006400; background-color: #F4FFF4;">~x =&gt; x~</span><span style="color: #006400; background-color: #EEFFEE;">             |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Categories: Composing with types</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">categories-composing-with-types</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+In a typed language, we can't sequence just any two programs: the output of the first must be an acceptable input for the second. Untyped languages let us try, and complain when it's
+too late.
+
+So we keep track of types. A <span style="color: #999999; font-style: italic;">/category/</span> consists of:
++ some <span style="color: #999999; font-style: italic;">/objects/</span> <span style="color: #006400; background-color: #F4FFF4;">~A, B, C, &#8230;~</span> ---think &#8220;types&#8221;;
++ for each two objects, a collection <span style="color: #006400; background-color: #F4FFF4;">~A &#10230; B~</span> of <span style="color: #999999; font-style: italic;">/morphisms/</span> ---think &#8220;programs that take an <span style="color: #006400; background-color: #F4FFF4;">~A~</span> and yield a <span style="color: #006400; background-color: #F4FFF4;">~B~</span>&#8221;;
++ a composition: if <span style="color: #006400; background-color: #F4FFF4;">~f : A &#10230; B~</span> and <span style="color: #006400; background-color: #F4FFF4;">~g : B &#10230; C~</span>, then <span style="color: #006400; background-color: #F4FFF4;">~f &#10814; g : A &#10230; C~</span>. It's associative;
++ for each object <span style="color: #006400; background-color: #F4FFF4;">~A~</span>, a do-nothing <span style="color: #006400; background-color: #F4FFF4;">~Id : A &#10230; A~</span>.
+
+If there is only one type, then any two programs may be composed, and we're back to monoids.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_quote
+</span><span style="color: #000000; font-weight: bold;">*Slogan 0:*</span> Monoids model untyped programming, categories model typed programming.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_quote
+</span>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Homomorphisms: Work apart, then combine</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">homomorphisms-work-apart-then-combine</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Suppose we have a large pile of data, and want to learn something from it; say, its total. Must one person read the whole pile? Or may two people take half each, then combine
+what they learned?
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src javascript :tangle compositionality-schemes.js
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">total</span><span style="color: #000088; background-color: #FFFFE0;"> = xs =&gt; xs.reduce</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a, b</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; a + b, </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">[</span><span style="color: #BA36A5; background-color: #FFFFE0;">mine</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #BA36A5; background-color: #FFFFE0;">yours</span><span style="color: #707183; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #707183; background-color: #FFFFE0;">[</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">10</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;">
+
+total</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">...mine, ...yours</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">      </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">16
+</span><span style="color: #000088; background-color: #FFFFE0;">total</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">mine</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> + total</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">yours</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">      </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">16
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Both ways agree, for any two piles, and an empty pile teaches us nothing: its total is 0. We say <span style="color: #006400; background-color: #F4FFF4;">~total~</span> is a <span style="color: #999999; font-style: italic;">/homomorphism/</span>, from the monoid of piles to the monoid of numbers with addition. In
+general, <span style="color: #006400; background-color: #F4FFF4;">~h~</span> is a homomorphism when:
+
+$$ h\, \mathsf{Id} = \mathsf{Id} \qquad\text{and}\qquad h\,(x &#10814; y) = h\,x &#10814; h\,y $$
+
+Read the second law from left to right, and we've split the work among many machines. This is why &#8220;map-reduce&#8221; works.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Averages are not so lucky</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">averages-are-not-so-lucky</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+The average of <span style="color: #006400; background-color: #F4FFF4;">~mine~</span> is 2, and the average of <span style="color: #006400; background-color: #F4FFF4;">~yours~</span> is 10, yet the average of both piles is 4. There is no way to get 4 from 2 and 10 alone, as we've forgotten how large
+the piles were. So let's not forget it:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src javascript :tangle compositionality-schemes.js
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">A homomorphism: summaries of two piles give the summary of both.
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">summary</span><span style="color: #000088; background-color: #FFFFE0;"> = xs =&gt; </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> total: total</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">xs</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">, count: xs.length </span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">combine</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">s, t</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">{</span><span style="color: #000088; background-color: #FFFFE0;"> total: s.total + t.total, count: s.count + t.count </span><span style="color: #7388D6; background-color: #FFFFE0;">}</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">Only at the very end do we take the average.
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">average</span><span style="color: #000088; background-color: #FFFFE0;"> = s =&gt; s.total / s.count
+
+average</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">combine</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">summary</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">mine</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">, summary</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">yours</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">      </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">4
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+When something isn't a homomorphism, it's often a homomorphism followed by a small last step.
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Functors: Homomorphisms, with types</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">functors-homomorphisms-with-types</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+If categories are monoids with types, then what is a homomorphism with types? A <span style="color: #999999; font-style: italic;">/functor/</span> <span style="color: #006400; background-color: #F4FFF4;">~F~</span>, from one category to another, sends objects to objects and morphisms to morphisms, such that:
+
+<span style="color: #006400; background-color: #EEFFEE;">| It preserves typing      | If </span><span style="color: #006400; background-color: #F4FFF4;">~f : A &#10230; B~</span><span style="color: #006400; background-color: #EEFFEE;">, then </span><span style="color: #006400; background-color: #F4FFF4;">~F f : F A &#10230; F B~</span><span style="color: #006400; background-color: #EEFFEE;"> |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| It preserves do-nothing  | </span><span style="color: #006400; background-color: #F4FFF4;">~F Id = Id~</span><span style="color: #006400; background-color: #EEFFEE;">                            |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| It preserves composition | </span><span style="color: #006400; background-color: #F4FFF4;">~F (f &#10814; g) = F f &#10814; F g~</span><span style="color: #006400; background-color: #EEFFEE;">                |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span>
+By way of example, &#8220;pairs of&#8221; sends the type <span style="color: #006400; background-color: #F4FFF4;">~A~</span> to the type <span style="color: #006400; background-color: #F4FFF4;">~A &#215; A~</span>, and sends a function to one that acts on both components. Likewise, &#8220;lists of&#8221; sends a function <span style="color: #006400; background-color: #F4FFF4;">~f~</span> to &#8220;do <span style="color: #006400; background-color: #F4FFF4;">~f~</span> to each
+element&#8221;, which we know as <span style="color: #006400; background-color: #F4FFF4;">~map~</span>.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src javascript :tangle compositionality-schemes.js
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">pairs</span><span style="color: #000088; background-color: #FFFFE0;"> = f =&gt; </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">x, y</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; </span><span style="color: #707183; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">f</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">, f</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">y</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">lists</span><span style="color: #000088; background-color: #FFFFE0;"> = f =&gt; xs =&gt; xs.map</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x =&gt; f</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">double</span><span style="color: #000088; background-color: #FFFFE0;"> = n =&gt; n * </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">show</span><span style="color: #000088; background-color: #FFFFE0;">   = n =&gt; </span><span style="color: #0E700E; background-color: #FFFFE0;">`&lt;${n}&gt;`</span><span style="color: #000088; background-color: #FFFFE0;">
+
+lists</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">then</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">double</span><span style="color: #000088; background-color: #FFFFE0;">, show</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">            </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">['&lt;2&gt;', '&lt;4&gt;']  ---one loop
+</span><span style="color: #000088; background-color: #FFFFE0;">then</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">lists</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">double</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">, lists</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">show</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">     </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">['&lt;2&gt;', '&lt;4&gt;']  ---two loops
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+The third law says that two loops may become one. A compiler that knows <span style="color: #006400; background-color: #F4FFF4;">~map~</span> is a functor may do this for us; Haskell's does.
+
+So a functor is a way to give things structure: pairs of integers, lists of characters, trees of files.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_quote
+</span><span style="color: #000000; font-weight: bold;">*Slogan 1:*</span> Homomorphisms preserve structure; functors are homomorphisms that also preserve typing. Moreover, functors <span style="color: #999999; font-style: italic;">/are/</span> structure.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_quote
+</span>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Natural transformations: Restructure, and don't peek</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">natural-transformations-restructure-and-dont-peek</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+A language worth its name lets us write a function once, and use it at many types:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src javascript :tangle compositionality-schemes.js
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">dup</span><span style="color: #000088; background-color: #FFFFE0;"> = x =&gt; </span><span style="color: #707183; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">x, x</span><span style="color: #707183; background-color: #FFFFE0;">]</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Notice that <span style="color: #006400; background-color: #F4FFF4;">~dup~</span> never asks <span style="color: #999999; font-style: italic;">/what/</span> <span style="color: #006400; background-color: #F4FFF4;">~x~</span> is. As such, it doesn't matter whether we change <span style="color: #006400; background-color: #F4FFF4;">~x~</span> before we duplicate it, or after:
+
+$$ \mathsf{dup} &#10814; \mathsf{pairs}\, f \quad=\quad f &#10814; \mathsf{dup} $$
+
+The left side does <span style="color: #006400; background-color: #F4FFF4;">~f~</span> twice, and the right side does it but once. If <span style="color: #006400; background-color: #F4FFF4;">~f~</span> is costly, we know which we prefer!
+
+What about a function that peeks at its argument?
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src javascript :tangle compositionality-schemes.js
+</span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">Take the first component; but numbers become 0, for some reason.
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">first</span><span style="color: #000088; background-color: #FFFFE0;"> = </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">x, y</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; </span><span style="color: #0000FF; background-color: #FFFFE0;">typeof</span><span style="color: #000088; background-color: #FFFFE0;"> x === </span><span style="color: #0E700E; background-color: #FFFFE0;">'number'</span><span style="color: #000088; background-color: #FFFFE0;"> ? </span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;"> : x
+
+show</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">first</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #909183; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">4</span><span style="color: #909183; background-color: #FFFFE0;">]</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">             </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">'&lt;0&gt;'
+</span><span style="color: #000088; background-color: #FFFFE0;">first</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">pairs</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">show</span><span style="color: #7388D6; background-color: #FFFFE0;">)(</span><span style="color: #909183; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">4</span><span style="color: #909183; background-color: #FFFFE0;">]</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">      </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">'&lt;3&gt;'
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Now it matters which we do first, so we may no longer rewrite one into the other. The function peeked, and we paid for it.
+
+A <span style="color: #999999; font-style: italic;">/natural transformation/</span>, from a functor <span style="color: #006400; background-color: #F4FFF4;">~F~</span> to a functor <span style="color: #006400; background-color: #F4FFF4;">~G~</span>, is a family of morphisms <span style="color: #006400; background-color: #F4FFF4;">~&#951; : F A &#10230; G A~</span>, one for each object <span style="color: #006400; background-color: #F4FFF4;">~A~</span>, such that for each <span style="color: #006400; background-color: #F4FFF4;">~f : A &#10230; B~</span> we have:
+
+$$ &#951; &#10814; G\, f \quad=\quad F\, f &#10814; &#951; $$
+
+If functors are structures, then <span style="color: #006400; background-color: #F4FFF4;">~&#951;~</span> reorganises an <span style="color: #006400; background-color: #F4FFF4;">~F~</span>-structure into a <span style="color: #006400; background-color: #F4FFF4;">~G~</span>-structure, and the law says that it does so without looking at the elements: we may rename the elements then
+reorganise, or reorganise then rename.
+
+<span style="color: #999999; font-style: italic;">/Exercise!/</span> Which of these are natural: reversing a list, sorting a list, taking the first three elements of a list? (<span style="color: #999999; font-style: italic;">/Hint!/</span> Which of them peek?)
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_quote
+</span><span style="color: #000000; font-weight: bold;">*Slogan 2:*</span> Functors are structures, and natural transformations are uniform ways to restructure.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_quote
+</span>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Adjunctions: The next best thing to an inverse</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">adjunctions-the-next-best-thing-to-an-inverse</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Some programs can be undone. We say <span style="color: #006400; background-color: #F4FFF4;">~A~</span> and <span style="color: #006400; background-color: #F4FFF4;">~B~</span> are <span style="color: #999999; font-style: italic;">/isomorphic/</span>, <span style="color: #006400; background-color: #F4FFF4;">~A &#8773; B~</span>, when there are <span style="color: #006400; background-color: #F4FFF4;">~f : A &#10230; B~</span> and <span style="color: #006400; background-color: #F4FFF4;">~g : B &#10230; A~</span> that undo each other. For functions, that amounts to:
+
+$$ f\, a = b \quad&#8801;\quad a = g\, b $$
+
+More often than not, our programs have no such luck. Treating a whole number as a real number can't be undone, as most real numbers aren't whole. Yet we can come close: we can round! So let's
+replace equality with approximation, <span style="color: #006400; background-color: #F4FFF4;">~&#8804;~</span>.
+
+$$ f\, a &#8804; b \quad&#8801;\quad a &#8804; g\, b $$
+
+When this holds for all <span style="color: #006400; background-color: #F4FFF4;">~a~</span> and <span style="color: #006400; background-color: #F4FFF4;">~b~</span>, we write <span style="color: #006400; background-color: #F4FFF4;">~f &#8867; g~</span>, and say that <span style="color: #006400; background-color: #F4FFF4;">~f~</span> is the <span style="color: #999999; font-style: italic;">/best approximate inverse/</span> of <span style="color: #006400; background-color: #F4FFF4;">~g~</span>. Such a pair is known as a <span style="color: #999999; font-style: italic;">/Galois connection/</span>.
+
+<span style="color: #006400; background-color: #EEFFEE;">| </span><span style="color: #006400; background-color: #F4FFF4;">~f~</span><span style="color: #006400; background-color: #EEFFEE;">, the useful       | </span><span style="color: #006400; background-color: #F4FFF4;">~g~</span><span style="color: #006400; background-color: #EEFFEE;">, the simple                | </span><span style="color: #006400; background-color: #F4FFF4;">~f a &#8804; b  &#8801;  a &#8804; g b~</span><span style="color: #006400; background-color: #EEFFEE;">                          |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">|---------------------+------------------------------+----------------------------------------------|</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Rounding up, </span><span style="color: #006400; background-color: #F4FFF4;">~&#8968;r&#8969;~</span><span style="color: #006400; background-color: #EEFFEE;">    | Treat a whole number as real | </span><span style="color: #006400; background-color: #F4FFF4;">~&#8968;r&#8969; &#8804; n  &#8801;  r &#8804; n~</span><span style="color: #006400; background-color: #EEFFEE;">                            |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Maximum, </span><span style="color: #006400; background-color: #F4FFF4;">~x &#8593; y~</span><span style="color: #006400; background-color: #EEFFEE;">      | Duplicate                    | </span><span style="color: #006400; background-color: #F4FFF4;">~x &#8593; y &#8804; z  &#8801;  x &#8804; z  and  y &#8804; z~</span><span style="color: #006400; background-color: #EEFFEE;">              |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Disjunction, </span><span style="color: #006400; background-color: #F4FFF4;">~p &#8744; q~</span><span style="color: #006400; background-color: #EEFFEE;">  | Duplicate, again             | </span><span style="color: #006400; background-color: #F4FFF4;">~(p &#8744; q) &#8658; r  &#8801;  (p &#8658; r) &#8743; (q &#8658; r)~</span><span style="color: #006400; background-color: #EEFFEE;">            |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Supremum, </span><span style="color: #006400; background-color: #F4FFF4;">~sup h~</span><span style="color: #006400; background-color: #EEFFEE;">     | Constant function, </span><span style="color: #006400; background-color: #F4FFF4;">~K z~</span><span style="color: #006400; background-color: #EEFFEE;">       | </span><span style="color: #006400; background-color: #F4FFF4;">~sup h &#8804; z  &#8801;  h x &#8804; z, for all x~</span><span style="color: #006400; background-color: #EEFFEE;">             |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span>
+The first row says everything there is to know about rounding up:
+0. Take <span style="color: #006400; background-color: #F4FFF4;">~n = &#8968;r&#8969;~</span>. The left side holds, so <span style="color: #006400; background-color: #F4FFF4;">~r &#8804; &#8968;r&#8969;~</span>: rounding up gives us a number that's no smaller.
+1. Read from right to left: if <span style="color: #006400; background-color: #F4FFF4;">~n~</span> is any whole number with <span style="color: #006400; background-color: #F4FFF4;">~r &#8804; n~</span>, then <span style="color: #006400; background-color: #F4FFF4;">~&#8968;r&#8969; &#8804; n~</span>.
+
+That is, <span style="color: #006400; background-color: #F4FFF4;">~&#8968;r&#8969;~</span> is the <span style="color: #999999; font-style: italic;">/smallest/</span> whole number that is at least <span style="color: #006400; background-color: #F4FFF4;">~r~</span>.
+
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** What do we gain? Short proofs</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">what-do-we-gain-short-proofs</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Is <span style="color: #006400; background-color: #F4FFF4;">~&#8968;x &#8593; y&#8969;~</span> the same as <span style="color: #006400; background-color: #F4FFF4;">~&#8968;x&#8969; &#8593; &#8968;y&#8969;~</span>? We could consider which of <span style="color: #006400; background-color: #F4FFF4;">~x~</span> and <span style="color: #006400; background-color: #F4FFF4;">~y~</span> is larger, and how far each is from a whole number. Or, we could turn the complicated <span style="color: #006400; background-color: #F4FFF4;">~&#8968;_&#8969;~</span> into the
+trivial &#8220;treat as real&#8221;, and back. For any whole number <span style="color: #006400; background-color: #F4FFF4;">~n~</span>:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_math
+</span><span style="color: #000088; background-color: #FFFFE0;">&#8968;x &#8593; y&#8969; &#8804; n
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Rounding up }</span><span style="color: #000088; background-color: #FFFFE0;">
+x &#8593; y &#8804; n
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Maximum }</span><span style="color: #000088; background-color: #FFFFE0;">
+x &#8804; n </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> y &#8804; n
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Rounding up, twice }</span><span style="color: #000088; background-color: #FFFFE0;">
+&#8968;x&#8969; &#8804; n </span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;">&#8743;</span><span style="color: #0000FF; background-color: #FFFFE0;">\;</span><span style="color: #000088; background-color: #FFFFE0;"> &#8968;y&#8969; &#8804; n
+</span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">&#8801;{ Maximum }</span><span style="color: #000088; background-color: #FFFFE0;">
+&#8968;x&#8969; &#8593; &#8968;y&#8969; &#8804; n
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_math
+</span>
+Two whole numbers that are below the same whole numbers are equal, and so <span style="color: #006400; background-color: #F4FFF4;">~&#8968;x &#8593; y&#8969; = &#8968;x&#8969; &#8593; &#8968;y&#8969;~</span>. There were no cases!
+
+We used nothing about rounding, besides its row in the table. So the same proof shows that <span style="color: #006400; background-color: #F4FFF4;">~sup~</span> distributes over maximum, and that <span style="color: #999999; font-style: italic;">/every/</span> <span style="color: #006400; background-color: #F4FFF4;">~f~</span> with <span style="color: #006400; background-color: #F4FFF4;">~f &#8867; g~</span> does.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_quote
+</span><span style="color: #000000; font-weight: bold;">*Slogan 3:*</span> For a simple <span style="color: #006400; background-color: #F4FFF4;">~g~</span>, there may be a useful <span style="color: #006400; background-color: #F4FFF4;">~f~</span> that is its best approximate inverse: <span style="color: #006400; background-color: #F4FFF4;">~f &#8867; g~</span>.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_quote
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** Adjunctions, between categories</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">adjunctions-between-categories</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+What does it mean for one <span style="color: #999999; font-style: italic;">/type/</span> to approximate another? There may be many ways to get from <span style="color: #006400; background-color: #F4FFF4;">~A~</span> to <span style="color: #006400; background-color: #F4FFF4;">~B~</span>, and each morphism <span style="color: #006400; background-color: #F4FFF4;">~A &#10230; B~</span> is one of them. So we replace:
+
+<span style="color: #006400; background-color: #EEFFEE;">| Between orders          | Between categories             |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">|-------------------------+--------------------------------|</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| </span><span style="color: #006400; background-color: #F4FFF4;">~a &#8804; b~</span><span style="color: #006400; background-color: #EEFFEE;">, which is or isn't | </span><span style="color: #006400; background-color: #F4FFF4;">~A &#10230; B~</span><span style="color: #006400; background-color: #EEFFEE;">, a collection of ways    |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| </span><span style="color: #006400; background-color: #F4FFF4;">~&#8801;~</span><span style="color: #006400; background-color: #EEFFEE;">, both or neither       | </span><span style="color: #006400; background-color: #F4FFF4;">~&#8773;~</span><span style="color: #006400; background-color: #EEFFEE;">, a translation back and forth |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Functions </span><span style="color: #006400; background-color: #F4FFF4;">~f~</span><span style="color: #006400; background-color: #EEFFEE;"> and </span><span style="color: #006400; background-color: #F4FFF4;">~g~</span><span style="color: #006400; background-color: #EEFFEE;">       | Functors </span><span style="color: #006400; background-color: #F4FFF4;">~L~</span><span style="color: #006400; background-color: #EEFFEE;"> and </span><span style="color: #006400; background-color: #F4FFF4;">~R~</span><span style="color: #006400; background-color: #EEFFEE;">               |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span>
+An <span style="color: #999999; font-style: italic;">/adjunction/</span> <span style="color: #006400; background-color: #F4FFF4;">~L &#8867; R~</span> is then an isomorphism, natural in both <span style="color: #006400; background-color: #F4FFF4;">~A~</span> and <span style="color: #006400; background-color: #F4FFF4;">~B~</span>:
+
+$$ (L\, A &#10230; B) \quad&#8773;\quad (A &#10230; R\, B) $$
+
+By way of example, let <span style="color: #006400; background-color: #F4FFF4;">~R~</span> send a monoid to its collection of elements: it forgets how to compose. And let <span style="color: #006400; background-color: #F4FFF4;">~L~</span> send a type to the lists over it. Then our isomorphism says:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_center
+</span>A homomorphism from lists of <span style="color: #006400; background-color: #F4FFF4;">~A~</span> to a monoid <span style="color: #006400; background-color: #F4FFF4;">~M~</span> is the same thing as a function from <span style="color: #006400; background-color: #F4FFF4;">~A~</span> to the elements of <span style="color: #006400; background-color: #F4FFF4;">~M~</span>.
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_center
+</span>
+And we've already met one. The function &#8220;leave a number as it is&#8221; corresponds to the homomorphism <span style="color: #006400; background-color: #F4FFF4;">~total~</span>. In general, one direction is a loop, and the other is a restriction to
+lists with one element:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src javascript :tangle compositionality-schemes.js
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">extend</span><span style="color: #000088; background-color: #FFFFE0;">   = </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">id, op</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; f =&gt; xs =&gt; xs.reduce</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">acc, x</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; op</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">acc, f</span><span style="color: #909183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #909183; background-color: #FFFFE0;">)</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">, id</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">restrict</span><span style="color: #000088; background-color: #FFFFE0;"> = h =&gt; x =&gt; h</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #0000FF; background-color: #FFFFE0;">const</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">sum</span><span style="color: #000088; background-color: #FFFFE0;"> = extend</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">0</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">a, b</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> =&gt; a + b</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+
+sum</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x =&gt; x</span><span style="color: #707183; background-color: #FFFFE0;">)(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">                 </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">6    ---this is total
+</span><span style="color: #000088; background-color: #FFFFE0;">sum</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x =&gt; </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #707183; background-color: #FFFFE0;">)(</span><span style="color: #7388D6; background-color: #FFFFE0;">[</span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;">, </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #7388D6; background-color: #FFFFE0;">]</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">                 </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">3    ---this is length
+</span><span style="color: #000088; background-color: #FFFFE0;">restrict</span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">sum</span><span style="color: #7388D6; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">double</span><span style="color: #7388D6; background-color: #FFFFE0;">)</span><span style="color: #707183; background-color: #FFFFE0;">)(</span><span style="color: #DA3B01; background-color: #FFFFE0;">5</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">               </span><span style="color: #8D8D84; background-color: #FFFFE0;">// </span><span style="color: #A0A1A7; background-color: #FFFFE0; font-style: italic;">10   ---this is double(5)
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+<span style="color: #123555; background-color: #E5F4FB; font-weight: bold; text-decoration: overline;">** In and out</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">in-and-out</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Take do-nothing on either side of the isomorphism, and see what it becomes on the other. We obtain two natural transformations:
+
+<span style="color: #006400; background-color: #EEFFEE;">| The way in, </span><span style="color: #006400; background-color: #F4FFF4;">~&#951; : A &#10230; R (L A)~</span><span style="color: #006400; background-color: #EEFFEE;">  | For lists, put an element into a list by itself     |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| The way out, </span><span style="color: #006400; background-color: #F4FFF4;">~&#949; : L (R B) &#10230; B~</span><span style="color: #006400; background-color: #EEFFEE;"> | For lists, compose all the elements of a list       |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span>
+They determine the whole isomorphism. For <span style="color: #006400; background-color: #F4FFF4;">~f : A &#10230; R B~</span> and <span style="color: #006400; background-color: #F4FFF4;">~g : L A &#10230; B~</span>:
+
+$$ f = &#951; &#10814; R\, g \quad&#8801;\quad L\, f &#10814; &#949; = g $$
+
+For lists, the right side says: <span style="color: #999999; font-style: italic;">/every homomorphism is a map followed by a reduce/</span>. That's worth remembering, and it's all in the adjunction.
+
+Taking <span style="color: #006400; background-color: #F4FFF4;">~f~</span> to be <span style="color: #006400; background-color: #F4FFF4;">~&#951;~</span>, and then <span style="color: #006400; background-color: #F4FFF4;">~g~</span> to be <span style="color: #006400; background-color: #F4FFF4;">~&#949;~</span>, gives us the &#8220;zig-zag&#8221; laws. Going in, then out, does nothing:
+
+$$ L\, &#951; &#10814; &#949; = \mathsf{Id} \qquad\text{and}\qquad &#951; &#10814; R\, &#949; = \mathsf{Id} $$
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* What's it all for?</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">whats-it-all-for</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Each scheme gave us a law, and each law made a program better:
+
+<span style="color: #006400; background-color: #EEFFEE;">| Scheme                  | Law                                  | What we gain                    |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">|-------------------------+--------------------------------------+---------------------------------|</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Homomorphisms           | </span><span style="color: #006400; background-color: #F4FFF4;">~h (x &#10814; y) = h x &#10814; h y~</span><span style="color: #006400; background-color: #EEFFEE;">                | Split the work among machines   |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Functors                | </span><span style="color: #006400; background-color: #F4FFF4;">~F (f &#10814; g) = F f &#10814; F g~</span><span style="color: #006400; background-color: #EEFFEE;">                | Two loops become one            |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Natural transformations | </span><span style="color: #006400; background-color: #F4FFF4;">~&#951; &#10814; G f = F f &#10814; &#951;~</span><span style="color: #006400; background-color: #EEFFEE;">                    | Do the costly thing fewer times |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span><span style="color: #006400; background-color: #EEFFEE;">| Adjunctions             | </span><span style="color: #006400; background-color: #F4FFF4;">~L A &#10230; B  &#8773;  A &#10230; R B~</span><span style="color: #006400; background-color: #EEFFEE;">                  | Work wherever it's easier       |</span><span style="color: #006400; background-color: #EEFFEE;">
+</span>
+Slogan 3 also suggests a game: pick a simple <span style="color: #006400; background-color: #F4FFF4;">~R~</span>, such as forgetting a default value, or forgetting how to compose, and go look for its <span style="color: #006400; background-color: #F4FFF4;">~L~</span>. We play it in
+<span style="color: #006DAF; text-decoration: underline;">Where Do Data Structures Come From?</span>, and win <span style="color: #006400; background-color: #F4FFF4;">~Maybe~</span>, the for-loop, and lists.
+</pre>
+  </body>
+</html>
