@@ -118,7 +118,7 @@ Here is Org, cutting a sentence into pieces. No slashes were harmed.
 : (bold plain-text link plain-text code plain-text)
 
 Something bold, plain text, a link, more text, code, and text. That's just how /we/ would read it. What remains is to say
-what each means, and that is what ~org-definterpreter~ is for.
+what each means, and that is what doc:org-definterpreter is for.
 
 /To follow along, press =C-c C-c= on each block, from the top down. Change things! Nothing here can break./
 
@@ -237,8 +237,21 @@ These hold only data:
   [50%]                    (statistics-cookie :value "[50%]")
 #+end_example
 
-A link is in there twice, as it may have words or not. And links such as =red:PIECE= are links like any other, whose ~:type~
-is ~"red"~.
+A link is in there twice, as it may have words or not. Its ~:type~ says what sort of address it has, and its ~:path~ is the rest:
+
+#+begin_example
+We type                    Org reads                              Leads to
+[[https://ADDRESS]]        (link :type "https" :path "//ADDRESS") that page
+[[NAME]]                   (link :type "fuzzy" :path "NAME")      wherever we typed <<NAME>>
+[[#ID]]                    (link :type "custom-id" :path "ID")    the heading whose :CUSTOM_ID: is ID
+red:WORD                   (link :type "red" :path "WORD")        nowhere: it colours WORD
+#+end_example
+
+So =[[NAME]]= and =<<NAME>>= are a pair, a ~link~ and its ~target~. It's “fuzzy” since, if there's no such target, Org settles for
+whatever has that =#+name:=, else for a heading of that title.
+
+And ~code~ holds only data, even in =~so *very* bold~=: to Org, those are mere stars. If you've seen bold code on these pages,
+that's [[https://alhassy.com/org-special-block-extras][org-special-block-extras]] reading the ~:value~ once more, when ~org-code-honours-markup~ is on. We can do that too, and [[#markup-within-code][we shall]].
 
 ** A grammar of documents
 :PROPERTIES:
@@ -265,11 +278,18 @@ a whole document           (org-data PART…)                        its heading
   :NAME: … :END:           (drawer :drawer-name NAME PART…)
   [fn:NAME] PART…          (footnote-definition :label NAME PART…)
 
-  #+begin_src LANG         (src-block :language LANG :value TEXT)
+  #+begin_src python       (src-block :language "python" :value TEXT)
   #+begin_example          (example-block :value TEXT)
   #+begin_quote            (quote-block PART…)
   #+begin_NAME             (special-block :type NAME PART…)        for any other name, such as graph
 #+end_example
+
+A quote is a ~quote-block~, not a ~special-block~ of type "quote", and likewise for ~src-block~: to Org these are separate kinds, since
+a quote holds paragraphs, whereas code holds a mere string. To treat several alike, name them in one clause:
+~((special-block quote-block center-block) (_) (kids))~.
+
+A heading's title is a property, not one of its parts, and so ~(kids)~ is only what's beneath it; for the title, ask for
+~(org-element-property :raw-value h)~.
 
 For all of Org's names, see the values of ~org-element-all-objects~ and ~org-element-all-elements~. We add only two of our
 own: ~t~, for anything else, and ~results~, for whatever is beneath a =#+RESULTS:= line.
@@ -389,14 +409,14 @@ It knows nothing of Org: it only ever sees /meanings/. Being Org-aware is the jo
 :CUSTOM_ID: code-and-links
 :END:
 
-Code has no kids, since Org doesn't look for markup inside it; its text is its ~:value~. Likewise, a link knows its
+Code holds no pieces, since Org itself doesn't look for markup inside it; its text is its ~:value~. (Its ~(kids)~ would be that same
+text, read by our ~plain-text~ clause.) Likewise, a link knows its
 address by ~:raw-link~.
 
 #+begin_src emacs-lisp
 ;; slack : Sentence → (plist :text String)
-(org-definterpreter slack ()
+(org-definterpreter slack (&returns :text string)
   "Reads Org as Slack's markup."
-  (:returns :text string)
   (plain-text      (s) (list :text s))
   (bold            (_) (org-interpret-join '(:text "*") (kids) '(:text "*")))
   (italic          (_) (org-interpret-join '(:text "_") (kids) '(:text "_")))
@@ -424,7 +444,7 @@ address by ~:raw-link~.
 There it is, our ~String → String~, by way of ~String → Sentence → (plist :text String)~: the address, the path, and the humble “and/or” all survive. The table is
 short, and has not one regular expression.
 
-(Now that we're sure of what it returns, we say so to Lisp as well, by ~:returns~; more on that [[#types-that-are-checked][below]].)
+(Now that we're sure of what it returns, we say so to Lisp as well, by ~&returns~; more on that [[#types-that-are-checked][below]].)
 
 Why the subscripts? Since Org reads =snake_case= as a “snake” with a “case” beneath it! Slack has no such thing, and we
 programmers rarely mean it; so we show the underscore as it was typed.
@@ -450,10 +470,8 @@ own. As for the rest of the table, we're happy with it, so we /inherit/ it.
 
 #+begin_src emacs-lisp
 ;; slack-with-notes : Sentence → (plist :text String :notes (List String))
-(org-definterpreter slack-with-notes ()
+(org-definterpreter slack-with-notes (&inherits slack &returns :notes (list string))
   "Reads Org as Slack's markup, its footnotes gathered as :notes."
-  (:inherits slack)
-  (:returns :notes list)
   (footnote-reference (_) (list :notes (list (plist-get (kids) :text)))))
 
 (org-interpret 'slack-with-notes (my/pieces "*Fixed /the build[fn::Thanks to Ada!]/ today*, at last[fn::It was a typo.]"))
@@ -573,17 +591,15 @@ return a mere string:
 : "slip: the meaning of a plain text, as in “tea”, is \"tea\", yet ought to be a plist, such as (:text \"…\")"
 
 That is always caught. For the rest, a comment such as ~Sentence → (plist :text String)~ helps us, but Lisp ignores it. So
-we tell Lisp, too, by a clause ~(:returns :text string)~. Now a misspelt label is caught, and so is a value of the wrong kind:
+we tell Lisp, too, among the arguments: ~&returns :text string~. Now a misspelt label is caught, and so is a value of the wrong kind:
 
 #+begin_src emacs-lisp
-(org-definterpreter misspelt ()
+(org-definterpreter misspelt (&inherits slack)
   "Reads bold, with a slip of the fingers."
-  (:inherits slack)
   (bold (_) (list :txt "tea")))
 
-(org-definterpreter mistyped ()
+(org-definterpreter mistyped (&inherits slack-with-notes)
   "Reads a footnote as a string, yet notes are a list."
-  (:inherits slack-with-notes)
   (footnote-reference (_) (list :notes "tea")))
 
 (mapcar (lambda (name) (condition-case problem (org-interpret name (my/pieces "*Green* tea[fn::hot]"))
@@ -592,10 +608,11 @@ we tell Lisp, too, by a clause ~(:returns :text string)~. Now a misspelt label i
 #+end_src
 
 #+RESULTS:
-: ("misspelt: the meaning of a bold, as in “*Green*”, has an unknown key, :txt; misspelt returns (:text string)" "mistyped: the meaning of a footnote reference, as in “[fn::hot]”, has as its :notes \"tea\", which is no list; mistyped returns (:notes list :text string)")
+: ("misspelt: the meaning of a bold, as in “*Green*”, has an unknown key, :txt; misspelt returns (:text string)" "mistyped: the meaning of a footnote reference, as in “[fn::hot]”, has as its :notes \"tea\", which is no (list string); mistyped returns (:notes (list string) :text string)")
 
 Whoever inherits ~slack~ returns what it does; if they've more to say, as ~slack-with-notes~ had, they declare just that. The
-types are those of ~cl-typep~: ~string~, ~list~, ~integer~, ~(member t)~ for a flag, and so on. And ~nil~ is always fine, as it says
+types are those of ~cl-typep~: ~string~, ~integer~, ~(member t)~ for a flag, and so on. They nest, too: ~(list string)~, or even
+~(list (plist :x string :y integer))~. And ~nil~ is always fine, as it says
 nothing.
 
 What of the input's type? There's no need to declare it: the clauses themselves say which pieces are understood, and any
@@ -620,9 +637,8 @@ markers. So that is all we say:
 
 #+begin_src emacs-lisp
 ;; github : Sentence → (plist :text String :notes (List String))
-(org-definterpreter github ()
+(org-definterpreter github (&inherits slack-with-notes)
   "Reads Org as GitHub's markup, which is nearly Slack's."
-  (:inherits slack-with-notes)
   (bold           (_) (org-interpret-join '(:text "**") (kids) '(:text "**")))
   (strike-through (_) (org-interpret-join '(:text "~~") (kids) '(:text "~~"))))
 
@@ -732,6 +748,29 @@ For the mode line, Org even has a place to put it:
 
 *Try it:* a link sans a description, =[[https://orgmode.org]]=, has no kids, so its meaning is empty. Teach ~words~ better.
 
+** Markup within code
+:PROPERTIES:
+:CUSTOM_ID: markup-within-code
+:END:
+
+What are the words of =~git push *--force*~=? Org sees no bold there, only a ~:value~ with stars in it. But a string is
+something we know how to parse! So we parse it, and ~interpret~ the pieces, just as ~(kids)~ would have, had there been any.
+
+#+begin_src emacs-lisp
+;; words-in-code : Sentence → (plist :text String)
+(org-definterpreter words-in-code (&inherits words)
+  "Reads Org as its words alone, code's markup included."
+  (code (c) (interpret (my/pieces (org-element-property :value c)))))
+
+(mapcar (lambda (name) (plist-get (org-interpret name (my/pieces "Never ~git push *--force*~ to =*main*=")) :text))
+        '(words words-in-code))
+#+end_src
+
+#+RESULTS:
+: ("Never git push *--force* to *main*" "Never git push --force to *main*")
+
+We left ~verbatim~ alone, so that there's still a way to write a star and mean it.
+
 * Whole messages: lists, and telling the kids
 :PROPERTIES:
 :CUSTOM_ID: down
@@ -753,9 +792,8 @@ are keywords; and every clause may use them.
 
 #+begin_src emacs-lisp
 ;; slack-message : Document → (depth : ℕ) → (plist :text String :notes (List String))
-(org-definterpreter slack-message (&key (depth 0))
+(org-definterpreter slack-message (&key (depth 0) &inherits slack-with-notes)
   "Reads paragraphs, nested lists, and tables of Org as a Slack message."
-  (:inherits slack-with-notes)
   ((org-data section plain-list) (_) (kids))
   (paragraph (p) (org-interpret-join (interpret (my/pieces (org-interpret-raw p))) '(:text "\n")))
   (table     (o) (list :text (format "```\n%s\n```\n" (org-interpret-raw o))))
@@ -898,9 +936,8 @@ Say that every task should mention whom it's waiting on, and what the whole effo
 
 #+begin_src emacs-lisp
 ;; waiting : Document → (parent effort : String) → (plist :tasks (List Task))
-(org-definterpreter waiting (&key parent effort)
+(org-definterpreter waiting (&key parent effort &inherits org-outline)
   "Reads nested items as :tasks, each (TASK :for PARENT :within EFFORT)."
-  (:inherits org-outline)
   (plain-list (_) (kids))
   (item (_)
     (let ((me (string-trim (item-text))))
@@ -937,7 +974,7 @@ the fingers is caught, rather than quietly ignored:
 #+RESULTS:
 : "waiting: keyword argument :efort not one of (:parent :effort)"
 
-(As that shows, we may also hand it arguments from the outside. And ~:inherits org-outline~ handles the dull parts of a document, such as comments and drawers.)
+(As that shows, we may also hand it arguments from the outside. And ~&inherits org-outline~ handles the dull parts of a document, such as comments and drawers.)
 
 * Up, down, and staying put
 :PROPERTIES:
@@ -1035,8 +1072,8 @@ friend's handwriting.
 | ~((code verbatim) (c) …)~            | One clause for both                                              |
 | ~(t (_) …)~                          | What anything else means                                         |
 | ~("due" (day) …)~                    | What a line =#+due: DAY= means                                     |
-| ~(:returns :text string)~            | A meaning's labels, and their types; any other is an error      |
-| ~(:inherits slack)~                  | For the rest, do as ~slack~ does                                   |
+| ~(&returns :text string)~            | A meaning's labels, and their types; any other is an error      |
+| ~(&inherits slack)~                  | For the rest, do as ~slack~ does                                   |
 | ~(kids)~                             | Recursion: the joined meaning of our child nodes                 |
 | ~(org-interpret-join M N)~           | Two meanings as one: strings glued, lists appended               |
 | ~(interpret X :depth 1)~, ~(kids :depth 1)~ | The meaning of ~X~, or of our kids, with ~depth~ as 1              |
@@ -1053,7 +1090,7 @@ friend's handwriting.
 1. *Headings.* Let a heading be a bold line of its own. /Hint:/ in ~slack-message~, a ~headline~ piece ~h~ has its text at
    ~(org-element-property :raw-value h)~.
 2. *Links, gathered.* Let each link show only its words, and have the addresses follow the message. Is that something
-   going up, or coming down? (A new label needs a new ~:returns~.)
+   going up, or coming down? (A new label needs a new ~&returns~.)
 3. *Slack's API.* A bot must write links as =<address|words>=. Make a ~slack-bot~, which inherits all else.
 4. *How long is it?* Write ~my/word-count~, which counts neither markup, nor addresses, nor footnotes. /Hint:/ we have most
    of it already.
