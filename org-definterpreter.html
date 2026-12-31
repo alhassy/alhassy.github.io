@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2026-12-31 Thu 16:41 -->
+<!-- 2026-12-31 Thu 17:56 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Org-aware functions, without regular expressions</title>
@@ -361,7 +361,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <div>
 <h1 class="post-title">Org-aware functions, without regular expressions</h1>
 <p class="standfirst">We want our Org notes in Slack, and regular expressions mangle them. So we let Org do the reading, and only say what each piece means: ten lines, and not one regexp.</p>
-<p class="article-meta"><time>31 Dec 2026</time> · 20 min read · <a class="tag-link" href="https://alhassy.com/tag-emacs.html">emacs</a> <a class="tag-link" href="https://alhassy.com/tag-lisp.html">lisp</a> <a class="tag-link" href="https://alhassy.com/tag-org.html">org</a></p>
+<p class="article-meta"><time>31 Dec 2026</time> · 21 min read · <a class="tag-link" href="https://alhassy.com/tag-emacs.html">emacs</a> <a class="tag-link" href="https://alhassy.com/tag-lisp.html">lisp</a> <a class="tag-link" href="https://alhassy.com/tag-org.html">org</a></p>
 </div>
 <center class="post-image"><a href="https://alhassy.com/emacs-birthday-present.png"><img src="https://alhassy.com/emacs-birthday-present.png" alt="Article image" style="border: 1px solid #ddd;" width="350" height="350" align="top"/></a></center>
 </header>
@@ -402,7 +402,11 @@ document.addEventListener('DOMContentLoaded', () => {
 <li><a href="#inheritance-may-surprise">10.1. Inheritance may surprise us, too</a></li>
 </ul>
 </li>
-<li><a href="#just-the-words">11. Good company, revisited: just the words</a></li>
+<li><a href="#just-the-words">11. Good company, revisited: just the words</a>
+<ul>
+<li><a href="#markup-within-code">11.1. Markup within code</a></li>
+</ul>
+</li>
 <li><a href="#down">12. Whole messages: lists, and telling the kids</a>
 <ul>
 <li><a href="#list-or-heading">12.1. Is it a list, or a heading?</a></li>
@@ -611,7 +615,45 @@ Here is Org, cutting a sentence into pieces. No slashes were harmed.
 
 <p>
 Something bold, plain text, a link, more text, code, and text. That's just how <i>we</i> would read it. What remains is to say
-what each means, and that is what <code>org-definterpreter</code> is for.
+what each means, and that is what <abbr class="tooltip" tabindex="0">org-definterpreter<template><pre>Defines interpreter NAME, whose CLAUSES say what each Org construct means, for ‘org-interpret’ to consult.
+
+ARGLIST is as for ‘cl-defun’, such as () or (&amp;key (depth 0) parent &amp;inherits PARENT &amp;returns :text string), each part
+optional.  DOCSTRING says what NAME is for.
+
++ &amp;key: all CLAUSES see these.  A construct gets what the one about it got, bar what that changes, as by (kids :depth 1);
+  else its default.  A keyword that neither NAME nor any interpreter it inherits takes is an error.
++ &amp;inherits PARENT, an interpreter, has it read whatever NAME has no clause for; what neither mentions is for NAME’s t,
+  else PARENT’s, else an error, rather than lost in silence.  ‘org-interpreter-clauses’ lists who, of all those, says what.
++ &amp;returns KEY TYPE … says what a meaning may have, each TYPE as for ‘cl-typep’, or (list TYPE), or (plist KEY TYPE …);
+  e.g., &amp;returns :text string :notes (list string).  All else is an error, naming the construct that so means.  Its heirs
+  return those too, and any that they declare.  Sans it, a meaning may be any plist.
+
+Each clause is (TYPE (OBJECT) BODY…), or ((TYPE…) (OBJECT) BODY…): BODY gives, as a plist, the meaning of an OBJECT of
+that ‘org-element’ TYPE, such as bold; plain-text is a string; results, whatever is beneath a #+RESULTS: line; and t,
+any type sans a clause of its own.  A TYPE that is a string is a directive’s name, regardless of case: ("node" (ARGS)
+BODY…) reads #+node: ARGS, and a second parameter is the name, for a clause of several.  Within BODY,
+
++ (kids) is the joined meaning of what OBJECT holds, read only if asked; or, if it holds no pieces yet shows a string, as
+  ~code~, an entity, or a bare link does, of that string, as plain-text.  (kids :KEY VALUE …) reads it with those
+  keyword arguments, and any that OBJECT itself got;
++ (interpret DATA :KEY VALUE …) is likewise the meaning of DATA, when that’s not all that OBJECT holds;
++ (inherited) is what PARENT means by OBJECT, whose ‘kids’ are still read by NAME;
++ (payload WANTED) takes, and returns, the element right after OBJECT, if of that type, or satisfying that predicate;
+  else nil.  What is taken is read no more;
++ (payloads WANTED) is likewise a list of all those right after OBJECT; and,
++ for a list item, (item-text) is its own text, as typed, and (item-body) the elements that follow it, for ‘interpret’.
+  Its text is the paragraph it opens with; or, by (item-text TYPE) and (item-body TYPE), all before its first TYPE.
+
+  (org-definterpreter outline (&amp;key (depth 1) &amp;inherits org-outline)
+    "Reads nested lists as numbered depths, and #+rows: as how many rows its table has."
+    (plain-list (_) (kids))
+    ("rows" (title) (list :text (format "%s: %d " title (length (org-element-contents (payload ’table))))))
+    (paragraph (p) (list :text (org-interpret-raw p)))
+    (item (_) (org-interpret-join (list :text (format "%s " depth)) (kids :depth (1+ depth)))))
+
+  (org-interpret-org ’outline "#+rows: Teas\n| green |\n+ a\n  + b")  ⇒  (:text "Teas: 1 1 a2 b")
+
+(fn NAME ARGLIST DOCSTRING &amp;rest CLAUSES)</pre></template></abbr> is for.
 </p>
 
 <p>
@@ -1071,8 +1113,28 @@ These hold only data:
 </div>
 
 <p>
-A link is in there twice, as it may have words or not. And links such as <code>red:PIECE</code> are links like any other, whose <code>:type</code>
-is <code>"red"</code>.
+A link is in there twice, as it may have words or not. Its <code>:type</code> says what sort of address it has, and its <code>:path</code> is the rest:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<pre class="example">
+We type                    Org reads                              Leads to
+[[https://ADDRESS]]        (link :type "https" :path "//ADDRESS") that page
+[[NAME]]                   (link :type "fuzzy" :path "NAME")      wherever we typed &lt;&lt;NAME&gt;&gt;
+[[#ID]]                    (link :type "custom-id" :path "ID")    the heading whose :CUSTOM_ID: is ID
+red:WORD                   (link :type "red" :path "WORD")        nowhere: it colours WORD
+</pre>
+</div>
+
+<p>
+So <code>[[NAME]]</code> and <code>&lt;&lt;NAME&gt;&gt;</code> are a pair, a <code>link</code> and its <code>target</code>. It's “fuzzy” since, if there's no such target, Org settles for
+whatever has that <code>#+name:</code>, else for a heading of that title.
+</p>
+
+<p>
+And <code>code</code> holds only data, even in <code>~so *very* bold~</code>: to Org, those are mere stars. If you've seen bold code on these pages,
+that's <a href="https://alhassy.com/org-special-block-extras">org-special-block-extras</a> reading the <code>:value</code> once more, when <code>org-code-honours-markup</code> is on. We can do that too, and <a href="#markup-within-code">we shall</a>.
 </p>
 </div>
 </div>
@@ -1103,12 +1165,23 @@ a whole document           (org-data PART…)                        its heading
   :NAME: … :END:           (drawer :drawer-name NAME PART…)
   [fn:NAME] PART…          (footnote-definition :label NAME PART…)
 
-  #+begin_src LANG         (src-block :language LANG :value TEXT)
+  #+begin_src python       (src-block :language "python" :value TEXT)
   #+begin_example          (example-block :value TEXT)
   #+begin_quote            (quote-block PART…)
   #+begin_NAME             (special-block :type NAME PART…)        for any other name, such as graph
 </pre>
 </div>
+
+<p>
+A quote is a <code>quote-block</code>, not a <code>special-block</code> of type "quote", and likewise for <code>src-block</code>: to Org these are separate kinds, since
+a quote holds paragraphs, whereas code holds a mere string. To treat several alike, name them in one clause:
+<code>((special-block quote-block center-block) (_) (kids))</code>.
+</p>
+
+<p>
+A heading's title is a property, not one of its parts, and so <code>(kids)</code> is only what's beneath it; for the title, ask for
+<code>(org-element-property :raw-value h)</code>.
+</p>
 
 <p>
 For all of Org's names, see the values of <code>org-element-all-objects</code> and <code>org-element-all-elements</code>. We add only two of our
@@ -1311,7 +1384,8 @@ It knows nothing of Org: it only ever sees <i>meanings</i>. Being Org-aware is t
 <h2 id="code-and-links"><span class="section-number-2">7.</span> <a href="#code-and-links">Code, links, and our wish from the start</a></h2>
 <div class="outline-text-2" id="text-code-and-links">
 <p>
-Code has no kids, since Org doesn't look for markup inside it; its text is its <code>:value</code>. Likewise, a link knows its
+Code holds no pieces, since Org itself doesn't look for markup inside it; its text is its <code>:value</code>. (Its <code>(kids)</code> would be that same
+text, read by our <code>plain-text</code> clause.) Likewise, a link knows its
 address by <code>:raw-link</code>.
 </p>
 
@@ -1319,9 +1393,8 @@ address by <code>:raw-link</code>.
 <button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
 <div class="org-src-container">
 <pre class="src src-emacs-lisp"><span style="color: #8D8D84;">;; </span><span style="color: #A0A1A7; font-style: italic;">slack : Sentence &#8594; (plist :text String)
-</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> slack <span style="color: #7388D6;">()</span>
+</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> slack <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;returns</span> <span style="color: #006FE0;">:text</span> string<span style="color: #7388D6;">)</span>
   <span style="color: #036A07;">"Reads Org as Slack's markup."</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:returns</span> <span style="color: #006FE0;">:text</span> string<span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>plain-text      <span style="color: #909183;">(</span>s<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>list <span style="color: #006FE0;">:text</span> s<span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>bold            <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>org-interpret-join '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"*"</span><span style="color: #709870;">)</span> <span style="color: #709870;">(</span>kids<span style="color: #709870;">)</span> '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"*"</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>italic          <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>org-interpret-join '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"_"</span><span style="color: #709870;">)</span> <span style="color: #709870;">(</span>kids<span style="color: #709870;">)</span> '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"_"</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
@@ -1362,7 +1435,7 @@ short, and has not one regular expression.
 </p>
 
 <p>
-(Now that we're sure of what it returns, we say so to Lisp as well, by <code>:returns</code>; more on that <a href="#types-that-are-checked">below</a>.)
+(Now that we're sure of what it returns, we say so to Lisp as well, by <code>&amp;returns</code>; more on that <a href="#types-that-are-checked">below</a>.)
 </p>
 
 <p>
@@ -1410,10 +1483,8 @@ own. As for the rest of the table, we're happy with it, so we <i>inherit</i> it.
 <button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
 <div class="org-src-container">
 <pre class="src src-emacs-lisp"><span style="color: #8D8D84;">;; </span><span style="color: #A0A1A7; font-style: italic;">slack-with-notes : Sentence &#8594; (plist :text String :notes (List String))
-</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> slack-with-notes <span style="color: #7388D6;">()</span>
+</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> slack-with-notes <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;inherits</span> slack <span style="color: #6434A3;">&amp;returns</span> <span style="color: #006FE0;">:notes</span> <span style="color: #909183;">(</span>list string<span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
   <span style="color: #036A07;">"Reads Org as Slack's markup, its footnotes gathered as :notes."</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:inherits</span> slack<span style="color: #7388D6;">)</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:returns</span> <span style="color: #006FE0;">:notes</span> list<span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>footnote-reference <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>list <span style="color: #006FE0;">:notes</span> <span style="color: #709870;">(</span>list <span style="color: #907373;">(</span>plist-get <span style="color: #6276BA;">(</span>kids<span style="color: #6276BA;">)</span> <span style="color: #006FE0;">:text</span><span style="color: #907373;">)</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span><span style="color: #707183;">)</span>
 
 <span style="color: #707183;">(</span>org-interpret 'slack-with-notes <span style="color: #7388D6;">(</span>my/pieces <span style="color: #0E700E;">"*Fixed /the build[fn::Thanks to Ada!]/ today*, at last[fn::It was a typo.]"</span><span style="color: #7388D6;">)</span><span style="color: #707183;">)</span>
@@ -1679,20 +1750,18 @@ return a mere string:
 
 <p>
 That is always caught. For the rest, a comment such as <code>Sentence → (plist :text String)</code> helps us, but Lisp ignores it. So
-we tell Lisp, too, by a clause <code>(:returns :text string)</code>. Now a misspelt label is caught, and so is a value of the wrong kind:
+we tell Lisp, too, among the arguments: <code>&amp;returns :text string</code>. Now a misspelt label is caught, and so is a value of the wrong kind:
 </p>
 
 <div class="osbe-copy" style="position: relative;">
 <button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
 <div class="org-src-container">
-<pre class="src src-emacs-lisp"><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> misspelt <span style="color: #7388D6;">()</span>
+<pre class="src src-emacs-lisp"><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> misspelt <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;inherits</span> slack<span style="color: #7388D6;">)</span>
   <span style="color: #036A07;">"Reads bold, with a slip of the fingers."</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:inherits</span> slack<span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>bold <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>list <span style="color: #006FE0;">:txt</span> <span style="color: #0E700E;">"tea"</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span><span style="color: #707183;">)</span>
 
-<span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> mistyped <span style="color: #7388D6;">()</span>
+<span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> mistyped <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;inherits</span> slack-with-notes<span style="color: #7388D6;">)</span>
   <span style="color: #036A07;">"Reads a footnote as a string, yet notes are a list."</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:inherits</span> slack-with-notes<span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>footnote-reference <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>list <span style="color: #006FE0;">:notes</span> <span style="color: #0E700E;">"tea"</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span><span style="color: #707183;">)</span>
 
 <span style="color: #707183;">(</span>mapcar <span style="color: #7388D6;">(</span><span style="color: #0000FF;">lambda</span> <span style="color: #909183;">(</span>name<span style="color: #909183;">)</span> <span style="color: #909183;">(</span><span style="color: #0000FF;">condition-case</span> problem <span style="color: #709870;">(</span>org-interpret name <span style="color: #907373;">(</span>my/pieces <span style="color: #0E700E;">"*Green* tea[fn::hot]"</span><span style="color: #907373;">)</span><span style="color: #709870;">)</span>
@@ -1702,20 +1771,21 @@ we tell Lisp, too, by a clause <code>(:returns :text string)</code>. Now a missp
 </div>
 
 <pre class="example">
-("misspelt: the meaning of a bold, as in “*Green*”, has an unknown key, :txt; misspelt returns (:text string)" "mistyped: the meaning of a footnote reference, as in “[fn::hot]”, has as its :notes \"tea\", which is no list; mistyped returns (:notes list :text string)")
+("misspelt: the meaning of a bold, as in “*Green*”, has an unknown key, :txt; misspelt returns (:text string)" "mistyped: the meaning of a footnote reference, as in “[fn::hot]”, has as its :notes \"tea\", which is no (list string); mistyped returns (:notes (list string) :text string)")
 </pre>
 
 
 </div>
 
 <pre class="example">
-("misspelt: the meaning of a bold, as in “*Green*”, has an unknown key, :txt; misspelt returns (:text string)" "mistyped: the meaning of a footnote reference, as in “[fn::hot]”, has as its :notes \"tea\", which is no list; mistyped returns (:notes list :text string)")
+("misspelt: the meaning of a bold, as in “*Green*”, has an unknown key, :txt; misspelt returns (:text string)" "mistyped: the meaning of a footnote reference, as in “[fn::hot]”, has as its :notes \"tea\", which is no (list string); mistyped returns (:notes (list string) :text string)")
 </pre>
 
 
 <p>
 Whoever inherits <code>slack</code> returns what it does; if they've more to say, as <code>slack-with-notes</code> had, they declare just that. The
-types are those of <code>cl-typep</code>: <code>string</code>, <code>list</code>, <code>integer</code>, <code>(member t)</code> for a flag, and so on. And <code>nil</code> is always fine, as it says
+types are those of <code>cl-typep</code>: <code>string</code>, <code>integer</code>, <code>(member t)</code> for a flag, and so on. They nest, too: <code>(list string)</code>, or even
+<code>(list (plist :x string :y integer))</code>. And <code>nil</code> is always fine, as it says
 nothing.
 </p>
 
@@ -1748,9 +1818,8 @@ markers. So that is all we say:
 <button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
 <div class="org-src-container">
 <pre class="src src-emacs-lisp"><span style="color: #8D8D84;">;; </span><span style="color: #A0A1A7; font-style: italic;">github : Sentence &#8594; (plist :text String :notes (List String))
-</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> github <span style="color: #7388D6;">()</span>
+</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> github <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;inherits</span> slack-with-notes<span style="color: #7388D6;">)</span>
   <span style="color: #036A07;">"Reads Org as GitHub's markup, which is nearly Slack's."</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:inherits</span> slack-with-notes<span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>bold           <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>org-interpret-join '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"**"</span><span style="color: #709870;">)</span> <span style="color: #709870;">(</span>kids<span style="color: #709870;">)</span> '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"**"</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>strike-through <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>org-interpret-join '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"~~"</span><span style="color: #709870;">)</span> <span style="color: #709870;">(</span>kids<span style="color: #709870;">)</span> '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"~~"</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span><span style="color: #707183;">)</span>
 
@@ -1970,6 +2039,44 @@ For the mode line, Org even has a place to put it:
 <b>Try it:</b> a link sans a description, <code>[[https://orgmode.org]]</code>, has no kids, so its meaning is empty. Teach <code>words</code> better.
 </p>
 </div>
+<div id="outline-container-markup-within-code" class="outline-3">
+<h3 id="markup-within-code"><span class="section-number-3">11.1.</span> <a href="#markup-within-code">Markup within code</a></h3>
+<div class="outline-text-3" id="text-markup-within-code">
+<p>
+What are the words of <code>~git push *--force*~</code>? Org sees no bold there, only a <code>:value</code> with stars in it. But a string is
+something we know how to parse! So we parse it, and <code>interpret</code> the pieces, just as <code>(kids)</code> would have, had there been any.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-emacs-lisp"><span style="color: #8D8D84;">;; </span><span style="color: #A0A1A7; font-style: italic;">words-in-code : Sentence &#8594; (plist :text String)
+</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> words-in-code <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;inherits</span> words<span style="color: #7388D6;">)</span>
+  <span style="color: #036A07;">"Reads Org as its words alone, code's markup included."</span>
+  <span style="color: #7388D6;">(</span>code <span style="color: #909183;">(</span>c<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>interpret <span style="color: #709870;">(</span>my/pieces <span style="color: #907373;">(</span>org-element-property <span style="color: #006FE0;">:value</span> c<span style="color: #907373;">)</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span><span style="color: #707183;">)</span>
+
+<span style="color: #707183;">(</span>mapcar <span style="color: #7388D6;">(</span><span style="color: #0000FF;">lambda</span> <span style="color: #909183;">(</span>name<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>plist-get <span style="color: #709870;">(</span>org-interpret name <span style="color: #907373;">(</span>my/pieces <span style="color: #0E700E;">"Never ~git push *--force*~ to =*main*="</span><span style="color: #907373;">)</span><span style="color: #709870;">)</span> <span style="color: #006FE0;">:text</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
+        '<span style="color: #7388D6;">(</span>words words-in-code<span style="color: #7388D6;">)</span><span style="color: #707183;">)</span>
+</pre>
+</div>
+
+<pre class="example">
+("Never git push *--force* to *main*" "Never git push --force to *main*")
+</pre>
+
+
+</div>
+
+<pre class="example">
+("Never git push *--force* to *main*" "Never git push --force to *main*")
+</pre>
+
+
+<p>
+We left <code>verbatim</code> alone, so that there's still a way to write a star and mean it.
+</p>
+</div>
+</div>
 </div>
 <div id="outline-container-down" class="outline-2">
 <h2 id="down"><span class="section-number-2">12.</span> <a href="#down">Whole messages: lists, and telling the kids</a></h2>
@@ -2001,9 +2108,8 @@ are keywords; and every clause may use them.
 <button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
 <div class="org-src-container">
 <pre class="src src-emacs-lisp"><span style="color: #8D8D84;">;; </span><span style="color: #A0A1A7; font-style: italic;">slack-message : Document &#8594; (depth : &#8469;) &#8594; (plist :text String :notes (List String))
-</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> slack-message <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;key</span> <span style="color: #909183;">(</span>depth <span style="color: #DA3B01;">0</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
+</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> slack-message <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;key</span> <span style="color: #909183;">(</span>depth <span style="color: #DA3B01;">0</span><span style="color: #909183;">)</span> <span style="color: #6434A3;">&amp;inherits</span> slack-with-notes<span style="color: #7388D6;">)</span>
   <span style="color: #036A07;">"Reads paragraphs, nested lists, and tables of Org as a Slack message."</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:inherits</span> slack-with-notes<span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span><span style="color: #909183;">(</span>org-data section plain-list<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>kids<span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>paragraph <span style="color: #909183;">(</span>p<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>org-interpret-join <span style="color: #709870;">(</span>interpret <span style="color: #907373;">(</span>my/pieces <span style="color: #6276BA;">(</span>org-interpret-raw p<span style="color: #6276BA;">)</span><span style="color: #907373;">)</span><span style="color: #709870;">)</span> '<span style="color: #709870;">(</span><span style="color: #006FE0;">:text</span> <span style="color: #0E700E;">"\n"</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>table     <span style="color: #909183;">(</span>o<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>list <span style="color: #006FE0;">:text</span> <span style="color: #709870;">(</span>format <span style="color: #0E700E;">"```\n%s\n```\n"</span> <span style="color: #907373;">(</span>org-interpret-raw o<span style="color: #907373;">)</span><span style="color: #709870;">)</span><span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
@@ -2522,9 +2628,8 @@ Say that every task should mention whom it's waiting on, and what the whole effo
 <button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
 <div class="org-src-container">
 <pre class="src src-emacs-lisp"><span style="color: #8D8D84;">;; </span><span style="color: #A0A1A7; font-style: italic;">waiting : Document &#8594; (parent effort : String) &#8594; (plist :tasks (List Task))
-</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> waiting <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;key</span> parent effort<span style="color: #7388D6;">)</span>
+</span><span style="color: #707183;">(</span><span style="color: #0000FF;">org-definterpreter</span> waiting <span style="color: #7388D6;">(</span><span style="color: #6434A3;">&amp;key</span> parent effort <span style="color: #6434A3;">&amp;inherits</span> org-outline<span style="color: #7388D6;">)</span>
   <span style="color: #036A07;">"Reads nested items as :tasks, each (TASK :for PARENT :within EFFORT)."</span>
-  <span style="color: #7388D6;">(</span><span style="color: #006FE0;">:inherits</span> org-outline<span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>plain-list <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span> <span style="color: #909183;">(</span>kids<span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
   <span style="color: #7388D6;">(</span>item <span style="color: #909183;">(</span>_<span style="color: #909183;">)</span>
     <span style="color: #909183;">(</span><span style="color: #0000FF;">let</span> <span style="color: #709870;">(</span><span style="color: #907373;">(</span>me <span style="color: #6276BA;">(</span>string-trim <span style="color: #858580;">(</span>item-text<span style="color: #858580;">)</span><span style="color: #6276BA;">)</span><span style="color: #907373;">)</span><span style="color: #709870;">)</span>
@@ -2588,7 +2693,7 @@ the fingers is caught, rather than quietly ignored:
 
 
 <p>
-(As that shows, we may also hand it arguments from the outside. And <code>:inherits org-outline</code> handles the dull parts of a document, such as comments and drawers.)
+(As that shows, we may also hand it arguments from the outside. And <code>&amp;inherits org-outline</code> handles the dull parts of a document, such as comments and drawers.)
 </p>
 </div>
 </div>
@@ -2798,12 +2903,12 @@ friend's handwriting.
 </tr>
 
 <tr>
-<td class="org-left"><code>(:returns :text string)</code></td>
+<td class="org-left"><code>(&amp;returns :text string)</code></td>
 <td class="org-left">A meaning's labels, and their types; any other is an error</td>
 </tr>
 
 <tr>
-<td class="org-left"><code>(:inherits slack)</code></td>
+<td class="org-left"><code>(&amp;inherits slack)</code></td>
 <td class="org-left">For the rest, do as <code>slack</code> does</td>
 </tr>
 
@@ -2852,7 +2957,7 @@ friend's handwriting.
 <li><b>Headings.</b> Let a heading be a bold line of its own. <i>Hint:</i> in <code>slack-message</code>, a <code>headline</code> piece <code>h</code> has its text at
 <code>(org-element-property :raw-value h)</code>.</li>
 <li><b>Links, gathered.</b> Let each link show only its words, and have the addresses follow the message. Is that something
-going up, or coming down? (A new label needs a new <code>:returns</code>.)</li>
+going up, or coming down? (A new label needs a new <code>&amp;returns</code>.)</li>
 <li><b>Slack's API.</b> A bot must write links as <code>&lt;address|words&gt;</code>. Make a <code>slack-bot</code>, which inherits all else.</li>
 <li><b>How long is it?</b> Write <code>my/word-count</code>, which counts neither markup, nor addresses, nor footnotes. <i>Hint:</i> we have most
 of it already.</li>
