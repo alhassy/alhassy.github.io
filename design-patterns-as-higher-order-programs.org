@@ -1,0 +1,424 @@
+#+title: Design Patterns \\ as Higher-Order Programs
+#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+#+date: November 5, 2018
+#+modified: 2018-11-05
+#+filetags: haskell java types cheat-sheet
+#+description: The iterator, composite, visitor, and builder patterns take chapters to explain, yet each is a line or two of Haskell.
+#+description: Notes from a seminar that I gave in 2018 on a paper of Jeremy Gibbons, with all of the code, and the pop quiz.
+
+#+pdf: cheat-sheet
+
+# One source, two looks: HTML, by this blog; and a landscape PDF, by ~/ox-cheat-sheet/ox-cheat-sheet.el, or C-c C-e K O.
+# Sections tagged :web: are for the page alone.
+#+options: d:nil tags:nil
+#+cheatsheet_url: https://alhassy.com/design-patterns-as-higher-order-programs
+#+latex_header: \newunicodechar{⇒}{\ensuremath{\Rightarrow}}
+
+* Opening                                                       :web:ignore:
+:PROPERTIES:
+:CUSTOM_ID: opening
+:END:
+
+#+begin_center
+badge:PDF|2-page_cheat_sheet|success|https://alhassy.com/design-patterns-as-higher-order-programs.pdf|read-the-docs
+#+end_center
+
+In 2018, I gave a seminar on Jeremy Gibbons' lovely paper, [[http://www.cs.ox.ac.uk/jeremy.gibbons/publications/hodgp.pdf][Design Patterns as Higher-Order Datatype-Generic Programs]]. This is my handout, with all of the code that went along with it.
+It also comes as a [[https://alhassy.com/design-patterns-as-higher-order-programs.pdf][2-page PDF]]. My audience had a [[#pop-quiz][pop quiz]], to ensure that they were paying attention; now it's your turn!
+
+In what follows, ~e -- ⇒ v~ means that ~e~ has the value ~v~.
+
+* The idea
+:PROPERTIES:
+:CUSTOM_ID: the-idea
+:END:
+
+A /design pattern/ is a solution to a problem that keeps coming up. Books describe patterns in prose and pictures, and each time, we write the code anew. Why isn't a pattern a piece of code, to be written once and then used?
+
+*Since most languages can't say it.* We'd need to leave two things open:
+
++ Higher-order :: Which /code/ is run at each step; so, functions take functions.
++ Datatype-generic :: What /shape/ the data has: lists, trees, …; so, functions take type constructors.
+
+With both, four famous patterns are but a line or two each.
+
+| Pattern   | What it's for                                 | As a function        |
+|-----------+-----------------------------------------------+----------------------|
+| Composite | Treat a thing, and a group of things, alike   | The type ~Fix~         |
+| Iterator  | Go through the items, whatever holds them     | ~mapAll~, ~contents~     |
+| Visitor   | Work on a structure, going by its shape       | ~fold~                 |
+| Builder   | Make a structure, a part at a time            | ~unfold~               |
+
+* A story of three cafés
+:PROPERTIES:
+:CUSTOM_ID: a-story-of-three-cafes
+:END:
+
+A pancake house and a diner merge, and we're to print their menus. This is from /Head First Design Patterns/.
+
+1. One keeps its menu in an array, the other in a hashmap. So we write two loops. If instead each gives us an *iterator*, then one loop does for both. /Program to an interface, not to an implementation!/
+
+2. A third café joins, whose menu has a dessert menu /within/ it. Now we need menus and items to be treated alike, however deeply they're nested: a tree, by the *composite* pattern.
+
+3. The deeper an item is, the more it should cost. An iterator only gives us one item after another, and has forgotten how deep each was. To go by the tree's shape, we need the *visitor* pattern.
+
+4. Finally, the menus themselves are put together bit by bit, as the cafés tell us what they serve: the *builder* pattern.
+
+* Data's shape determines the program's
+:PROPERTIES:
+:CUSTOM_ID: datas-shape-determines-the-programs
+:END:
+
+A list is empty, or an item along with /a list/. A tree is an item along with some /trees/. Take out the part that refers to itself, and we're left with a *shape*, ~s~, of items ~a~ and whatever ~b~ may be in the recursive spots:
+
+#+begin_src haskell
+data ListShape a b = Nil | Cons a b
+data TreeShape a b = Node a [b]
+#+end_src
+
+To get the recursion back, we put the thing itself in those spots. This one line is the *composite* pattern:
+
+#+begin_src haskell
+data Fix s a = In (s a (Fix s a))
+
+type List = Fix ListShape
+type Tree = Fix TreeShape
+#+end_src
+
+We ask one thing of a shape: that we can get at its items, and at its recursive spots, to change them. Such a shape is called a *bifunctor*.
+
+#+begin_src haskell
+class Bifunctor s where
+  bimap :: (a -> c) -> (b -> d) -> s a b -> s c d
+
+instance Bifunctor ListShape where
+  bimap f g Nil        = Nil
+  bimap f g (Cons a b) = Cons (f a) (g b)
+
+instance Bifunctor TreeShape where
+  bimap f g (Node a bs) = Node (f a) (map g bs)
+#+end_src
+
+* The patterns
+:PROPERTIES:
+:CUSTOM_ID: the-patterns
+:END:
+
+The following are written /once/, and work for lists, trees, and any other shape ~s~.
+
+#+begin_src haskell
+mapAll :: Bifunctor s => (a -> b) -> Fix s a -> Fix s b
+mapAll f (In x) = In (bimap f (mapAll f) x)
+
+fold :: Bifunctor s => (s a b -> b) -> Fix s a -> b
+fold f (In x) = f (bimap id (fold f) x)
+
+unfold :: Bifunctor s => (b -> s a b) -> b -> Fix s a
+unfold f b = In (bimap id (unfold f) (f b))
+#+end_src
+
+To use them, here's a menu, with a menu in it, with a menu in it:
+
+#+begin_src haskell
+node :: a -> [Tree a] -> Tree a
+node a kids = In (Node a kids)
+
+menu :: Tree String
+menu = node "Menu" [ node "Pancakes" []
+                   , node "Lunch" [ node "Soup" []
+                                  , node "Desserts" [ node "Cake" [] ]]]
+#+end_src
+
+** Iterator
+:PROPERTIES:
+:CUSTOM_ID: iterator
+:END:
+
++ Iterator :: There are two kinds. An /internal/ one is given a function, and runs it on each item: that's ~mapAll~. An /external/ one hands us the items, one by one: that's a list, and in a lazy language it's made only as we ask for more.
+
+#+begin_src haskell
+contents :: Tree a -> [a]
+contents = fold (\(Node a rest) -> a : concat rest)
+#+end_src
+
+#+begin_src haskell
+contents menu
+  -- ⇒ ["Menu","Pancakes","Lunch","Soup","Desserts","Cake"]
+contents (mapAll length menu)
+  -- ⇒ [4,8,5,4,8,4]
+#+end_src
+
+** Visitor
+:PROPERTIES:
+:CUSTOM_ID: visitor
+:END:
+
++ Visitor :: Say what to do at each kind of node, and ~fold~ does the walking. Here, the result for a node is a /function/ of its depth, so that we may charge a dollar for each menu that one has to open.
+
+#+begin_src haskell
+prices :: Tree String -> [(String, Int)]
+prices t = fold visit t 0
+  where visit (Node item rest) depth =
+          (item, depth) : concat [r (depth + 1) | r <- rest]
+#+end_src
+
+#+begin_src haskell
+drop 3 (prices menu)
+  -- ⇒ [("Soup",2),("Desserts",2),("Cake",3)]
+#+end_src
+
+** Builder
+:PROPERTIES:
+:CUSTOM_ID: builder
+:END:
+
++ Builder :: From a seed, say what the next node is, and with which seeds to carry on; ~unfold~ puts it all together.
+
+#+begin_src haskell
+countdown :: Int -> List Int
+countdown = unfold (\n -> if n == 0 then Nil else Cons n (n - 1))
+
+total :: List Int -> Int
+total = fold add
+  where add Nil          = 0
+        add (Cons n sum) = n + sum
+#+end_src
+
+#+begin_src haskell
+total (countdown 4)
+  -- ⇒ 10
+#+end_src
+
+Notice that ~fold~ and ~unfold~ are each other's mirror image. And if a structure is only built to be visited, we needn't build it at all:
+
+#+begin_src haskell
+hylo :: Bifunctor s => (b -> s a b) -> (s a c -> c) -> b -> c
+hylo build visit = visit . bimap id (hylo build visit) . build
+#+end_src
+
+* Pop quiz                                                             :web:
+:PROPERTIES:
+:CUSTOM_ID: pop-quiz
+:END:
+
+#+begin_details Were you paying attention?
+*Define the following terms.*
+
+1. Design pattern
+2. Higher-order
+3. Datatype-generic
+
+*Iterators.* Given the following,
+
+#+begin_src java
+interface Iterator<T> {
+  boolean hasNext();  // Are there more elements to iterate over?
+  T       next();     // Actually obtain the next element of type T.
+}
+#+end_src
+
+implement a method to process all of the elements:
+
+#+begin_src java
+default void iterate(Consumer<T> consumer) {
+  // ???
+}
+#+end_src
+
+*Either.* This is Java for “an ~A~ or a ~B~”:
+
+#+begin_src java
+class Either<A, B> {
+  private A left;
+  private B right;
+
+  private static enum Location { LEFT, RIGHT }
+  private Location tag;
+
+  public <R> R match(Function<A, R> f, Function<B, R> g) {
+    return tag == Location.LEFT ? f.apply(left) : g.apply(right);
+  }
+}
+#+end_src
+
+Implement an iterator for it. /Hint:/ The methods can be a line or two each ;-)
+
+#+begin_src java
+class EitherIterator<T> implements Iterator<T> {
+  // ???
+  public boolean hasNext() { /* ??? */ }
+  public T next() { /* ??? */ }
+}
+#+end_src
+
+The answers to the first question are in [[#the-idea][The idea]], and the other two are answered in the next section. No peeking!
+#+end_details
+
+* The same, in Java                                                    :web:
+:PROPERTIES:
+:CUSTOM_ID: the-same-in-java
+:END:
+
+Java has functions as arguments nowadays, but a type can't be given a /type constructor/, such as our ~s~. The closest that we get isn't of much use, as nothing says that the last two have anything to do with the first four:
+
+#+begin_src java
+interface Bifunctor<A, B, C, D, FromAB, ToCD> {
+  ToCD bimap(FromAB sab, Function<A, C> f, Function<B, D> g);
+}
+#+end_src
+
+So each shape needs an iterator of its own. What they've in common is an interface:
+
+#+begin_src java
+interface Iterator<T> {
+  boolean hasNext();  // Are there more elements to iterate over?
+  T       next();     // Actually obtain the next element of type T.
+
+  // The above is an external iterator: the caller is in charge.
+  // The following makes it an internal one: we're in charge.  Almost like mapAll, but it loses the structure.
+  default void iterate(Consumer<T> consumer) {
+    while (this.hasNext()) consumer.accept(this.next());
+  }
+}
+#+end_src
+
+** An iterator for ~Either~
+:PROPERTIES:
+:CUSTOM_ID: an-iterator-for-either
+:END:
+
+#+begin_src java
+class Either<A, B> {
+  private A left;
+  private B right;
+
+  private static enum Location { LEFT, RIGHT }
+  private Location tag;
+
+  public static <C, D> Either<C, D> left(C c) {
+    Either<C, D> e = new Either<>();
+    e.left = c; e.tag = Location.LEFT;
+    return e;
+  }
+
+  public static <C, D> Either<C, D> right(D d) {
+    Either<C, D> e = new Either<>();
+    e.right = d; e.tag = Location.RIGHT;
+    return e;
+  }
+
+  public <R> R match(Function<A, R> f, Function<B, R> g) {
+    return tag == Location.LEFT ? f.apply(left) : g.apply(right);
+  }
+
+  public <C, D> Either<C, D> bimap(Function<A, C> f, Function<B, D> g) {
+    return tag == Location.LEFT ? left(f.apply(left)) : right(g.apply(right));
+  }
+}
+
+// It has one element, whichever side it's on.
+class EitherIterator<T> implements Iterator<T> {
+  private final Either<T, T> e;
+  private boolean consumed = false;
+
+  public EitherIterator(Either<T, T> e) { this.e = e; }
+  public boolean hasNext() { return !consumed; }
+  public T next() { consumed = true; return e.match(x -> x, x -> x); }
+}
+#+end_src
+
+#+begin_src java
+Either.<Integer, String>left(1728).bimap(n -> n + 1, s -> s).match(n -> "It's " + n, s -> s);  // ⇒ It's 1729
+new EitherIterator<>(Either.<String, String>right("seventeen twenty-nine!")).next();  // ⇒ seventeen twenty-nine!
+#+end_src
+
+** An iterator for trees
+:PROPERTIES:
+:CUSTOM_ID: an-iterator-for-trees
+:END:
+
+In Haskell, going through a tree took one line. Here, we've to keep track of where we are by ourselves, with a stack of what's still to be visited.
+
+#+begin_src java
+class RoseTree<T> {
+  final T value;
+  final List<RoseTree<T>> children;
+
+  @SafeVarargs
+  public RoseTree(T value, RoseTree<T>... children) { this(value, List.of(children)); }
+  public RoseTree(T value, List<RoseTree<T>> children) { this.value = value; this.children = children; }
+
+  public <U> RoseTree<U> map(Function<T, U> f) {
+    return new RoseTree<>(f.apply(value), children.stream().map(c -> c.map(f)).collect(Collectors.toList()));
+  }
+
+  public Iterator<T> iterator() { return new TreeIterator<>(this); }
+}
+
+// Goes over all nodes: each before its children, and those from left to right.
+class TreeIterator<T> implements Iterator<T> {
+  // The trees that are yet to be visited, a list per level; the top is where we are.
+  private final Stack<java.util.Iterator<RoseTree<T>>> unvisited = new Stack<>();
+
+  public TreeIterator(RoseTree<T> t) { unvisited.push(List.of(t).iterator()); }
+
+  public boolean hasNext() {
+    // Discard the levels that we're done with.
+    while (!unvisited.empty() && !unvisited.peek().hasNext()) unvisited.pop();
+    return !unvisited.empty();
+  }
+
+  public T next() {
+    if (!hasNext()) throw new java.util.NoSuchElementException();
+    RoseTree<T> tree = unvisited.peek().next();
+    unvisited.push(tree.children.iterator());  // Its children come next.
+    return tree.value;
+  }
+}
+#+end_src
+
+Let's have it go through a tree of numbers:
+
+#+begin_src java
+class Example {
+  static final RoseTree<Integer> TREE =
+    new RoseTree<>(1,
+      new RoseTree<>(2, new RoseTree<>(21), new RoseTree<>(22), new RoseTree<>(23)),
+      new RoseTree<>(3, new RoseTree<>(31), new RoseTree<>(4, new RoseTree<>(341), new RoseTree<>(342))),
+      new RoseTree<>(5));
+
+  static <T> String preorder(RoseTree<T> tree) {
+    var result = new StringJoiner(" ");
+    tree.iterator().iterate(x -> result.add(x.toString()));
+    return result.toString();
+  }
+}
+#+end_src
+
+#+begin_src java
+Example.preorder(Example.TREE);                  // ⇒ 1 2 21 22 23 3 31 4 341 342 5
+Example.preorder(Example.TREE.map(x -> x * 2));  // ⇒ 2 4 42 44 46 6 62 8 682 684 10
+#+end_src
+
+Since 2023, Java can also ask a value for its shape, by ~switch~, and so do without a visitor; see [[file:draft/the-visitor-pattern-is-a-fold.org][The Visitor Pattern is a Fold]].
+
+* What to take home
+:PROPERTIES:
+:CUSTOM_ID: what-to-take-home
+:END:
+
++ *Many design patterns are functions, in a language that can say so.* The rest of the pattern is there to work around what a language lacks.
++ *A loop is a pattern, too:* pick a body, and we've got a program. What changes from one structure to the next is its shape.
++ *The generic version is the shorter one.* It's also where we see that building and visiting are mirror images.
++ A class should have only one reason to change. An iterator takes going-through-it off a collection's hands; the composite pattern knowingly gives that up, so that items and groups look the same.
++ An open question, back then: what of the patterns for /creating/ objects? The paper has no direct counterpart to those.
+
+* Sources
+:PROPERTIES:
+:CUSTOM_ID: sources
+:END:
+
++ Jeremy Gibbons, [[http://www.cs.ox.ac.uk/jeremy.gibbons/publications/hodgp.pdf][Design Patterns as Higher-Order Datatype-Generic Programs]], 2006
++ Eric Freeman, Elisabeth Robson, et al., /Head First Design Patterns/, from which the cafés are
++ [[https://gist.github.com/jooyunghan/ba5812d8eccb4dd1147f][An implementation of rose trees]] in Java
