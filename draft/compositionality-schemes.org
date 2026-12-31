@@ -1,0 +1,320 @@
+#+title: Compositionality Schemes
+#+author: Musa Al-hassy
+#+date: June 25, 2019
+#+modified: 2026-12-31
+#+filetags: category-theory types javascript
+#+description: Monoids, categories, functors, natural transformations, and adjunctions, for programmers: each is a way to compose, and
+#+description: each earns its keep by letting us rewrite a program into a better one.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+We build big programs by composing small ones. This article is about what composes, and what we gain from noticing. The whole of it, in four slogans:
+
+0. Monoids model untyped programming, categories model typed programming.
+1. Homomorphisms preserve structure; functors are homomorphisms that also preserve typing.
+2. Functors are structures, and natural transformations are uniform ways to restructure.
+3. For a simple ~g~, there may be a useful ~f~ that is its best approximate inverse: ~f ⊣ g~.
+
+Each comes with an example in JavaScript, and with a law that lets us rewrite a program into a better one.
+
+This was the background section of a paper draft with [[https://www.cas.mcmaster.ca/~carette/][Jacques Carette]] and Wolfram Kahl, on how
+[[https://github.com/JacquesCarette/TheoriesAndDataStructures][theories yield data structures]]. Its sequel is [[file:where-do-data-structures-come-from.org][Where Do Data Structures Come From?]]
+
+#+begin_src javascript :tangle compositionality-schemes.js
+// Do f, then g.
+const then = (f, g) => x => g(f(x))
+#+end_src
+
+We write ~f ⨾ g~ for “do ~f~, then ~g~”, so that programs read from left to right.
+
+* Monoids: Composing without types
+:PROPERTIES:
+:CUSTOM_ID: monoids-composing-without-types
+:END:
+
+Programming begins with the program that does nothing, ~skip~. We form new programs ~S ⨾ T~ by doing one after the other. Moreover, we never write parentheses around our
+statements, since ~(S ⨾ T) ⨾ R~ and ~S ⨾ (T ⨾ R)~ do the same thing.
+
+This is a /monoid/: a collection, with an operation ~⨾~ that is associative, and an element ~Id~ that does nothing.
+
+| Monoid                    | Composition    | Do nothing         |
+|---------------------------+----------------+--------------------|
+| Programs                  | Sequencing     | ~skip~               |
+| Strings                   | Catenation     | The empty string   |
+| Numbers                   | Addition       | 0                  |
+| Numbers, again            | Multiplication | 1                  |
+| Functions from ~A~ to ~A~     | ~then~           | ~x => x~             |
+
+* Categories: Composing with types
+:PROPERTIES:
+:CUSTOM_ID: categories-composing-with-types
+:END:
+
+In a typed language, we can't sequence just any two programs: the output of the first must be an acceptable input for the second. Untyped languages let us try, and complain when it's
+too late.
+
+So we keep track of types. A /category/ consists of:
++ some /objects/ ~A, B, C, …~ ---think “types”;
++ for each two objects, a collection ~A ⟶ B~ of /morphisms/ ---think “programs that take an ~A~ and yield a ~B~”;
++ a composition: if ~f : A ⟶ B~ and ~g : B ⟶ C~, then ~f ⨾ g : A ⟶ C~. It's associative;
++ for each object ~A~, a do-nothing ~Id : A ⟶ A~.
+
+If there is only one type, then any two programs may be composed, and we're back to monoids.
+
+#+begin_quote
+*Slogan 0:* Monoids model untyped programming, categories model typed programming.
+#+end_quote
+
+* Homomorphisms: Work apart, then combine
+:PROPERTIES:
+:CUSTOM_ID: homomorphisms-work-apart-then-combine
+:END:
+
+Suppose we have a large pile of data, and want to learn something from it; say, its total. Must one person read the whole pile? Or may two people take half each, then combine
+what they learned?
+
+#+begin_src javascript :tangle compositionality-schemes.js
+const total = xs => xs.reduce((a, b) => a + b, 0)
+
+const [mine, yours] = [[1, 2, 3], [10]]
+
+total([...mine, ...yours])      // 16
+total(mine) + total(yours)      // 16
+#+end_src
+
+Both ways agree, for any two piles, and an empty pile teaches us nothing: its total is 0. We say ~total~ is a /homomorphism/, from the monoid of piles to the monoid of numbers with addition. In
+general, ~h~ is a homomorphism when:
+
+$$ h\, \mathsf{Id} = \mathsf{Id} \qquad\text{and}\qquad h\,(x ⨾ y) = h\,x ⨾ h\,y $$
+
+Read the second law from left to right, and we've split the work among many machines. This is why “map-reduce” works.
+
+** Averages are not so lucky
+:PROPERTIES:
+:CUSTOM_ID: averages-are-not-so-lucky
+:END:
+
+The average of ~mine~ is 2, and the average of ~yours~ is 10, yet the average of both piles is 4. There is no way to get 4 from 2 and 10 alone, as we've forgotten how large
+the piles were. So let's not forget it:
+
+#+begin_src javascript :tangle compositionality-schemes.js
+// A homomorphism: summaries of two piles give the summary of both.
+const summary = xs => ({ total: total(xs), count: xs.length })
+const combine = (s, t) => ({ total: s.total + t.total, count: s.count + t.count })
+
+// Only at the very end do we take the average.
+const average = s => s.total / s.count
+
+average(combine(summary(mine), summary(yours)))      // 4
+#+end_src
+
+When something isn't a homomorphism, it's often a homomorphism followed by a small last step.
+
+* Functors: Homomorphisms, with types
+:PROPERTIES:
+:CUSTOM_ID: functors-homomorphisms-with-types
+:END:
+
+If categories are monoids with types, then what is a homomorphism with types? A /functor/ ~F~, from one category to another, sends objects to objects and morphisms to morphisms, such that:
+
+| It preserves typing      | If ~f : A ⟶ B~, then ~F f : F A ⟶ F B~ |
+| It preserves do-nothing  | ~F Id = Id~                            |
+| It preserves composition | ~F (f ⨾ g) = F f ⨾ F g~                |
+
+By way of example, “pairs of” sends the type ~A~ to the type ~A × A~, and sends a function to one that acts on both components. Likewise, “lists of” sends a function ~f~ to “do ~f~ to each
+element”, which we know as ~map~.
+
+#+begin_src javascript :tangle compositionality-schemes.js
+const pairs = f => ([x, y]) => [f(x), f(y)]
+const lists = f => xs => xs.map(x => f(x))
+
+const double = n => n * 2
+const show   = n => `<${n}>`
+
+lists(then(double, show))([1, 2])            // ['<2>', '<4>']  ---one loop
+then(lists(double), lists(show))([1, 2])     // ['<2>', '<4>']  ---two loops
+#+end_src
+
+The third law says that two loops may become one. A compiler that knows ~map~ is a functor may do this for us; Haskell's does.
+
+So a functor is a way to give things structure: pairs of integers, lists of characters, trees of files.
+
+#+begin_quote
+*Slogan 1:* Homomorphisms preserve structure; functors are homomorphisms that also preserve typing. Moreover, functors /are/ structure.
+#+end_quote
+
+* Natural transformations: Restructure, and don't peek
+:PROPERTIES:
+:CUSTOM_ID: natural-transformations-restructure-and-dont-peek
+:END:
+
+A language worth its name lets us write a function once, and use it at many types:
+
+#+begin_src javascript :tangle compositionality-schemes.js
+const dup = x => [x, x]
+#+end_src
+
+Notice that ~dup~ never asks /what/ ~x~ is. As such, it doesn't matter whether we change ~x~ before we duplicate it, or after:
+
+$$ \mathsf{dup} ⨾ \mathsf{pairs}\, f \quad=\quad f ⨾ \mathsf{dup} $$
+
+The left side does ~f~ twice, and the right side does it but once. If ~f~ is costly, we know which we prefer!
+
+What about a function that peeks at its argument?
+
+#+begin_src javascript :tangle compositionality-schemes.js
+// Take the first component; but numbers become 0, for some reason.
+const first = ([x, y]) => typeof x === 'number' ? 0 : x
+
+show(first([3, 4]))             // '<0>'
+first(pairs(show)([3, 4]))      // '<3>'
+#+end_src
+
+Now it matters which we do first, so we may no longer rewrite one into the other. The function peeked, and we paid for it.
+
+A /natural transformation/, from a functor ~F~ to a functor ~G~, is a family of morphisms ~η : F A ⟶ G A~, one for each object ~A~, such that for each ~f : A ⟶ B~ we have:
+
+$$ η ⨾ G\, f \quad=\quad F\, f ⨾ η $$
+
+If functors are structures, then ~η~ reorganises an ~F~-structure into a ~G~-structure, and the law says that it does so without looking at the elements: we may rename the elements then
+reorganise, or reorganise then rename.
+
+/Exercise!/ Which of these are natural: reversing a list, sorting a list, taking the first three elements of a list? (/Hint!/ Which of them peek?)
+
+#+begin_quote
+*Slogan 2:* Functors are structures, and natural transformations are uniform ways to restructure.
+#+end_quote
+
+* Adjunctions: The next best thing to an inverse
+:PROPERTIES:
+:CUSTOM_ID: adjunctions-the-next-best-thing-to-an-inverse
+:END:
+
+Some programs can be undone. We say ~A~ and ~B~ are /isomorphic/, ~A ≅ B~, when there are ~f : A ⟶ B~ and ~g : B ⟶ A~ that undo each other. For functions, that amounts to:
+
+$$ f\, a = b \quad≡\quad a = g\, b $$
+
+More often than not, our programs have no such luck. Treating a whole number as a real number can't be undone, as most real numbers aren't whole. Yet we can come close: we can round! So let's
+replace equality with approximation, ~≤~.
+
+$$ f\, a ≤ b \quad≡\quad a ≤ g\, b $$
+
+When this holds for all ~a~ and ~b~, we write ~f ⊣ g~, and say that ~f~ is the /best approximate inverse/ of ~g~. Such a pair is known as a /Galois connection/.
+
+| ~f~, the useful       | ~g~, the simple                | ~f a ≤ b  ≡  a ≤ g b~                          |
+|---------------------+------------------------------+----------------------------------------------|
+| Rounding up, ~⌈r⌉~    | Treat a whole number as real | ~⌈r⌉ ≤ n  ≡  r ≤ n~                            |
+| Maximum, ~x ↑ y~      | Duplicate                    | ~x ↑ y ≤ z  ≡  x ≤ z  and  y ≤ z~              |
+| Disjunction, ~p ∨ q~  | Duplicate, again             | ~(p ∨ q) ⇒ r  ≡  (p ⇒ r) ∧ (q ⇒ r)~            |
+| Supremum, ~sup h~     | Constant function, ~K z~       | ~sup h ≤ z  ≡  h x ≤ z, for all x~             |
+
+The first row says everything there is to know about rounding up:
+0. Take ~n = ⌈r⌉~. The left side holds, so ~r ≤ ⌈r⌉~: rounding up gives us a number that's no smaller.
+1. Read from right to left: if ~n~ is any whole number with ~r ≤ n~, then ~⌈r⌉ ≤ n~.
+
+That is, ~⌈r⌉~ is the /smallest/ whole number that is at least ~r~.
+
+** What do we gain? Short proofs
+:PROPERTIES:
+:CUSTOM_ID: what-do-we-gain-short-proofs
+:END:
+
+Is ~⌈x ↑ y⌉~ the same as ~⌈x⌉ ↑ ⌈y⌉~? We could consider which of ~x~ and ~y~ is larger, and how far each is from a whole number. Or, we could turn the complicated ~⌈_⌉~ into the
+trivial “treat as real”, and back. For any whole number ~n~:
+
+#+begin_math
+⌈x ↑ y⌉ ≤ n
+≡{ Rounding up }
+x ↑ y ≤ n
+≡{ Maximum }
+x ≤ n \;∧\; y ≤ n
+≡{ Rounding up, twice }
+⌈x⌉ ≤ n \;∧\; ⌈y⌉ ≤ n
+≡{ Maximum }
+⌈x⌉ ↑ ⌈y⌉ ≤ n
+#+end_math
+
+Two whole numbers that are below the same whole numbers are equal, and so ~⌈x ↑ y⌉ = ⌈x⌉ ↑ ⌈y⌉~. There were no cases!
+
+We used nothing about rounding, besides its row in the table. So the same proof shows that ~sup~ distributes over maximum, and that /every/ ~f~ with ~f ⊣ g~ does.
+
+#+begin_quote
+*Slogan 3:* For a simple ~g~, there may be a useful ~f~ that is its best approximate inverse: ~f ⊣ g~.
+#+end_quote
+
+** Adjunctions, between categories
+:PROPERTIES:
+:CUSTOM_ID: adjunctions-between-categories
+:END:
+
+What does it mean for one /type/ to approximate another? There may be many ways to get from ~A~ to ~B~, and each morphism ~A ⟶ B~ is one of them. So we replace:
+
+| Between orders          | Between categories             |
+|-------------------------+--------------------------------|
+| ~a ≤ b~, which is or isn't | ~A ⟶ B~, a collection of ways    |
+| ~≡~, both or neither       | ~≅~, a translation back and forth |
+| Functions ~f~ and ~g~       | Functors ~L~ and ~R~               |
+
+An /adjunction/ ~L ⊣ R~ is then an isomorphism, natural in both ~A~ and ~B~:
+
+$$ (L\, A ⟶ B) \quad≅\quad (A ⟶ R\, B) $$
+
+By way of example, let ~R~ send a monoid to its collection of elements: it forgets how to compose. And let ~L~ send a type to the lists over it. Then our isomorphism says:
+
+#+begin_center
+A homomorphism from lists of ~A~ to a monoid ~M~ is the same thing as a function from ~A~ to the elements of ~M~.
+#+end_center
+
+And we've already met one. The function “leave a number as it is” corresponds to the homomorphism ~total~. In general, one direction is a loop, and the other is a restriction to
+lists with one element:
+
+#+begin_src javascript :tangle compositionality-schemes.js
+const extend   = (id, op) => f => xs => xs.reduce((acc, x) => op(acc, f(x)), id)
+const restrict = h => x => h([x])
+
+const sum = extend(0, (a, b) => a + b)
+
+sum(x => x)([1, 2, 3])                 // 6    ---this is total
+sum(x => 1)([1, 2, 3])                 // 3    ---this is length
+restrict(sum(double))(5)               // 10   ---this is double(5)
+#+end_src
+
+** In and out
+:PROPERTIES:
+:CUSTOM_ID: in-and-out
+:END:
+
+Take do-nothing on either side of the isomorphism, and see what it becomes on the other. We obtain two natural transformations:
+
+| The way in, ~η : A ⟶ R (L A)~  | For lists, put an element into a list by itself     |
+| The way out, ~ε : L (R B) ⟶ B~ | For lists, compose all the elements of a list       |
+
+They determine the whole isomorphism. For ~f : A ⟶ R B~ and ~g : L A ⟶ B~:
+
+$$ f = η ⨾ R\, g \quad≡\quad L\, f ⨾ ε = g $$
+
+For lists, the right side says: /every homomorphism is a map followed by a reduce/. That's worth remembering, and it's all in the adjunction.
+
+Taking ~f~ to be ~η~, and then ~g~ to be ~ε~, gives us the “zig-zag” laws. Going in, then out, does nothing:
+
+$$ L\, η ⨾ ε = \mathsf{Id} \qquad\text{and}\qquad η ⨾ R\, ε = \mathsf{Id} $$
+
+* What's it all for?
+:PROPERTIES:
+:CUSTOM_ID: whats-it-all-for
+:END:
+
+Each scheme gave us a law, and each law made a program better:
+
+| Scheme                  | Law                                  | What we gain                    |
+|-------------------------+--------------------------------------+---------------------------------|
+| Homomorphisms           | ~h (x ⨾ y) = h x ⨾ h y~                | Split the work among machines   |
+| Functors                | ~F (f ⨾ g) = F f ⨾ F g~                | Two loops become one            |
+| Natural transformations | ~η ⨾ G f = F f ⨾ η~                    | Do the costly thing fewer times |
+| Adjunctions             | ~L A ⟶ B  ≅  A ⟶ R B~                  | Work wherever it's easier       |
+
+Slogan 3 also suggests a game: pick a simple ~R~, such as forgetting a default value, or forgetting how to compose, and go look for its ~L~. We play it in
+[[file:where-do-data-structures-come-from.org][Where Do Data Structures Come From?]], and win ~Maybe~, the for-loop, and lists.

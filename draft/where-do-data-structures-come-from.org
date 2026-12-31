@@ -1,0 +1,575 @@
+#+title: Where Do Data Structures Come From?
+#+author: Musa Al-hassy
+#+date: June 25, 2019
+#+modified: 2026-12-31
+#+filetags: category-theory types agda
+#+description: Ask for a default value, and out comes Maybe. Ask for a button to press, and out come the numbers and the for-loop.
+#+description: Ask to compose things, and out come lists, map, and fold. We calculate all three, and Agda checks our work.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+Why does nearly every language have lists? And why do they always come with ~map~ and ~fold~?
+
+Nobody had to invent them. Start with a tiny interface, ask what the programs over it look like, and tidy up. A data structure falls out,
+along with its toolkit:
+
+| We ask for...                      | Out comes...                        |
+|------------------------------------+-------------------------------------|
+| A default value                    | ~Maybe~, also known as ~Optional~     |
+| A starting state, and a button     | The natural numbers, and the for-loop |
+| A way to compose, and a do-nothing | Lists, ~map~, and ~fold~                |
+
+We'll derive each row, by the same recipe every time. The code is Agda, which has checked every proof below. At the end is a catalogue of
+more theories, and one that puts up a fight: bags.
+
+This is joint work with [[https://www.cas.mcmaster.ca/~carette/][Jacques Carette]] and Wolfram Kahl; the full development is in
+[[https://github.com/JacquesCarette/TheoriesAndDataStructures][TheoriesAndDataStructures]]. We gave a talk on it at DeepSpec 2018, in Princeton:
+[[https://github.com/JacquesCarette/TheoriesAndDataStructures/blob/master/deepspecslides.pdf][The Treasure's in the Details]].
+
+#+begin_details Agda preliminaries: Equality
+#+begin_src agda :tangle DataStructures.agda
+module DataStructures where
+
+open import Agda.Builtin.Equality
+
+infixr 4 _then_
+
+_then_ : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+refl then q = q
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+cong : ∀ {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+#+end_src
+#+end_details
+
+* Default values yield ~Maybe~
+:PROPERTIES:
+:CUSTOM_ID: default-values-yield-maybe
+:END:
+
+What is the first element of an empty list? We could answer 0, or 1, but then everyone who wants another answer must check for emptiness
+themselves. Better to ask for a default value to begin with.
+
+#+begin_src agda :tangle DataStructures.agda
+module Defaults where
+
+  -- A type, with a default value.
+  record Pointed : Set₁ where
+    field
+      Carrier : Set
+      default : Carrier
+  open Pointed
+#+end_src
+
+A /pointed type/ is a type with a chosen value, and nothing more is asked of it. The translations worth having, from one pointed type to another, are
+the functions that send the default to the default. Such structure-preserving functions are known as /homomorphisms/.
+
+** The question
+:PROPERTIES:
+:CUSTOM_ID: the-question
+:END:
+
+Now take a type ~X~ with /no/ default value. What is the least we must do to give it one?
+
+Whatever we build, call it ~F X~, should be no more than ~X~ with a default. So a homomorphism out of ~F X~ should be determined by what it does to ~X~:
+
+$$ \text{homomorphisms } F\, X ⟶ (Y, y) \quad≅\quad \text{functions } X → Y $$
+
+Rather than guess ~F X~, let's calculate it.
+
+#+begin_math
+f : X → Y
+≅{ Wish: turn $X$ into some $X'$ that has a default $x'$ }
+f' : X' → Y \quad\text{such that}\quad f'\, x' = y
+≡{ Definition of homomorphism }
+f' : (X', x') ⟶ (Y, y)
+≡{ Define $F\, X = (X', x')$ }
+f' : F\, X ⟶ (Y, y)
+#+end_math
+
+So we need an ~X′~ where a function on ~X~ determines everything, except at one new element, which is sent to ~y~. The simplest thing to do is to
+add one new element to ~X~.
+
+#+begin_src agda :tangle DataStructures.agda
+  data Maybe (X : Set) : Set where
+    just    : X → Maybe X      -- Keep the elements of X.
+    nothing : Maybe X          -- Add a new one, to be the default.
+
+  -- Do f to the old elements; the new one has only one place to go.
+  maybe : ∀ {X} (Y : Pointed) → (X → Carrier Y) → Maybe X → Carrier Y
+  maybe Y f (just x) = f x
+  maybe Y f nothing  = default Y
+#+end_src
+
+And ~maybe Y f~ really is the only homomorphism that agrees with ~f~:
+
+#+begin_src agda :tangle DataStructures.agda
+  only-one : ∀ {X} (Y : Pointed) (f : X → Carrier Y) (h : Maybe X → Carrier Y)
+           → h nothing ≡ default Y              -- h is a homomorphism
+           → (∀ x → h (just x) ≡ f x)           -- that agrees with f.
+           → ∀ m → h m ≡ maybe Y f m
+  only-one Y f h keeps agrees (just x) = agrees x
+  only-one Y f h keeps agrees nothing  = keeps
+#+end_src
+
+** What did we get?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-get
+:END:
+
+We asked for a default value, and were given a toolkit:
+
+1. *A data structure*, ~Maybe~. When we have no useful answer, we say ~nothing~, and let the caller decide what to do. It's called ~Optional~ in Java, and
+   “nullable” in C#.
+2. *A way in*, ~just~, which treats a plain value as a ~Maybe~.
+3. *A way out*, ~maybe~, which replaces ~nothing~ with a legitimate value.
+4. *A traversal*, ~map~, which is /made from/ the way in and the way out:
+
+#+begin_src agda :tangle DataStructures.agda
+  map : ∀ {X Y} → (X → Y) → Maybe X → Maybe Y
+  map {Y = Y} f = maybe (record { Carrier = Maybe Y ; default = nothing }) (λ x → just (f x))
+#+end_src
+
+* The recipe
+:PROPERTIES:
+:CUSTOM_ID: the-recipe
+:END:
+
+1. Pick a /theory/: some operations, perhaps with laws. By way of example, a default value.
+2. Write down its /terms/: the programs we can form from its operations, and from variables drawn from ~X~.
+3. If there are laws, pick one representative among the terms that the laws make equal; i.e., a /normal form/.
+4. Prove that each function out of ~X~ extends to exactly one homomorphism out of the normal forms.
+
+The result is known as the /free/ structure over ~X~. Step 4 is where the toolkit comes from: we can't even state it without a way in and a way out.
+
+For default values, the terms are variables, ~just x~, and the name of the one operation, ~nothing~. There are no laws, so step 3 was
+free of charge.
+
+* A button yields the numbers, and the for-loop
+:PROPERTIES:
+:CUSTOM_ID: a-button-yields-the-numbers-and-the-for-loop
+:END:
+
+Think of a box with a screen, that displays the current state, and a button, that changes the state. Sounds like a computer ;-)
+
+#+begin_src agda :tangle DataStructures.agda
+module Machines where
+
+  record Machine : Set₁ where
+    field
+      State : Set
+      start : State
+      next  : State → State
+  open Machine
+#+end_src
+
+By way of example, a light switch has the states ~on~ and ~off~, starts ~off~, and its ~next~ flips between them.
+
+What are the terms? A variable, the name ~start~, or the name ~next~ applied to a term. Let's give them suggestive names:
+
+#+begin_src agda :tangle DataStructures.agda
+  data Possibly (X : Set) : Set where
+    now   : X → Possibly X                -- A variable
+    never : Possibly X                    -- “start”
+    later : Possibly X → Possibly X       -- “next”
+#+end_src
+
+How curious! A value of type ~Possibly X~ is an ~X~ that we have ~now~, or have ~later~, or ~never~ get at all. We asked about buttons, and learned something about
+waiting.
+
+Again there are no laws, so these are our normal forms. The way out /runs/ a term on an actual machine, and again there is only one way to do so:
+
+#+begin_src agda :tangle DataStructures.agda
+  run : ∀ {X} (M : Machine) → (X → State M) → Possibly X → State M
+  run M f (now x)   = f x
+  run M f never     = start M
+  run M f (later p) = next M (run M f p)
+
+  only-one : ∀ {X} (M : Machine) (f : X → State M) (h : Possibly X → State M)
+           → h never ≡ start M                       -- h is a homomorphism
+           → (∀ p → h (later p) ≡ next M (h p))
+           → (∀ x → h (now x) ≡ f x)                 -- that agrees with f.
+           → ∀ p → h p ≡ run M f p
+  only-one M f h starts steps agrees (now x)   = agrees x
+  only-one M f h starts steps agrees never     = starts
+  only-one M f h starts steps agrees (later p) =
+    steps p then cong (next M) (only-one M f h starts steps agrees p)
+#+end_src
+
+** What if we have no variables?
+:PROPERTIES:
+:CUSTOM_ID: what-if-we-have-no-variables
+:END:
+
+Then ~now~ can never be used, so we may as well axe it. Let's rename what's left:
+
+#+begin_src agda :tangle DataStructures.agda
+  data ℕ : Set where
+    zero : ℕ              -- “never”
+    succ : ℕ → ℕ          -- “later”
+
+  loop : (M : Machine) → ℕ → State M
+  loop M zero     = start M
+  loop M (succ n) = next M (loop M n)
+#+end_src
+
+These are the natural numbers! They are the machine with nothing in it but what a machine must have. And ~run~, sans variables, is ~loop~: begin at the
+start, and press the button ~n~ times. In other clothes:
+
+#+begin_src c
+state = start;
+for (int i = 0; i < n; i++) state = next(state);
+#+end_src
+
+We didn't expect the humble for-loop to appear, yet here it is: it's the only homomorphism from the numbers to a machine.
+
+* Composition yields lists
+:PROPERTIES:
+:CUSTOM_ID: composition-yields-lists
+:END:
+
+So far, our theories had no laws. Let's look at one that does. Programs may be sequenced, there is a program that does nothing, and nobody cares how we
+parenthesise a sequence. This is a /monoid/.
+
+#+begin_src agda :tangle DataStructures.agda
+module Monoids where
+
+  record Monoid : Set₁ where
+    infixr 5 _⨾_
+    field
+      Carrier : Set
+      Id      : Carrier
+      _⨾_     : Carrier → Carrier → Carrier
+      idˡ     : ∀ {x} → Id ⨾ x ≡ x
+      idʳ     : ∀ {x} → x ⨾ Id ≡ x
+      assoc   : ∀ {x y z} → (x ⨾ y) ⨾ z ≡ x ⨾ (y ⨾ z)
+#+end_src
+
+Examples abound: numbers with addition and 0, numbers with multiplication and 1, strings with catenation and the empty string.
+
+The terms are as before: variables, and the names of the operations applied to terms.
+
+#+begin_src agda :tangle DataStructures.agda
+  data Term (X : Set) : Set where
+    var  : X → Term X
+    skip : Term X                       -- “Id”
+    _·_  : Term X → Term X → Term X     -- “⨾”
+#+end_src
+
+** Too many terms!
+:PROPERTIES:
+:CUSTOM_ID: too-many-terms
+:END:
+
+The terms ~var x~ and ~var x · skip~ should be equal, by the laws, but they are different terms. So let's turn the laws into rewrite rules, and
+simplify until we're stuck:
+
+| ~skip · t~    | becomes | ~t~           |
+| ~s · skip~    | becomes | ~s~           |
+| ~(r · s) · t~ | becomes | ~r · (s · t)~ |
+
+What does a stuck term look like? It's either ~skip~ by itself, or it's of the following shape: parentheses to the right, and only variables on the left.
+
+$$ x_1 · (x_2 · (x_3 · ⋯ · x_n)) $$
+
+That's a linked list.
+
+#+begin_src agda :tangle DataStructures.agda
+  infixr 5 _∷_ _++_
+
+  data List (X : Set) : Set where
+    []  : List X
+    _∷_ : X → List X → List X
+
+  _++_ : ∀ {X} → List X → List X → List X
+  []       ++ ys = ys
+  (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+  -- Rewrite a term until we're stuck.
+  normalise : ∀ {X} → Term X → List X
+  normalise (var x) = x ∷ []
+  normalise skip    = []
+  normalise (s · t) = normalise s ++ normalise t
+#+end_src
+
+Had we moved the parentheses to the left instead, we would have obtained lists with quick access to their /last/ element. A theory may have
+many normal forms; we need only pick one.
+
+** Lists are a monoid, and the free one
+:PROPERTIES:
+:CUSTOM_ID: lists-are-a-monoid-and-the-free-one
+:END:
+
+#+begin_src agda :tangle DataStructures.agda
+  ++-idʳ : ∀ {X} (xs : List X) → xs ++ [] ≡ xs
+  ++-idʳ []       = refl
+  ++-idʳ (x ∷ xs) = cong (x ∷_) (++-idʳ xs)
+
+  ++-assoc : ∀ {X} (xs ys zs : List X) → (xs ++ ys) ++ zs ≡ xs ++ (ys ++ zs)
+  ++-assoc []       ys zs = refl
+  ++-assoc (x ∷ xs) ys zs = cong (x ∷_) (++-assoc xs ys zs)
+
+  Lists : Set → Monoid
+  Lists X = record { Carrier = List X ; Id = [] ; _⨾_ = _++_
+                   ; idˡ = refl ; idʳ = ++-idʳ _ ; assoc = λ {xs} {ys} {zs} → ++-assoc xs ys zs }
+
+  -- A function that preserves composition.
+  record _⟶_ (M N : Monoid) : Set where
+    private
+      module M = Monoid M
+      module N = Monoid N
+    field
+      to       : M.Carrier → N.Carrier
+      keeps-Id : to M.Id ≡ N.Id
+      keeps-⨾  : ∀ x y → to (x M.⨾ y) ≡ to x N.⨾ to y
+  open _⟶_
+#+end_src
+
+The way in is =x ∷ []=, the list with one element. The way out is ~fold~: do ~f~ to each element, and compose the results.
+
+#+begin_src agda :tangle DataStructures.agda
+  module _ {X : Set} (M : Monoid) (f : X → Monoid.Carrier M) where
+    open Monoid M
+
+    fold : List X → Carrier
+    fold []       = Id
+    fold (x ∷ xs) = f x ⨾ fold xs
+
+    fold-++ : ∀ xs ys → fold (xs ++ ys) ≡ fold xs ⨾ fold ys
+    fold-++ []       ys = sym idˡ
+    fold-++ (x ∷ xs) ys = cong (f x ⨾_) (fold-++ xs ys) then sym assoc
+
+    folding : Lists X ⟶ M
+    folding = record { to = fold ; keeps-Id = refl ; keeps-⨾ = fold-++ }
+
+    only-one : (h : Lists X ⟶ M) → (∀ x → to h (x ∷ []) ≡ f x) → ∀ xs → to h xs ≡ fold xs
+    only-one h agrees []       = keeps-Id h
+    only-one h agrees (x ∷ xs) =
+      keeps-⨾ h (x ∷ []) xs then cong (_⨾ to h xs) (agrees x) then cong (f x ⨾_) (only-one h agrees xs)
+#+end_src
+
+In English: /a homomorphism out of lists is determined by what it does to the lists with one element./
+
+Pick a monoid, and a function; get a program. By way of example, over numbers with addition:
++ If ~f x = x~, then ~fold~ is the sum.
++ If ~f x = 1~, then ~fold~ is the length.
+
+** The proofs are optimisations
+:PROPERTIES:
+:CUSTOM_ID: the-proofs-are-optimisations
+:END:
+
+Running a term gives the same answer as normalising it first, then folding. So we may discard every ~skip~, and all the parentheses, without
+changing what a program means:
+
+#+begin_src agda :tangle DataStructures.agda
+    eval : Term X → Carrier
+    eval (var x) = f x
+    eval skip    = Id
+    eval (s · t) = eval s ⨾ eval t
+
+    normalise-is-safe : ∀ t → eval t ≡ fold (normalise t)
+    normalise-is-safe (var x) = sym idʳ
+    normalise-is-safe skip    = refl
+    normalise-is-safe (s · t) = cong (_⨾ eval t) (normalise-is-safe s)
+                           then cong (fold (normalise s) ⨾_) (normalise-is-safe t)
+                           then sym (fold-++ (normalise s) (normalise t))
+#+end_src
+
+In similar spirit, since there is only one homomorphism that agrees with a given function, two loops may become one:
+
+#+begin_src agda :tangle DataStructures.agda
+  map : ∀ {X Y} → (X → Y) → List X → List Y
+  map {Y = Y} f = fold (Lists Y) (λ x → f x ∷ [])
+
+  -- Folding, then a homomorphism, is just folding.
+  fusion : ∀ {X} {M N : Monoid} (h : M ⟶ N) (f : X → Monoid.Carrier M)
+         → ∀ xs → to h (fold M f xs) ≡ fold N (λ x → to h (f x)) xs
+  fusion h f []       = keeps-Id h
+  fusion {N = N} h f (x ∷ xs) = keeps-⨾ h _ _ then cong (Monoid._⨾_ N (to h (f x))) (fusion h f xs)
+
+  -- Map, then fold: one loop will do.
+  fold-map : ∀ {X Y} (M : Monoid) (g : Y → Monoid.Carrier M) (f : X → Y)
+           → ∀ xs → fold M g (map f xs) ≡ fold M (λ x → g (f x)) xs
+  fold-map M g f []       = refl
+  fold-map M g f (x ∷ xs) = cong (Monoid._⨾_ M (g (f x))) (fold-map M g f xs)
+#+end_src
+
+All this, from the tiny theory of monoids!
+
+* A catalogue
+:PROPERTIES:
+:CUSTOM_ID: a-catalogue
+:END:
+
+The recipe works for many a theory. Below, ~X~ is the type we start from.
+
+| Theory                                     | Free structure over ~X~               | Better known as                       |
+|--------------------------------------------+-------------------------------------+---------------------------------------|
+| Nothing at all                             | ~X~                                   | ~X~ itself                              |
+| A default value                            | ~Maybe X~                             | Optional, nullable                    |
+| A default value, equal to everything else  | The type with one element           | A proxy: only its type matters        |
+| A button: one unary operation              | ~X × ℕ~                               | A value, and how long we wait for it  |
+| A default value, and a button              | ~Maybe X × ℕ~                         | ~Possibly X~, from above                |
+| A button that undoes itself                | ~X × Bool~                            | A value, and whether it's flipped     |
+| Many buttons, one for each element of ~I~    | ~X × List I~                          | A value, and the buttons pressed      |
+| A binary operation                         | Binary trees, with ~X~ at their leaves | Syntax trees                          |
+| An associative binary operation            | Non-empty lists                     | Non-empty lists                       |
+| ..., with a do-nothing                     | ~List X~                              | Lists                                 |
+
+And when we have no variables, those with a default value, or a do-nothing, still leave us something. By way of example, a default value and many buttons leave
+us ~List I~: a list is also what we get by pressing buttons.
+
+Theories may have more than one type, too:
+
++ Two types, and nothing else :: If we keep the first and forget the second, then the free structure on ~X~ is ~X~ along with the empty type.
+
+  If instead we start with /one/ type and regard it as two copies of itself, then the best way back to one type is the sum ~A ⊎ B~, on one side, and the
+  product ~A × B~, on the other. So enumerations and records come from duplication!
+
++ Two types, and a relation between them :: Keep the first type, and the free structure is the /empty/ relation. This is quite reasonable: a relation is a
+  graph, and the least graph on some given vertices has no edges.
+
+* Why are lists more common than bags?
+:PROPERTIES:
+:CUSTOM_ID: why-are-lists-more-common-than-bags
+:END:
+
+A /bag/ is a list whose order doesn't matter, such as a shopping cart. Its theory is but one law away from lists: ~x ⨾ y = y ⨾ x~. The previous theories took us
+some three months; this one took a year.
+
+The trouble is step 3 of our recipe, normal forms. As a rewrite rule, “~x ⨾ y~ becomes ~y ⨾ x~” never gets stuck: we can swap forever. So there are no normal forms, and hence no
+data type that we may simply write down. Whatever we try, something leaks:
+
++ Any inductive type stores its elements in /some/ order, which the law says shouldn't be there.
++ Counting, with functions ~X → ℕ~, permits infinitely many elements. To rule those out, and to say “1 for this element, and 0 for the others”, we need to decide when
+  two elements are equal; which we can't do for every ~X~.
++ If ~X~ can be sorted, then sorted lists are normal forms. Alas, not every ~X~ can be sorted.
+
+** Which laws are easy?
+:PROPERTIES:
+:CUSTOM_ID: which-laws-are-easy
+:END:
+
+Look at what each law does to its variables:
+
+| Law                                  | Its variables, left to right | Verdict |
+|--------------------------------------+------------------------------+---------|
+| ~(x ⨾ y) ⨾ z = x ⨾ (y ⨾ z)~            | ~x y z~, on both sides         | Easy    |
+| ~Id ⨾ x = x~ and ~x ⨾ Id = x~          | ~x~, on both sides             | Easy    |
+| ~next (next x) = x~                    | ~x~, on both sides             | Easy    |
+| ~x ⨾ y = y ⨾ x~                        | *Reordered*                  | Hard    |
+| ~x ⨾ x = x~                            | *Repeated*                   | Harder  |
+| ~x ⨾ x⁻¹ = Id~                         | *Repeated*, then dropped     | Harder  |
+
+A law is easy when each variable appears once on each side, in the same order. Such a law only moves the operations about: we may simplify a term without ever
+looking at the elements inside it. So a normal form is a /shape with holes/, and we fill the holes with elements of ~X~, whatever ~X~ may be. By way of example, a shape for monoids is just a number of
+holes, and filling ~n~ holes gives a list of length ~n~.
+
+The other laws make us look:
++ /Reordering./ To pick one of ~x ⨾ y~ and ~y ⨾ x~, we must know which of ~x~ and ~y~ goes first.
++ /Repeating./ To replace ~x ⨾ y~ with ~x~, we must know whether ~x~ and ~y~ are equal. Likewise to cancel ~x ⨾ y⁻¹~.
+
+But ~X~ is arbitrary, and has no ordering or equality test to offer us.
+
+#+begin_quote
+*A law is easy when we can use it with our eyes closed.*
+#+end_quote
+
+So that's our answer: *lists are common since their laws never look at the elements; bags are rarer since theirs do.* Languages do offer bags and sets, of course, and look at what they ask of us in
+return: an equality and a hash, or an ordering.
+
+** How we finally got bags
+:PROPERTIES:
+:CUSTOM_ID: how-we-finally-got-bags
+:END:
+
+If we can't pick one representative, let's not pick! We keep them all, and change what we mean by “equal”. Here is the idea, in three steps.
+
+*Step 1: A bag is some numbered places, with an item at each.* It's a list, in other clothes, but now the places are things we can talk about.
+
+#+begin_src agda :tangle DataStructures.agda
+module Bags where
+  open Machines using (ℕ; zero; succ)
+
+  -- The places 0, 1, …, n-1.
+  data Place : ℕ → Set where
+    first : ∀ {n} → Place (succ n)
+    after : ∀ {n} → Place n → Place (succ n)
+
+  record Bag (X : Set) : Set where
+    field
+      size : ℕ
+      item : Place size → X
+  open Bag
+#+end_src
+
+*Step 2: Two bags are the same when we can match up their places, such that matching places have equal items.* That is, one is a permutation of the other.
+
+#+begin_src agda :tangle DataStructures.agda
+  record _≈_ {X : Set} (A B : Bag X) : Set where
+    field
+      to         : Place (size A) → Place (size B)
+      from       : Place (size B) → Place (size A)
+      from-to    : ∀ p → from (to p) ≡ p
+      to-from    : ∀ q → to (from q) ≡ q
+      same-items : ∀ p → item A p ≡ item B (to p)
+#+end_src
+
+By way of example, “milk and eggs” is the same bag as “eggs and milk”: match the first place of each with the second place of the other.
+
+#+begin_src agda :tangle DataStructures.agda
+  _and_ : ∀ {X} → X → X → Bag X
+  x and y = record { size = succ (succ zero) ; item = λ { first → x ; (after first) → y } }
+
+  swap : Place (succ (succ zero)) → Place (succ (succ zero))
+  swap first         = after first
+  swap (after first) = first
+
+  swap-swap : ∀ p → swap (swap p) ≡ p
+  swap-swap first         = refl
+  swap-swap (after first) = refl
+
+  order-doesn't-matter : ∀ {X} (milk eggs : X) → (milk and eggs) ≈ (eggs and milk)
+  order-doesn't-matter milk eggs = record
+    { to = swap ; from = swap ; from-to = swap-swap ; to-from = swap-swap
+    ; same-items = λ { first → refl ; (after first) → refl } }
+#+end_src
+
+Notice that we never compared milk with eggs. A proof that two bags are the same /hands us/ the matching, so we needn't go looking for one.
+
+*Step 3: Follow the recipe, with ~≈~ in place of equality.*
++ The way in is the bag with one place.
++ To compose two bags, put the places of one after the places of the other. Composing them the other way around gives the same bag: match up the two blocks of places.
++ The way out is ~fold~, as for lists: compose the items, from the first place to the last.
+
+One question remains, and it's where the year went: does ~fold~ give equal answers for bags that are the same? It had better, else it isn't a function on bags at all. The idea is simple enough. Take the first item of one bag, and
+find its partner in the other. Since order doesn't matter in the monoid we're folding into, we may move the partner to the front, without changing the answer. Now both bags start with the same item, and we continue
+with the rest.
+
+The above is but a sketch. The whole proof, in Agda, is in [[https://github.com/JacquesCarette/TheoriesAndDataStructures/blob/master/Structures/Baguette.lagda][=Baguette.lagda=]].
+
+The price is that “the same” now means ~≈~, and we must carry it around: every function out of bags owes us a proof that it respects ~≈~. In exchange, the troublesome theories join our catalogue:
+
+| Theory                                            | Free structure                         |
+|---------------------------------------------------+----------------------------------------|
+| Monoid, where order doesn't matter                | Bags                                   |
+| ..., and neither do repetitions                   | Finite sets                            |
+| Monoid, where order doesn't matter, with inverses | Bags that may contain an item −2 times |
+
+* What next?
+:PROPERTIES:
+:CUSTOM_ID: what-next
+:END:
+
+/Exercise!/ Pick “a button that undoes itself”, and follow the recipe. The one law is ~next (next x) = x~. What are the terms, which of them are stuck, and
+what is the way out? (/Hint!/ There are two ways in, and either will do.)
+
+For the vocabulary behind this article ---functors, natural transformations, and adjunctions--- see its prequel, [[file:compositionality-schemes.org][Compositionality Schemes]]. In that language, all of the above
+reads: /we forget some structure, and seek the left adjoint of forgetting./
