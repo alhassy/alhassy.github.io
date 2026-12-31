@@ -1444,6 +1444,10 @@ were this machine as fast as my laptop."
   (should (equal "[[expr]] <a href=\"https://x.org\">x</a>"
                  (blog--axe-unfollowable-links "<a href=\"expr\">[[expr]]</a> <a href=\"https://x.org\">x</a>"))))
 
+(ert-deftest blog-tags-are-the-same-however-they-are-spelled ()
+  "Checks that a heading's cheat_sheet, as Org forbids dashes there, is the same tag as an article's cheat-sheet."
+  (should (equal '("lisp" "cheat-sheet") (@tag-list '(("tags" . "lisp cheat_sheet Cheat-Sheet"))))))
+
 (ert-deftest blog-tags-sans-pages-are-not-links ()
   "Checks that a tag is a link precisely when it has a page, which a tag of only drafts lacks."
   (let ((blog-tags '("dependent_types")))
@@ -1700,12 +1704,19 @@ were this machine as fast as my laptop."
       (should (string-match-p "^Pages: +2$" info))
       (should (string-match-p "^Page size: +792 x 612" info)))))
 
-(ert-deftest blog-java-pdf-is-landscape-and-has-its-code ()
-  "Checks that the published java-cheat-sheet.pdf is landscape, with its code; LaTeX makes a PDF sans code when `minted' fails."
-  (let ((pdf (expand-file-name "java-cheat-sheet.pdf" blog-publish-directory)))
-    (skip-unless (and (file-exists-p pdf) (executable-find "pdfinfo")))
-    (should (string-match-p "^Page size: +792 x 612" (shell-command-to-string (concat "pdfinfo " (shell-quote-argument pdf)))))
-    (should (s-contains? "JOptionPane.showMessageDialog" (shell-command-to-string (format "pdftotext %s -" (shell-quote-argument pdf)))))))
+(ert-deftest blog-code-pdfs-are-landscape-and-have-their-code ()
+  "Checks that our published PDFs of code, the latter from a :REDIRECT:, are landscape and have it; LaTeX makes a PDF sans code when `minted' fails."
+  (skip-unless (and (executable-find "pdfinfo") (file-exists-p (expand-file-name "java-cheat-sheet.pdf" blog-publish-directory))))
+  (pcase-dolist (`(,name . ,code) '(("java-cheat-sheet" . "JOptionPane.showMessageDialog") ("elisp-cheat-sheet" . "cl-defstruct")))
+    (let ((pdf (shell-quote-argument (expand-file-name (concat name ".pdf") blog-publish-directory))))
+      (should (string-match-p "^Page size: +792 x 612" (shell-command-to-string (concat "pdfinfo " pdf))))
+      (should (s-contains? code (shell-command-to-string (format "pdftotext %s -" pdf)))))))
+
+(ert-deftest blog-lost-addresses-lead-home ()
+  "Checks that the published 404.html forwards to our main page."
+  (let ((page (expand-file-name "404.html" blog-publish-directory)))
+    (skip-unless (file-exists-p page))
+    (should (s-contains? "http-equiv=\"refresh\" content=\"0; url=https://alhassy.com/\"" (f-read-text page)))))
 
 (ert-deftest blog-unknown-pdf-backends-are-errors ()
   "Checks that `#+pdf:' names a known backend, or is absent."
@@ -2242,8 +2253,8 @@ with dashes for display and URLs so the reader sees kebab-case everywhere:
   (s-replace "_" "-" (downcase tag)))
 
 (defun @tag-list (json)
-  "JSON ↦ its space-separated \"tags\" as a list, sans empty strings."
-  (s-split " " (map-elt json "tags") t))
+  "Returns JSON's space-separated \"tags\" as a list of slugs, so a heading's cheat_sheet is the tag cheat-sheet of other articles."
+  (seq-uniq (mapcar #'blog--tag-slug (s-split " " (map-elt json "tags") t))))
 
 (defun blog--tag-link (tag)
   "Returns the HTML link to TAG's page, or just its name when it has no page; styled the same on cards and atop articles."
@@ -4322,6 +4333,10 @@ loads must be among those of §[[#ci-workflow-githubworkflowsciyml][our CI workf
 
 With =#+pdf: cheat-sheet= instead, as in [[file:goju-ryu-cheat-sheet.org][goju-ryu-cheat-sheet.org]], the PDF is a two-column reference sheet, by the backend
 =ox-cheat-sheet= of our [[https://github.com/alhassy/ox-cheat-sheet][repo of that name]].  The article says =#+cheatsheet_url:= and such, and tags what's only for its page =:web:=.
+
+Likewise for a repo's file to which a heading =:REDIRECT:=s: =#+pdf:= is then said by the repo's file, and the PDF is named after
+our article; e.g., [[https://github.com/alhassy/ElispCheatSheet][ElispCheatSheet]]'s =CheatSheet.org= ↦ =elisp-cheat-sheet.html= and =elisp-cheat-sheet.pdf=.  Its images, if any, are
+by then URLs, which LaTeX can't draw.
 #+begin_src emacs-lisp
 (defconst blog-pdf-backends
   '(("t" latex) ("cheat-sheet" cheat-sheet "~/ox-cheat-sheet"))
@@ -4346,6 +4361,15 @@ With =#+pdf: cheat-sheet= instead, as in [[file:goju-ryu-cheat-sheet.org][goju-r
                 (org-export-to-file (nth 1 backend) (concat (f-base file) ".tex")))))
     (rename-file (expand-file-name (org-latex-compile tex))
                  (expand-file-name (concat (f-base file) ".pdf") blog-publish-directory) t)))
+
+(defun blog--publish-redirect-pdf (slug)
+  "Typesets the vendored :REDIRECT: source named SLUG, if there's one with a `#+pdf:', as SLUG.pdf in `blog-publish-directory'."
+  (let ((vendored (expand-file-name (concat blog-redirects-subdir slug ".org") blog-posts-directory)))
+    (when (and (file-exists-p vendored) (blog--pdf-backend vendored))
+      (with-current-buffer (find-file-noselect vendored)
+        (revert-buffer t t) ; It's vendored afresh, so a buffer of it from earlier is stale.
+        (org-special-block-extras-mode 1)
+        (blog--publish-pdf vendored)))))
 #+end_src
 
 *** blog-publish-all: CI entry point                                :details:
@@ -4562,7 +4586,10 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
           (if (cdr (assoc "redirect" info))
               (blog--htmlize-file (expand-file-name (concat blog-redirects-subdir (or (cdr (assoc "redirect-slug" info)) slug) ".org")
                                                     blog-posts-directory))
-            (blog--htmlize-subtree heading-point slug)))
+            (blog--htmlize-subtree heading-point slug))
+
+          ;; 5. The PDF, if the repo's file asks for one by #+pdf:.
+          (when (assoc "redirect" info) (blog--publish-redirect-pdf slug)))
 
       ;; Cleanup temp files regardless of errors.
       ;; Mark the buffer unmodified before killing ---this is the only reliable way
@@ -4670,12 +4697,30 @@ A preview of an article in a container lives in =public/= too, so it does likewi
 would be missing.  A standalone article's preview is at the blog's root, where such names work as they are.
 Hence, as with articles, file names must be unique: a clash is an error.
 
+An address that we no longer have, say of an article we've since split up, leads home: GitHub Pages serves our =404.html= for any
+page it lacks, and ours forwards the reader to our main page. (The status is still 404, so search engines forget the address.)
+
 #+begin_src emacs-lisp
+(defconst blog-404-page "<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+<meta charset=\"utf-8\">
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
+<meta name=\"robots\" content=\"noindex\">
+<meta http-equiv=\"refresh\" content=\"0; url=https://alhassy.com/\">
+<title>That page has moved</title>
+</head>
+<body><p>That page is no longer here; off we go to <a href=\"https://alhassy.com/\">our main page</a>.</p></body>
+</html>
+"
+  "The page for any address that we lack; it forwards to our main page.")
+
 (defun blog--sync-assets ()
   "Tangles __style.org's CSS, then copies CNAME and our files into `blog-publish-directory', so it's deployable as is."
   (org-babel-tangle-file (expand-file-name "__style.org" blog-posts-directory))
   ;; GitHub Pages reads our domain from the deployed copy.
   (copy-file (expand-file-name "CNAME" blog-posts-directory) (expand-file-name "CNAME" blog-publish-directory) t)
+  (f-write-text blog-404-page 'utf-8 (expand-file-name "404.html" blog-publish-directory))
   (blog--surface-files))
 
 (defvar blog-code-extensions '("h")
