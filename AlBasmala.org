@@ -1476,6 +1476,28 @@ the site, yet turns the run red ---and so we hear of the regression.
         (should-not (s-contains? "The next block" html)))
       (should-error (export "two") :type 'user-error))))
 
+(ert-deftest blog-checked-agda-may-import-other-modules ()
+  "Checks that a checked article may import its own modules and those of another checked article, yet not an unchecked one's."
+  (skip-unless (executable-find "agda"))
+  (let ((process-environment (cons "CI=true" process-environment))
+        (other (make-temp-file "other" nil ".org")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'blog--org-files) (lambda () (list other))))
+          (cl-flet ((other-is (keywords)
+                      (f-write-text (concat keywords "#+begin_src agda\nmodule Two where\n\ndata Two : Set where\n  one : Two\n#+end_src\n") 'utf-8 other))
+                    (export ()
+                      (with-temp-buffer
+                        (insert "#+agda: checked\n#+begin_src agda :tangle Mine.agda\nmodule Mine where\nopen import Two public\n#+end_src\n"
+                                "#+begin_src agda :tangle Main.agda\nmodule Main where\nopen import Mine\n\nuno : Two\nuno = one\n#+end_src\n")
+                        (org-mode)
+                        (org-special-block-extras-mode 1)
+                        (let ((blog--agda-html (blog--agda-html))) (org-export-as 'html nil nil t)))))
+            (other-is "#+agda: checked\n")
+            (should (s-contains? "<span id=\"agda-Main-uno\"" (export)))
+            (other-is "")
+            (should-error (export) :type 'user-error)))
+      (delete-file other))))
+
 (ert-deftest blog-ghci-blocks-colour-prompts-code-and-errors ()
   "Checks that a GHCi session's prompts, Haskell code, comments, and errors each have their own colour."
   (skip-unless (locate-library "haskell-mode"))
@@ -4020,6 +4042,8 @@ definition, on the same page.  If a proof is broken, so is the build: we never p
 
 + Blocks that share a =:tangle FILE.agda= are one file; so are those that have none, named by their ~module NAME where~.
 + We ask for no libraries, only what's built into Agda, so that CI needs but one binary.  So an article that needs the standard library can't be checked, yet.
++ An article may import a module of another checked article, by name; e.g., [[file:sop3-guarded-commands.org][SoP3]] builds on [[file:sop2-interpreted-function-symbols.org][SoP2]], which builds on [[file:sop1-assignment.org][SoP1]].
++ Agda sees /every/ =agda= block, so informal code, or code that Agda should refuse, goes in a =text= block.
 + A block that continues a module is indented, and Org's tangling axes that indentation; unless we write =#+begin_src agda -i=.
 + In my Emacs, a preview of a proof in progress merely says what's wrong, and falls back to the usual colours; as it does if there's no Agda.
 #+begin_src emacs-lisp
@@ -4040,7 +4064,9 @@ definition, on the same page.  If a proof is broken, so is the build: we never p
       (lambda (block)
         (when (equal "agda" (org-element-property :language block))
           (let ((params (or (org-element-property :parameters block) "")))
-            (push (org-element-property :value block)
+            ;; A block within a list is indented alongside its item; that's no part of the code, unless -i says so.
+            (push (funcall (if (org-element-property :preserve-indent block) #'identity #'org-remove-indentation)
+                           (org-element-property :value block))
                   (alist-get (when (string-match ":tangle +\\([^ \"]+\\.agda\\)" params) (match-string 1 params)) files nil nil #'equal))))))
     (cl-loop for (file . codes) in (reverse files)
              for all = (apply #'concat (reverse codes))
@@ -4049,14 +4075,39 @@ definition, on the same page.  If a proof is broken, so is the build: we never p
                                  (t "Main"))
                            (reverse codes)))))
 
-(defun blog--agda-check (module codes)
-  "Returns the HTML that Agda makes of MODULE, whose blocks are CODES, with each block's end marked; an error if it doesn't type-check."
+(defun blog--agda-module-of-another-article (name)
+  "Returns the (NAME . CODES) of the module called NAME in some checked article of our blog; nil if there's none."
+  (cl-loop for file in (blog--org-files)
+           thereis (with-temp-buffer
+                     (insert-file-contents file)
+                     (when (and (save-excursion (re-search-forward "^#\\+agda: +checked" nil t))
+                                (re-search-forward (format "^module +%s +where" (regexp-quote name)) nil t))
+                       (delay-mode-hooks (org-mode))
+                       (assoc name (blog--agda-modules))))))
+
+(defun blog--agda-imports (codes modules)
+  "Returns the modules that CODES import, and those that these import in turn; from MODULES, else from our other checked articles."
+  (let ((todo (list codes)) found)
+    (while todo
+      (dolist (match (s-match-strings-all "^ *\\(?:open +\\)?import +\\([^ \n;()]+\\)" (apply #'concat (pop todo))))
+        (let ((name (cadr match)))
+          (unless (or (string-prefix-p "Agda." name) (assoc name found))
+            (-when-let (module (or (assoc name modules) (blog--agda-module-of-another-article name)))
+              (push module found)
+              (push (cdr module) todo))))))
+    found))
+
+(defun blog--agda-check (module codes &optional imports)
+  "Returns the HTML that Agda makes of MODULE, whose blocks are CODES, with each block's end marked; an error if it doesn't type-check.
+IMPORTS are the other modules it needs, as `blog--agda-imports' returns them."
   (let* ((dir (file-name-as-directory (make-temp-file "agda" t)))
          (default-directory dir)
          (coding-system-for-read 'utf-8)
          (file (concat module ".agda")))
     (unwind-protect
         (progn
+          (pcase-dolist (`(,name . ,its-codes) imports)
+            (f-write-text (apply #'concat its-codes) 'utf-8 (concat dir name ".agda")))
           (f-write-text (mapconcat (lambda (code) (concat code blog--agda-seam)) codes "") 'utf-8 (concat dir file))
           (with-temp-buffer
             (unless (equal 0 (call-process "agda" nil t nil "--no-libraries" "--html" "--html-dir=html" file))
@@ -4113,16 +4164,21 @@ A problem is an error on CI, else a mere message."
     ('nil nil)
     ("checked"
      (condition-case problem
-         (let ((modules (blog--agda-modules)))
-           (or (gethash modules blog--agda-memo)
+         (let* ((modules (blog--agda-modules))
+                (imports (--map (blog--agda-imports (cdr it) modules) modules))
+                (key     (cons modules imports)))
+           (or (gethash key blog--agda-memo)
                (let ((table (make-hash-table :test #'equal)))
                  (unless (executable-find "agda") (user-error "We can't check Agda, sans `agda'"))
-                 (pcase-dolist (`(,module . ,codes) modules)
+                 (cl-loop
+                  for (module . codes) in modules
+                  for its-imports in imports
+                  do
                    (cl-loop for code in codes
-                            for html in (split-string (blog--agda-localise (blog--agda-check module codes) module)
+                            for html in (split-string (blog--agda-localise (blog--agda-check module codes its-imports) module)
                                                       (format " *<span class=\"agda-Comment\"[^>]*>%s</span>\n?" (regexp-quote (string-trim blog--agda-seam))))
                             do (puthash (blog--agda-key code) (blog--agda-key html) table)))
-                 (puthash modules table blog--agda-memo))))
+                 (puthash key table blog--agda-memo))))
        (error (if (getenv "CI") (signal (car problem) (cdr problem))
                 (message "%s: %s" (buffer-name) (error-message-string problem))
                 nil))))

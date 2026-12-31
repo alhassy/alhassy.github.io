@@ -3,6 +3,7 @@
 #+email: alhassy@gmail.com
 #+modified: 2016-03-31 Thu
 #+filetags: science-of-programming agda program-proving
+#+agda: checked
 #+description: This post discusses the syntax and semantics of a simple imperative language with simultaneous assignment.
 
 #+begin_center
@@ -14,181 +15,137 @@ This post discusses the syntax and semantics of a simple imperative language wit
 #+begin_src agda
 module SoP1 where
 
-open import Data.Bool using(if_then_else_ ; true ; false) renaming (Bool to 𝔹 )
-open import MyPrelude hiding  (_⨾_ ; swap) renaming (_×_ to _AND_)
+open import Prelude
 #+end_src
 
-The last import just brings into context the usual notions of propositional equality,
+The import just brings into context the usual notions of propositional equality,
 sums, products, function operations,
 and a small theory of natural number arithmetic.
 
-#+begin_details "The import, =MyPrelude.lagda="
-#+begin_src agda -i :tangle MyPrelude.lagda
----
-title: MyPrelude : some common exports for proving
-date: March 28, 2016
-tags: agda
----
+#+begin_details "The import, =Prelude.agda=, which needs no library"
+#+begin_src agda :tangle Prelude.agda
+module Prelude where
 
-This post discuss a file I intend to use for my daily proving needs in the Agda system.
+open import Agda.Primitive        public using (Level; _⊔_)
+open import Agda.Builtin.Equality public using (_≡_; refl)
+open import Agda.Builtin.Bool     public using (true; false) renaming (Bool to 𝔹)
+open import Agda.Builtin.Unit     public using (⊤; tt)
+open import Agda.Builtin.Nat      public using (zero; suc) renaming (Nat to ℕ; _+_ to _+ℕ_; _-_ to _∸_)
 
-In particular, this file exports the usual notions of propositional equality,
-sums, products, function operations,
-and a small theory of natural number arithmetic.
+private variable
+  a b c : Level
+  A : Set a
+  B : Set b
+  C : Set c
 
-\begin{code}
-module MyPrelude where
-\end{code}
+-- Falsity has no proofs, and so implies anything.
+data ⊥ : Set where
 
-There is a prelude for *programming* needs by \href{https://github.com/UlfNorell/agda-prelude}{Ulf Norell}, but this file of mine is particularly for my own *proving* needs.
+-- Conjunction is a pair of proofs; disjunction is a proof of either.
+infixr 4 _,_
+infixr 2 _×_
+record _×_ (A : Set a) (B : Set b) : Set (a ⊔ b) where
+  constructor _,_
+  field
+    proj₁ : A
+    proj₂ : B
+open _×_ public
 
-Most likely I will add on more exports as the need arises.
+infixr 1 _⊎_
+data _⊎_ (A : Set a) (B : Set b) : Set (a ⊔ b) where
+  inj₁ : A → A ⊎ B
+  inj₂ : B → A ⊎ B
 
-\section{Basics: levels, functions, sums, products, and existentials]
-
-\begin{code}
-open import Level public renaming (suc to ℓsuc ; zero to ℓzero)
-open import Function public
-
--- forwards composition
-_⨾_ : ∀ {a b c}
-        {A : Set a} {B : A → Set b} {C : {x : A} → B x → Set c} →
-        (g : (x : A) → B x) → (∀ {x} (y : B x) → C y) → 
-        ((x : A) → C (g x))
-g ⨾ f = f ∘ g
-
-open import Data.Sum     public hiding (map)
-open import Data.Product public hiding (map)
-
--- Z-notation
-Σ∶• : ∀ {a b} (A : Set a) (B : A → Set b) → Set _
-Σ∶• = Σ
-infix -666 Σ∶•
-syntax Σ∶• A (λ x → B) = Σ x ∶ A • B
-\end{code}
-
-\section{Bot, Top, and Decidability}
-\begin{code}
-open import Data.Empty public        -- ⊥ , ⊥-elim
-open import Data.Unit  public using (⊤ ; tt)
-open import Relation.Nullary public  -- ¬ , Dec, yes, no
-
--- if_then_else_ : ∀ {a c} {A : Set a} {C : Set c} → Dec C → A → A → A
--- if yes p then t else f = t
--- if no ¬p then t else f = f
-\end{code}
-
-\section{Equality and ordered algebraic structures}
-\begin{code}
-open import Relation.Binary.PropositionalEquality public
-  renaming(sym to ≡-sym ; refl to ≡-refl ; trans to _⟨≡≡⟩_ ; cong to ≡-cong ; cong₂ to ≡-cong₂
-   ; subst to ≡-subst ; subst₂ to ≡-subst₂ ; setoid to ≡-setoid)
-\end{code}
-
-Notice that we renamed transitivity to be an infix combinator.
-
-Let us make equational-style proofs available for any type.
-This is similar to what was discussed in a
-\href{http://alhassy.bitbucket.org/posts/blogliterately.html#monoids}{previous post}
-but much better.
-\begin{code}  
-module _ {i} {S : Set i} where
-    open import Relation.Binary.EqReasoning (≡-setoid S) public
-
--- synonym for readability
-definition : ∀{a} {A : Set a} {x : A} → x ≡ x
-definition = ≡-refl
-\end{code}
-
-\begin{code}
-open import Relation.Binary hiding (_⇒_)         public
-\end{code}
-
-The |Relation.Binary| module contains algebras for setoids, posets, and decidable variants thereof.
-Moreover, the following BNF rule names the other algebras, and a teency-bit more,
-\begin{spec}
-["Is"] [ "Pre" ∣ [ "Dec" ] [ "Strict" ] ["Partial" ∣ "Total"] ] "Order"
-\end{spec}
-Moreover,
-the module (in the core portion) also exports the notion of a binary relation and properties
-associated with them; e.g., |Decidability|
-
-\section{Natural numbers}
-\begin{code}
--- when needed, rename other items and prefix them similarly
-open import Relation.Binary using (module DecTotalOrder)
-open import Data.Nat public renaming (_≤_ to _≤ℕ_ ; _<_ to _<ℕ_ ; _+_ to _+ℕ_ ; _≟_ to _≟ℕ_) hiding (_⊔_)
-open import Data.Nat.Properties.Simple public
-open import Data.Nat.Properties        public
-open DecTotalOrder decTotalOrder       public using ()
-  renaming (refl to ≤ℕ-refl ; _≤?_ to _≤ℕ?_ ; total to ℕ-total)
-
-open import Data.Bool using (Bool ; true ; false)
-⌊_⌋ : ∀ {a} {A : Set a} → Dec A → Bool
-⌊ yes p ⌋ = true
-⌊ no ¬p ⌋ = false
-\end{code}
-
-I have not included booleans, lists, nor vectors as they are more of a programming than a proving
-item and so will import them as needed.
-
-\begin{comment}
-everything below is questionable.
-\begin{code}
-
+-- Equivalence is a pair of implications.
 infix 2 _⇔_
-_⇔_ : ∀ {a b} → Set a  → Set b → Set (b ⊔ a)
+_⇔_ : Set a → Set b → Set (a ⊔ b)
 A ⇔ B = (A → B) × (B → A)
--- thoughht about using a tagged record, tags "to" and "from",
--- but the record-syntax is too much of an overhead; for now.
 
--- {-# BUILTIN REWRITE _⇔_ #-}   -- allow rewriting for _≡_ expressions
--- cannot be used as a rewriting rule since its arguments are different types!
--- heterogenous types is super lame. So we use a non-heterogenous version as well.
-infix 2 _≅_
-_≅_ : ∀ {a} → Set a  → Set a → Set a
-A ≅ B = (A → B) × (B → A)
--- {-# BUILTIN REWRITE _≅_ #-}   -- allow rewriting for _≅_ expressions
+-- A proposition is decided by a proof of it, or a refutation of it.
+data Dec (A : Set a) : Set a where
+  yes : A       → Dec A
+  no  : (A → ⊥) → Dec A
 
--- postulate univ : ∀ {a} {P Q : Set a} → (P ⇔ Q) → (P ≡ Q)
--- post on agda forum :: desire to prove ≡ by using ⇔
--- postulate eq : ∀ {P Q : Set} → (P ≡ Q) ≡ {!lift {?} {?} (P ⇔ Q)!}
--- {-# REWRITE eq #-}         -- x+0=x is a permited rewrite rule
+infix 0 if_then_else_
+if_then_else_ : 𝔹 → A → A → A
+if true  then t else f = t
+if false then t else f = f
 
--- refl
-_⇔∎ : ∀{a} (P : Set a) → P ⇔ P
-P ⇔∎ = (λ z → z) , (λ z → z)
+-- Embed a small type into a larger one.
+record Lift (A : Set) : Set₁ where
+  constructor lift
+  field lower : A
+open Lift public
 
--- consider using preorder reasoning module
+-- Equality is an equivalence that every function preserves.
+sym : {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
 
--- trans
-infixr 5 _⇔⟨_⟩_
-_⇔⟨_⟩_ : ∀{a b c} (P : Set a) {Q : Set b} {R : Set c}
-       → P ⇔ Q → Q ⇔ R → P ⇔ R
-P ⇔⟨ P⇒Q , Q⇒P ⟩ (Q⇒R , R⇒Q) = (λ z → Q⇒R (P⇒Q z)) , (λ z → Q⇒P (R⇒Q z))
+trans : {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
 
-⇔-sym :  ∀{a b} {P : Set a} {Q : Set b}
-       → (P ⇔ Q) → (Q ⇔ P)
-⇔-sym (P⇒Q , Q⇒P) = Q⇒P , P⇒Q
+cong : (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
 
--- example equational proof: another form of trans
-_⟨⇔⇔˘⟩_ : ∀{a b c} {A : Set a} {B : Set b} {C : Set c}
-                → A ⇔ B → C ⇔ B → A ⇔ C
-_⟨⇔⇔˘⟩_ {A = A} {B} {C} A⇔B C⇔B =
-    A
-  ⇔⟨ A⇔B ⟩
-    B
-  -- ⇔⟨ ⇔-sym C⇔B ⟩
-  -- equivalently, we may do a subproof
-  ⇔⟨    B
-       ⇔⟨ ⇔-sym C⇔B ⟩
-         C
-       ⇔∎
-    ⟩
-    C
-  ⇔∎
+cong₂ : (f : A → B → C) {x y : A} {u v : B} → x ≡ y → u ≡ v → f x u ≡ f y v
+cong₂ f refl refl = refl
 
-\end{code}
+-- Calculational proofs.
+infixr 2 _≡⟨_⟩_
+infix  3 _∎
+_≡⟨_⟩_ : (x : A) {y z : A} → x ≡ y → y ≡ z → x ≡ z
+x ≡⟨ p ⟩ q = trans p q
+
+_∎ : (x : A) → x ≡ x
+x ∎ = refl
+
+-- The order on the natural numbers.
+infix 4 _≤ℕ_ _<ℕ_
+data _≤ℕ_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n}             → zero  ≤ℕ n
+  s≤s : ∀ {m n} → m ≤ℕ n → suc m ≤ℕ suc n
+
+_<ℕ_ : ℕ → ℕ → Set
+m <ℕ n = suc m ≤ℕ n
+
+≤ℕ-refl : ∀ {n} → n ≤ℕ n
+≤ℕ-refl {zero}  = z≤n
+≤ℕ-refl {suc n} = s≤s ≤ℕ-refl
+
+≤ℕ-trans : ∀ {k m n} → k ≤ℕ m → m ≤ℕ n → k ≤ℕ n
+≤ℕ-trans z≤n     q       = z≤n
+≤ℕ-trans (s≤s p) (s≤s q) = s≤s (≤ℕ-trans p q)
+
+ℕ-total : ∀ m n → m ≤ℕ n ⊎ n ≤ℕ m
+ℕ-total zero    n    = inj₁ z≤n
+ℕ-total (suc m) zero = inj₂ z≤n
+ℕ-total (suc m) (suc n) with ℕ-total m n
+... | inj₁ p = inj₁ (s≤s p)
+... | inj₂ q = inj₂ (s≤s q)
+
+-- Addition is commutative, and preserves the order.
++-zero : ∀ n → n +ℕ zero ≡ n
++-zero zero    = refl
++-zero (suc n) = cong suc (+-zero n)
+
++-suc : ∀ m n → m +ℕ suc n ≡ suc (m +ℕ n)
++-suc zero    n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
++-comm : ∀ m n → m +ℕ n ≡ n +ℕ m
++-comm zero    n = sym (+-zero n)
++-comm (suc m) n = trans (cong suc (+-comm m n)) (sym (+-suc n m))
+
+≤-+ʳ : ∀ {n} m → n ≤ℕ m +ℕ n
+≤-+ʳ zero    = ≤ℕ-refl
+≤-+ʳ {n} (suc m) = ≤ℕ-trans (≤-+ʳ m) (step (m +ℕ n))
+  where step : ∀ k → k ≤ℕ suc k
+        step zero    = z≤n
+        step (suc k) = s≤s (step k)
+
+_+-mono_ : ∀ {k l m n} → k ≤ℕ l → m ≤ℕ n → k +ℕ m ≤ℕ l +ℕ n
+_+-mono_ {l = l} z≤n q = ≤ℕ-trans q (≤-+ʳ l)
+s≤s p +-mono q = s≤s (p +-mono q)
 #+end_src
 #+end_details
 
@@ -203,8 +160,8 @@ For simplicity, in our very elementary language (for now!), we only consider =�
 
 #+begin_src agda
 data Type : Set where
-  𝒩  : Type
-  𝒫  : Type
+  𝒩 : Type
+  𝒫 : Type
 #+end_src
 
 Which are then interpreted as elements of type =Set₁=:
@@ -229,11 +186,11 @@ The 'equivalence' =A ≅ Lift A= is witnessed by the constructor =lift= and inve
 Finally, without any surprise, we can decide when the types coincide or not:
 
 #+begin_src agda
-_≟ₜ_ : Decidable {A = Type} _≡_
-𝒩 ≟ₜ 𝒩 = yes ≡-refl
-𝒩 ≟ₜ 𝒫 = no (λ ())
-𝒫 ≟ₜ 𝒩 = no (λ ())
-𝒫 ≟ₜ 𝒫 = yes ≡-refl
+_≟ₜ_ : (s t : Type) → Dec (s ≡ t)
+𝒩 ≟ₜ 𝒩 = yes refl
+𝒩 ≟ₜ 𝒫 = no λ ()
+𝒫 ≟ₜ 𝒩 = no λ ()
+𝒫 ≟ₜ 𝒫 = yes refl
 #+end_src
 
 It feels like we ought to be able to mechanically derive equality as is done in
@@ -256,11 +213,9 @@ data Variable : Type → Set where
 
 _≟ᵥ_ : ∀ {t s} → Variable t → Variable s → 𝔹
 x ≟ᵥ x = true
-x ≟ᵥ _ = false
 y ≟ᵥ y = true
-y ≟ᵥ _ = false
 z ≟ᵥ z = true
-z ≟ᵥ _ = false
+_ ≟ᵥ _ = false
 #+end_src
 
 A more generic approach would be to parameterise the module by a type for variables that is
@@ -286,7 +241,7 @@ them.
 A /term/ is defined to be a constant symbol =c=, a variable =v=, or a function/relation symbol =f= applied
 to terms:
 
-#+begin_src agda
+#+begin_src text
 term ∷= constant c ∣ variable v ∣ application f(t₁, …, tₙ)
 #+end_src
 
@@ -295,30 +250,25 @@ conjunction.
 
 #+begin_src agda
 data Expr : Type → Set₁ where
-  -- variables
   Var : ∀ {t} (v : Variable t) → Expr t
-
-  -- constant constructors
   𝒩 : ℕ → Expr 𝒩
   𝒫 : Set → Expr 𝒫
-
-  -- function/relation symbol application
   _+_ : (m n : Expr 𝒩) → Expr 𝒩
   _≈_ _≤_ : (e f : Expr 𝒩) → Expr 𝒫
   _∧_ : (p q : Expr 𝒫) → Expr 𝒫
 
 infix 11 _+_
 infix 10 _≈_ _≤_
-infix 8 _∧_
+infixr 8 _∧_
 #+end_src
 
 Notice that we make a natural constant by using =𝒩= and the type of the resulting expression is of type =𝒩=,
 with this overloading, we can loosely say =𝒩= is the 'constructor' for the 'type' =𝒩=.
 Likewise for =𝒫=.
 
-Another candidate for constant constructor is,
+Another candidate for constant constructor is as follows; we'll meet it [[#textual-substitution][below]], as an ordinary function.
 
-#+begin_src agda
+#+begin_src text
 𝒞 : ∀ {t} → ⟦ t ⟧ₜ → Expr t
 
 syntax 𝒞 {t} c = c ∶ t -- ghost colon
@@ -348,7 +298,7 @@ State = ∀ {t : Type} → Variable t → ⟦ t ⟧ₜ
 It is common to denote the interpretation of an expression =e= in state =σ= by =⟦ e ⟧ σ= where
 the 'semantics-brackets' are defined by
 
-#+begin_src agda
+#+begin_src text
 ⟦ c ⟧ σ =  c  ; ⟦ v ⟧ σ = σ v ; ⟦ f(t₁, …, tₙ) ⟧ σ = ⟦ f ⟧( ⟦ t₁ ⟧ σ , …, ⟦ tₙ ⟧ σ)
 #+end_src
 
@@ -357,13 +307,13 @@ Formally,
 #+begin_src agda
 -- subscript e, for "e"xpressions
 ⟦_⟧ₑ : ∀ {t} → Expr t → State → ⟦ t ⟧ₜ
-⟦_⟧ₑ (Var v)  σ = σ v
-⟦_⟧ₑ (𝒩 q)   σ = lift q
-⟦_⟧ₑ (𝒫 p)   σ = p
-⟦_⟧ₑ (e + e₁) σ = lift $ lower (⟦ e ⟧ₑ σ) +ℕ     lower (⟦ e₁ ⟧ₑ σ)
-⟦_⟧ₑ (e ≈ e₁) σ = lift (lower (⟦ e ⟧ₑ σ)) ≡ lift (lower (⟦ e₁ ⟧ₑ σ)) -- propositional equality
-⟦_⟧ₑ (e ≤ e₁) σ =       lower (⟦ e ⟧ₑ σ)  ≤ℕ     lower (⟦ e₁ ⟧ₑ σ) 
-⟦_⟧ₑ (e ∧ e₁) σ =              ⟦ e ⟧ₑ σ   AND            ⟦ e₁ ⟧ₑ σ    -- Cartesian product
+⟦ Var v  ⟧ₑ σ = σ v
+⟦ 𝒩 q    ⟧ₑ σ = lift q
+⟦ 𝒫 p    ⟧ₑ σ = p
+⟦ e + e₁ ⟧ₑ σ = lift (lower (⟦ e ⟧ₑ σ) +ℕ lower (⟦ e₁ ⟧ₑ σ))
+⟦ e ≈ e₁ ⟧ₑ σ = lower (⟦ e ⟧ₑ σ) ≡  lower (⟦ e₁ ⟧ₑ σ)
+⟦ e ≤ e₁ ⟧ₑ σ = lower (⟦ e ⟧ₑ σ) ≤ℕ lower (⟦ e₁ ⟧ₑ σ)
+⟦ e ∧ e₁ ⟧ₑ σ = ⟦ e ⟧ₑ σ × ⟦ e₁ ⟧ₑ σ
 #+end_src
 
 The addition case works as follows: =⟦ e + e₁ ⟧ σ= is obtained by recursively obtaining the
@@ -374,7 +324,7 @@ number type again. Similarly for the other cases.
 Sometimes we want to update the state for a variable, say when it is reassigned, and we accomplish
 this by 'function patching':
 
-#+begin_src agda
+#+begin_src text
 f [z ↦ y] = λ x → If x ≟ z Then y Else f x
 #+end_src
 
@@ -382,9 +332,9 @@ Formally,
 
 #+begin_src agda
 _[_↦_] : State → ∀ {t} → Variable t → ⟦ t ⟧ₜ → State
-_[_↦_] σ {t} v e {s} v∶s with t ≟ₜ s
-_[_↦_] σ v e v∶s ∣ yes ≡-refl = if v ≟ᵥ v∶s then e else σ v∶s
-_[_↦_] σ v e v∶s ∣ no ¬p = σ v∶s
+_[_↦_] σ {t} v e {s} u with t ≟ₜ s
+... | yes refl = if v ≟ᵥ u then e else σ u
+... | no  _    = σ u
 #+end_src
 
 ** Reasoning about Boolean expressions
@@ -431,12 +381,11 @@ Before we move on, let us remark that =_⇒_= admits familiar properties, such a
 ⇒-refl : ∀ {P} → P ⇒ P
 ⇒-refl σ pf = pf
 
--- C-c C-a
 ⇒-trans : ∀ {P Q R} → P ⇒ Q → Q ⇒ R → P ⇒ R
-⇒-trans = λ {P} {Q} {R} z₁ z₂ st z₃ → z₂ st (z₁ st z₃)
+⇒-trans P⇒Q Q⇒R σ pf = Q⇒R σ (P⇒Q σ pf)
 
 ∧-sym : ∀ {P Q} → P ∧ Q ⇒ Q ∧ P
-∧-sym st (p , q) = q , p
+∧-sym σ (p , q) = q , p
 #+end_src
 
 Using =⇒-refl= without mentioning the implicit parameter yields yellow since Agda for some reason
@@ -458,8 +407,8 @@ its replacement as well ---a sort of 'named arguments' approach.
 This 'textual substitution' of variables =v= by expressions =e= is defined,
 informally, by three rules:
 
-#+begin_src agda
-c [ e / v ]           = e
+#+begin_src text
+c [ e / v ]           = c
 u [ e / v ]           = IF variable u is one of the vᵢ THEN eᵢ ELSE u
 f(t₁, …, tₙ) [ e / v ] = f (t₁ [ e / v ], …, tₙ [ e / v ])
 #+end_src
@@ -474,7 +423,7 @@ As such, some would also write =E [x ╲ t]=; other notations include
 Warning! Simultaneous is not iteration! In general, =E [ u , v / x , y] ≠ (E [ u / x])[ v / y]=.
 For example,
 
-#+begin_src agda
+#+begin_src text
 (x + y)[ x + y , z / x , y] = (x + y) + z ≠ (x + z) + z = (x + y)[x + y / x][z / y]
 #+end_src
 
@@ -484,13 +433,13 @@ it (quickly) syntactically appealing in Agda!
 
 #+begin_src agda
 _[_/_] : ∀ {s t} (E : Expr t) (e : Expr s) (v : Variable s) → Expr t
-_[_/_] {s} {t} (Var v) u e with s ≟ₜ t
-Var v [ e / u ] ∣ yes ≡-refl = if v ≟ᵥ u then e else Var v
-Var v [ e / u ] ∣ no ¬p = Var v
-𝒩 n [ e / v ] = 𝒩 n
-𝒫 p [ e / v ] = 𝒫 p
-(E + F) [ e / v ] = E  [ e / v ]  +  F [ e / v ]
-(E ≈ F) [ e / v ] = E  [ e / v ]  ≈  F [ e / v ]
+_[_/_] {s} {t} (Var u) e v with s ≟ₜ t
+... | yes refl = if u ≟ᵥ v then e else Var u
+... | no  _    = Var u
+𝒩 n     [ e / v ] = 𝒩 n
+𝒫 p     [ e / v ] = 𝒫 p
+(E + F) [ e / v ] = (E [ e / v ]) + (F [ e / v ])
+(E ≈ F) [ e / v ] = (E [ e / v ]) ≈ (F [ e / v ])
 (E ≤ F) [ e / v ] = (E [ e / v ]) ≤ (F [ e / v ])
 (E ∧ F) [ e / v ] = (E [ e / v ]) ∧ (F [ e / v ])
 #+end_src
@@ -508,8 +457,8 @@ Observe,
   This subtlety leads to a bit of poor items such as =Var {𝒩} x [ e / x (of type 𝒫) ] = Var {𝒩} x=, or formally:
 
   #+begin_src agda
-  subtle : ∀ {e : Expr 𝒫} → (Var {𝒩} x)[ e / x ] ≡ Var {𝒩} x
-  subtle = ≡-refl
+  subtle : ∀ {e : Expr 𝒫} → (Var {𝒩} x) [ e / x ] ≡ Var {𝒩} x
+  subtle = refl
   #+end_src
 
   Note that because of the substitution, the second instance of =x= has to have the same type as =e=, which
@@ -518,54 +467,59 @@ Observe,
 - The last few cases are identical; we intend to remedy this identical coding in the next post by using
   'interpreted function symbols'.
 
-The following is an exercise for the reader, where we want them to implement the function so that
+The case =n = 2= is an exercise for the reader, where we want them to implement the function so that
 =E [e, d / v,v] = E [d / v]=.
 
-#+begin_src agda
-_[_,_/₂_,_] : ∀ {s₁ s₂ t} (E : Expr t) (e₁ : Expr s₁) (e₂ : Expr s₂) (v₁ : Variable s₁) (v₂ : Variable s₂)  → Expr t
-E [ e₁ , e₂ /₂ v₁ , v₂ ] = {! exercise !}
+#+begin_src text
+_[_,_/₂_,_] : ∀ {s₁ s₂ t} (E : Expr t) (e₁ : Expr s₁) (e₂ : Expr s₂) (v₁ : Variable s₁) (v₂ : Variable s₂) → Expr t
 #+end_src
 
-To close we give some lemmas dealing with textual substitution.
-Their proofs would be by induction on expressions and using the definitions of substitution;
-all-in-all quite a bore and so not proven here. From Chapter 4 of SoP:
+#+begin_details Solution
+#+begin_src agda
+_[_,_/₂_,_] : ∀ {s₁ s₂ t} (E : Expr t) (e₁ : Expr s₁) (e₂ : Expr s₂) (v₁ : Variable s₁) (v₂ : Variable s₂) → Expr t
+_[_,_/₂_,_] {s₂ = s₂} {t} (Var u) e₁ e₂ v₁ v₂ with s₂ ≟ₜ t
+... | yes refl = if u ≟ᵥ v₂ then e₂ else (Var u [ e₁ / v₁ ])
+... | no  _    = Var u [ e₁ / v₁ ]
+𝒩 n     [ e₁ , e₂ /₂ v₁ , v₂ ] = 𝒩 n
+𝒫 p     [ e₁ , e₂ /₂ v₁ , v₂ ] = 𝒫 p
+(E + F) [ e₁ , e₂ /₂ v₁ , v₂ ] = (E [ e₁ , e₂ /₂ v₁ , v₂ ]) + (F [ e₁ , e₂ /₂ v₁ , v₂ ])
+(E ≈ F) [ e₁ , e₂ /₂ v₁ , v₂ ] = (E [ e₁ , e₂ /₂ v₁ , v₂ ]) ≈ (F [ e₁ , e₂ /₂ v₁ , v₂ ])
+(E ≤ F) [ e₁ , e₂ /₂ v₁ , v₂ ] = (E [ e₁ , e₂ /₂ v₁ , v₂ ]) ≤ (F [ e₁ , e₂ /₂ v₁ , v₂ ])
+(E ∧ F) [ e₁ , e₂ /₂ v₁ , v₂ ] = (E [ e₁ , e₂ /₂ v₁ , v₂ ]) ∧ (F [ e₁ , e₂ /₂ v₁ , v₂ ])
+#+end_src
+#+end_details
+
+To close we give some lemmas dealing with textual substitution, from Chapter 4 of SoP. Their proofs are by induction on
+expressions, using the definitions of substitution; all-in-all quite a bore, and so they're folded away, below.
 
 - =σ [ v ↦ σ v ] = σ=: if we update at position =v= by doing the same thing we currently
   do there, then that's the same thing as no update at all.
 
-  #+begin_src agda
-  postulate patching-id : ∀ {t} {σ : State} {v : Variable t} → ∀ {u : Variable t} → (σ [ v ↦ σ v ]) u ≡ σ u
+  #+begin_src text
+  (σ [ v ↦ σ v ]) u ≡ σ u
   #+end_src
 
 - Substituting an expression =e= for =v= in =E= and then evaluating in σ yields the same result as
   substituting the /value/ of =e= in σ for =v= and the evaluating.
 
-  #+begin_src agda
-  -- constant helper
-  𝒞 : ∀ {t} → ⟦ t ⟧ₜ → Expr t
-  𝒞 {𝒩} c = 𝒩 (lower c)
-  𝒞 {𝒫} c = 𝒫 c
-
-  postulate eval-over-sub : ∀ {t s} {v : Variable t} {σ : State} {e : Expr t} {E : Expr s}
-                          → ⟦ E [ e / v ]  ⟧ₑ σ ≡ ⟦ E [ 𝒞 (⟦ e ⟧ₑ σ) / v ] ⟧ₑ σ
+  #+begin_src text
+  ⟦ E [ e / v ] ⟧ₑ σ ≡ ⟦ E [ 𝒞 (⟦ e ⟧ₑ σ) / v ] ⟧ₑ σ
   #+end_src
 
 - Evaluating =E[x / e]= in state σ is the same as evaluating =E= in σ with =x= updated to evaluation
   of =e=.
 
-  #+begin_src agda
-  postulate sub-to-state : ∀ {t} {v : Variable t} {e : Expr t} {s} {E : Expr s} {σ : State}
-                 → ⟦ E [ e / v ] ⟧ₑ σ ≡ ⟦ E ⟧ₑ (σ [ v ↦ ⟦ e ⟧ₑ σ ])
+  #+begin_src text
+  ⟦ E [ e / v ] ⟧ₑ σ ≡ ⟦ E ⟧ₑ (σ [ v ↦ ⟦ e ⟧ₑ σ ])
   #+end_src
 
   That is, evaluating a substituted expression is the same as evaluating the original expression in an
   updated state. Notice that this law allows us to make substitutions part of the syntax and the
   law is then how to evaluate such syntax! Is that a better approach?!
 
--
-  #+begin_src agda
-  postulate iterated-substitution : ∀ {t} {v : Variable t} {e d : Expr t} {s} {E : Expr s}
-                                  → (E [ e / v ]) [ d / v ] ≡ E [ e [ d / v ] / v ]
+- Substituting twice for the same variable is substituting once, into the replacement.
+  #+begin_src text
+  (E [ e / v ]) [ d / v ] ≡ E [ e [ d / v ] / v ]
   #+end_src
 
 - Substitution of a non-occurring variable: =(E[x / u])[y / v] = E [x / u[y / v] ]=, if =y= is not free in =E=. (SoP, 4.4.8)
@@ -573,29 +527,90 @@ all-in-all quite a bore and so not proven here. From Chapter 4 of SoP:
 - Provided =x = (x₁, …, xₙ)= are distinct identifiers and =u = (u₁, …, uₙ)= are fresh, distinct
   identifiers, we have =E[x / u][u / x] = E=.
 
-For the curious, here is a very uninsightful proof of one of the above lemmas:
+For the curious, here is a very uninsightful proof of the first of the above lemmas:
 
 #+begin_src agda
-patching-id-pf : ∀ {t} {σ : State} (v : Variable t) → ∀ (u : Variable t) → (σ [ v ↦ σ v ]) u ≡ σ u
-patching-id-pf {t} {σ} v u with t ≟ₜ t
-patching-id-pf v u ∣ no ¬p = ≡-refl
-patching-id-pf x x ∣ yes ≡-refl = ≡-refl
-patching-id-pf x y ∣ yes ≡-refl = ≡-refl
-patching-id-pf x z ∣ yes ≡-refl = ≡-refl
-patching-id-pf y x ∣ yes ≡-refl = ≡-refl
-patching-id-pf y y ∣ yes ≡-refl = ≡-refl
-patching-id-pf y z ∣ yes ≡-refl = ≡-refl
-patching-id-pf z x ∣ yes ≡-refl = ≡-refl
-patching-id-pf z y ∣ yes ≡-refl = ≡-refl
-patching-id-pf z z ∣ yes ≡-refl = ≡-refl
+patching-id : ∀ {t} {σ : State} (v u : Variable t) → (σ [ v ↦ σ v ]) u ≡ σ u
+patching-id {t} v u with t ≟ₜ t
+patching-id v u | no  _    = refl
+patching-id x x | yes refl = refl
+patching-id x y | yes refl = refl
+patching-id x z | yes refl = refl
+patching-id y x | yes refl = refl
+patching-id y y | yes refl = refl
+patching-id y z | yes refl = refl
+patching-id z x | yes refl = refl
+patching-id z y | yes refl = refl
+patching-id z z | yes refl = refl
 #+end_src
 
 Admittedly, it could have been simplified had we implemented equality as a =Dec=​idable rather than
 just a Boolean.
 
+#+begin_details "The other three proofs"
+#+begin_src agda
+sub-to-state : ∀ {t s} {v : Variable t} {e : Expr t} (E : Expr s) {σ : State}
+             → ⟦ E [ e / v ] ⟧ₑ σ ≡ ⟦ E ⟧ₑ (σ [ v ↦ ⟦ e ⟧ₑ σ ])
+sub-to-state {t} {s} (Var u) with t ≟ₜ s
+sub-to-state         (Var u) | no _ = refl
+sub-to-state {v = x} (Var x) | yes refl = refl
+sub-to-state {v = x} (Var y) | yes refl = refl
+sub-to-state {v = x} (Var z) | yes refl = refl
+sub-to-state {v = y} (Var x) | yes refl = refl
+sub-to-state {v = y} (Var y) | yes refl = refl
+sub-to-state {v = y} (Var z) | yes refl = refl
+sub-to-state {v = z} (Var x) | yes refl = refl
+sub-to-state {v = z} (Var y) | yes refl = refl
+sub-to-state {v = z} (Var z) | yes refl = refl
+sub-to-state (𝒩 n)   = refl
+sub-to-state (𝒫 p)   = refl
+sub-to-state (E + F) = cong₂ (λ m n → lift (lower m +ℕ lower n)) (sub-to-state E) (sub-to-state F)
+sub-to-state (E ≈ F) = cong₂ (λ m n → lower m ≡  lower n)        (sub-to-state E) (sub-to-state F)
+sub-to-state (E ≤ F) = cong₂ (λ m n → lower m ≤ℕ lower n)        (sub-to-state E) (sub-to-state F)
+sub-to-state (E ∧ F) = cong₂ _×_                                 (sub-to-state E) (sub-to-state F)
+
+𝒞 : ∀ {t} → ⟦ t ⟧ₜ → Expr t
+𝒞 {𝒩} c = 𝒩 (lower c)
+𝒞 {𝒫} c = 𝒫 c
+
+𝒞-is-constant : ∀ {t} (c : ⟦ t ⟧ₜ) {σ : State} → ⟦ 𝒞 c ⟧ₑ σ ≡ c
+𝒞-is-constant {𝒩} c = refl
+𝒞-is-constant {𝒫} c = refl
+
+eval-over-sub : ∀ {t s} {v : Variable t} {σ : State} {e : Expr t} (E : Expr s)
+              → ⟦ E [ e / v ] ⟧ₑ σ ≡ ⟦ E [ 𝒞 (⟦ e ⟧ₑ σ) / v ] ⟧ₑ σ
+eval-over-sub {v = v} {σ} {e} E =
+    ⟦ E [ e / v ] ⟧ₑ σ
+  ≡⟨ sub-to-state E ⟩
+    ⟦ E ⟧ₑ (σ [ v ↦ ⟦ e ⟧ₑ σ ])
+  ≡⟨ cong (λ c → ⟦ E ⟧ₑ (σ [ v ↦ c ])) (sym (𝒞-is-constant (⟦ e ⟧ₑ σ))) ⟩
+    ⟦ E ⟧ₑ (σ [ v ↦ ⟦ 𝒞 (⟦ e ⟧ₑ σ) ⟧ₑ σ ])
+  ≡⟨ sym (sub-to-state E) ⟩
+    ⟦ E [ 𝒞 (⟦ e ⟧ₑ σ) / v ] ⟧ₑ σ
+  ∎
+
+iterated-substitution : ∀ {t s} {v : Variable t} {e d : Expr t} (E : Expr s)
+                      → (E [ e / v ]) [ d / v ] ≡ E [ e [ d / v ] / v ]
+iterated-substitution {𝒩} {𝒫}     (Var u) = refl
+iterated-substitution {𝒫} {𝒩}     (Var u) = refl
+iterated-substitution {𝒩} {𝒩} {v} (Var u) with u ≟ᵥ v in u≟v
+... | true                = refl
+... | false rewrite u≟v = refl
+iterated-substitution {𝒫} {𝒫} {v} (Var u) with u ≟ᵥ v in u≟v
+... | true                = refl
+... | false rewrite u≟v = refl
+iterated-substitution (𝒩 n)   = refl
+iterated-substitution (𝒫 p)   = refl
+iterated-substitution (E + F) = cong₂ _+_ (iterated-substitution E) (iterated-substitution F)
+iterated-substitution (E ≈ F) = cong₂ _≈_ (iterated-substitution E) (iterated-substitution F)
+iterated-substitution (E ≤ F) = cong₂ _≤_ (iterated-substitution E) (iterated-substitution F)
+iterated-substitution (E ∧ F) = cong₂ _∧_ (iterated-substitution E) (iterated-substitution F)
+#+end_src
+#+end_details
+
 To be fair, here's a another proof of another result: substitution is monotonic. Informally,
 
-#+begin_src agda
+#+begin_src text
   ⟦ P [ v / e ] ⟧ₑ σ
 ≡
   ⟦ P ⟧ₑ (σ [ v ↦ ⟦ e ⟧ₑ σ ])   -- since sub-to-state
@@ -605,12 +620,12 @@ To be fair, here's a another proof of another result: substitution is monotonic.
   ⟦ Q [ v / e ] ⟧ₑ σ            -- since sub-to-state
 #+end_src
 
-Rather than create/import the needed syntactic sugar, let's just 'wing-it':
+Rather than spell that out, let's just rewrite by =sub-to-state=, twice:
 
 #+begin_src agda
-subst-over-⇒ : ∀ {P Q t} {v : Variable t} {e : Expr t} → P ⇒ Q → P [ e / v ] ⇒ Q [ e / v ]
-subst-over-⇒ {P} {Q} {t} {v} {e} P⇒Q σ
-  rewrite sub-to-state {t} {v} {e} {𝒫} {P} {σ} ` sub-to-state {t} {v} {e} {𝒫} {Q} {σ} = P⇒Q _
+subst-over-⇒ : ∀ P Q {t} {v : Variable t} {e : Expr t} → P ⇒ Q → P [ e / v ] ⇒ Q [ e / v ]
+subst-over-⇒ P Q {v = v} {e} P⇒Q σ
+  rewrite sub-to-state {v = v} {e} P {σ} | sub-to-state {v = v} {e} Q {σ} = P⇒Q _
 #+end_src
 
 * Programming Language
@@ -622,9 +637,9 @@ The syntax of our miniature language is as follows,
 
 #+begin_src agda
 data Program : Set₁ where
-  skip  : Program
-  abort : Program
-  _⨾_   : Program → Program → Program
+  skip     : Program
+  abort    : Program
+  _⨾_      : Program → Program → Program
   _≔_      : ∀ {t} → Variable t → Expr t → Program
   _,_≔₂_,_ : ∀ {s t} → Variable t → Variable s → Expr t → Expr s → Program
 #+end_src
@@ -636,7 +651,7 @@ As in usual programming languages, the precedence for the program constructors c
 otherwise, we'll need many parentheses.
 
 #+begin_src agda
-infix 7 _≔_
+infix  7 _≔_ _,_≔₂_,_
 infixr 5 _⨾_
 #+end_src
 
@@ -650,13 +665,13 @@ it meaning ---the ideology mentioned in SoP is that one begins with the pre- and
 infixr 5 _⨾⟨_⟩_
 
 data ⟦_⟧_⟦_⟧ : Expr 𝒫 → Program → Expr 𝒫 → Set₁ where
-  _⨾⟨_⟩_      : ∀ {Q S₁ P₁ P₂ S₂ R} → ⟦ Q ⟧ S₁ ⟦ P₁ ⟧ → P₁ ⇒ P₂ → ⟦ P₂ ⟧ S₂ ⟦ R ⟧ → ⟦ Q ⟧ S₁ ⨾ S₂ ⟦ R ⟧
+  _⨾⟨_⟩_     : ∀ {Q S₁ P₁ P₂ S₂ R} → ⟦ Q ⟧ S₁ ⟦ P₁ ⟧ → P₁ ⇒ P₂ → ⟦ P₂ ⟧ S₂ ⟦ R ⟧ → ⟦ Q ⟧ S₁ ⨾ S₂ ⟦ R ⟧
   skip-rule  : ∀ {Q R} → Q ⇒ R → ⟦ Q ⟧ skip ⟦ R ⟧
   absurd     : ∀ {Q R} → Q ⇒ False → ⟦ Q ⟧ abort ⟦ R ⟧
   assignment : {t : Type} (v : Variable t) (e : Expr t) (Q R : Expr 𝒫)
-             → Q ⇒ R [ e  / v ] → ⟦ Q ⟧ v ≔ e ⟦ R ⟧ 
+             → Q ⇒ R [ e / v ] → ⟦ Q ⟧ v ≔ e ⟦ R ⟧
   simuAssign : {t₁ t₂ : Type} (v₁ : Variable t₁) (v₂ : Variable t₂) (e₁ : Expr t₁) (e₂ : Expr t₂)
-               (Q R : Expr 𝒫) → Q ⇒ R [ e₁ , e₂ /₂ v₁ , v₂ ] → ⟦ Q ⟧ v₁ , v₂ ≔₂ e₁ , e₂ ⟦ R ⟧ 
+               (Q R : Expr 𝒫) → Q ⇒ R [ e₁ , e₂ /₂ v₁ , v₂ ] → ⟦ Q ⟧ v₁ , v₂ ≔₂ e₁ , e₂ ⟦ R ⟧
 #+end_src
 
 Those who know me know that I simply adore types and so might be wondering why I considered
@@ -724,24 +739,23 @@ We now introduce some combinators to make our annotated programs look more like 
 the literature.
 
 #+begin_src agda
--- for easy copy/paste: ⟦ ? ⟧ ? ≔ ? since ? ⟦ ? ⟧
 syntax assignment v e Q R Q⇒Rₑˣ = ⟦ Q ⟧ v ≔ e since Q⇒Rₑˣ ⟦ R ⟧
 syntax simuAssign v₁ v₂ e₁ e₂ Q R Q⇒Rₑˣ = ⟦ Q ⟧ v₁ , v₂ ≔₂ e₁ , e₂ since Q⇒Rₑˣ ⟦ R ⟧
-syntax skip-rule {Q} {R} Q⇒R = ⟦ Q ⟧⟨ Q⇒R ⟩⟦ R ⟧ -- ⟦ Q ⟧ skip-since Q⇒R ⟦ R ⟧
+syntax skip-rule {Q} {R} Q⇒R = ⟦ Q ⟧⟨ Q⇒R ⟩⟦ R ⟧
 #+end_src
 
 For example, ---Example 1, page 118 of SoP---
 
 #+begin_src agda
-prog₀ : ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧
-prog₀ = assignment _ _ _ _ (λ _ _ → ≡-refl)
+prog₀ : ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5 ⟧
+prog₀ = assignment _ _ _ _ (λ _ _ → refl)
 #+end_src
 
 Now with out handy-dandy syntax:
 
 #+begin_src agda
-prog₁ : ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧ 
-prog₁ = ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 since (λ st → ⇒-refl {𝒩 5 ≈ 𝒩 5} st) ⟦ Var x ≈ 𝒩 5 ⟧
+prog₁ : ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5 ⟧
+prog₁ = ⟦ 𝒩 5 ≈ 𝒩 5 ⟧ x ≔ 𝒩 5 since (λ _ pf → pf) ⟦ Var x ≈ 𝒩 5 ⟧
 #+end_src
 
 Before we move on, we know from propositional logic that all theorems can be replaced with =true=.
@@ -749,9 +763,9 @@ In particular, reflexivity of equality does not give us much (in our toy languag
 we can replace it with true which was defined earlier as the unit type.
 
 #+begin_src agda
-prog₂ : ⟦ True ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧
-prog₂ = ⟦ True         ⟧
-           x ≔ 𝒩 5      since (λ _ _ → ≡-refl) 
+prog₂ : ⟦ True ⟧ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5 ⟧
+prog₂ = ⟦ True        ⟧
+          x ≔ 𝒩 5     since (λ _ _ → refl)
         ⟦ Var x ≈ 𝒩 5 ⟧
 #+end_src
 
@@ -765,21 +779,21 @@ We begin with the most complicated one, that is expressible in the language as d
 
 #+begin_src agda
 swap : ∀ {X Y : ℕ} → ⟦ Var x ≈ 𝒩 X ∧ Var y ≈ 𝒩 Y ⟧
-                             z ≔ Var {𝒩} x
-                           ⨾ x ≔ Var {𝒩} y
-                           ⨾ y ≔ Var {𝒩} z
-                      ⟦ Var x ≈ 𝒩 Y ∧ Var y ≈ 𝒩 X ⟧
+                         z ≔ Var {𝒩} x
+                       ⨾ x ≔ Var {𝒩} y
+                       ⨾ y ≔ Var {𝒩} z
+                     ⟦ Var x ≈ 𝒩 Y ∧ Var y ≈ 𝒩 X ⟧
 swap {X} {Y} =
-                   ⟦ Var x ≈ 𝒩 X  ∧ Var y ≈ 𝒩 Y ⟧
+                   ⟦ Var x ≈ 𝒩 X ∧ Var y ≈ 𝒩 Y ⟧
                      z ≔ Var x                     since ∧-sym {Var x ≈ 𝒩 X} {Var y ≈ 𝒩 Y}
                    ⟦ Var y ≈ 𝒩 Y ∧ Var z ≈ 𝒩 X ⟧
-                   ⨾⟨ (λ st z₁ → z₁) ⟩
+                   ⨾⟨ (λ _ pf → pf) ⟩
                    ⟦ Var y ≈ 𝒩 Y ∧ Var z ≈ 𝒩 X ⟧
-                     x ≔ Var y                     since (λ st z₁ → z₁)
+                     x ≔ Var y                     since (λ _ pf → pf)
                    ⟦ Var x ≈ 𝒩 Y ∧ Var z ≈ 𝒩 X ⟧
-                   ⨾⟨ (λ st z₁ → z₁) ⟩
+                   ⨾⟨ (λ _ pf → pf) ⟩
                    ⟦ Var x ≈ 𝒩 Y ∧ Var z ≈ 𝒩 X ⟧
-                     y ≔ Var z                     since (λ st z₁ → z₁)
+                     y ≔ Var z                     since (λ _ pf → pf)
                    ⟦ Var x ≈ 𝒩 Y ∧ Var y ≈ 𝒩 X ⟧
 #+end_src
 
@@ -809,21 +823,21 @@ One popular language that offers such a command is Python.
 Another example of sequence ---many C-c C-r!
 
 #+begin_src agda
-prog₃ : ⟦ True ⟧ skip ⨾ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5  ⟧
-prog₃ =  ⟦ True ⟧⟨    ⇒-refl {True}
+prog₃ : ⟦ True ⟧ skip ⨾ x ≔ 𝒩 5 ⟦ Var x ≈ 𝒩 5 ⟧
+prog₃ =  ⟦ True ⟧⟨ ⇒-refl {True}
          ⟩⟦ True ⟧
-        ⨾⟨ (λ st x₁ → x₁) ⟩
+        ⨾⟨ (λ _ pf → pf) ⟩
         ⟦ True ⟧
-        x ≔ 𝒩 5 since (λ _ _ → ≡-refl)
+          x ≔ 𝒩 5 since (λ _ _ → refl)
         ⟦ Var x ≈ 𝒩 5 ⟧
 #+end_src
 
 Multiple assignments to the same variable mean only the last assignment is realized.
 
 #+begin_src agda
-prog₄ : ⟦ True ⟧ x ≔ 𝒩 5 ⨾ x ≔ 𝒩 3 ⟦ Var x ≈ 𝒩 3  ⟧ 
+prog₄ : ⟦ True ⟧ x ≔ 𝒩 5 ⨾ x ≔ 𝒩 3 ⟦ Var x ≈ 𝒩 3 ⟧
 prog₄ = ⟦ True ⟧
-          x ≔ 𝒩 5       since (λ _ _ → ≡-refl)
+          x ≔ 𝒩 5       since (λ _ _ → refl)
         ⟦ 𝒩 3 ≈ 𝒩 3 ⟧
         ⨾⟨ ⇒-refl {𝒩 3 ≈ 𝒩 3} ⟩
         ⟦ 𝒩 3 ≈ 𝒩 3 ⟧
@@ -840,7 +854,7 @@ Here is a particular case, obtained by C-c C-a then using syntactic sugar --page
 #+begin_src agda
 constantEx : ∀ {e : Expr 𝒩} {c : ℕ} → ⟦ Var y ≈ 𝒩 c ⟧ x ≔ e ⟦ Var y ≈ 𝒩 c ⟧
 constantEx {e} {c} = ⟦ Var y ≈ 𝒩 c ⟧
-                       x ≔ e       since (λ st pf → pf)
+                       x ≔ e       since (λ _ pf → pf)
                      ⟦ Var y ≈ 𝒩 c ⟧
 #+end_src
 
@@ -850,7 +864,7 @@ then I necessarily need =x= to be at least 7 before the increment.
 [Page 118, but no negative numbers.]
 
 #+begin_src agda
-leq : ⟦ 𝒩 7 ≤ Var x ⟧ x ≔ Var x + 𝒩 3 ⟦ 𝒩 10 ≤ Var x  ⟧
+leq : ⟦ 𝒩 7 ≤ Var x ⟧ x ≔ Var x + 𝒩 3 ⟦ 𝒩 10 ≤ Var x ⟧
 leq = ⟦ 𝒩 7 ≤ Var x ⟧
          x ≔ Var x + 𝒩 3       since lemma1
       ⟦ 𝒩 10 ≤ Var x ⟧
@@ -883,10 +897,20 @@ Where =x ⇔ y= just means a pair of functions =x → y= and =y → x=.
 
 Let us prove the aforementioned unity law. We begin with an expected result, then the needed pieces.
 
+#+begin_src text
+strengthen : ∀ Q {P R S} → Q ⇒ P → ⟦ P ⟧ S ⟦ R ⟧ → ⟦ Q ⟧ S ⟦ R ⟧
+#+end_src
+
+#+begin_details Solution
 #+begin_src agda
 strengthen : ∀ Q {P R S} → Q ⇒ P → ⟦ P ⟧ S ⟦ R ⟧ → ⟦ Q ⟧ S ⟦ R ⟧
-strengthen = {! exercise in C-c C-c and C-c C-a   ^_^ !}
+strengthen Q Q⇒P (S ⨾⟨ p ⟩ T)                   = strengthen Q Q⇒P S ⨾⟨ p ⟩ T
+strengthen Q Q⇒P (skip-rule P⇒R)                = skip-rule (λ σ q → P⇒R σ (Q⇒P σ q))
+strengthen Q Q⇒P (absurd P⇒⊥)                   = absurd (λ σ q → P⇒⊥ σ (Q⇒P σ q))
+strengthen Q Q⇒P (assignment v e _ R P⇒R)       = assignment v e Q R (λ σ q → P⇒R σ (Q⇒P σ q))
+strengthen Q Q⇒P (simuAssign v w e d _ R P⇒R)   = simuAssign v w e d Q R (λ σ q → P⇒R σ (Q⇒P σ q))
 #+end_src
+#+end_details
 
 What about?
 =weaken : ∀ {Q P} R {S} → P ⇒ R → ⟦ Q ⟧ S ⟦ P ⟧ → ⟦ Q ⟧ S ⟦ R ⟧= ?
@@ -898,12 +922,11 @@ syntax strengthen Q Q⇒P ⟦P⟧S⟦R⟧ = ⟦ Q ⟧⇒⟨ Q⇒P ⟩ ⟦P⟧S�
 #+end_src
 
 #+begin_src agda
-tada : ∀ {S Q R} →  ⟦ Q ⟧ skip ⨾ S ⟦ R ⟧ → ⟦ Q ⟧ S ⟦ R ⟧
+tada : ∀ {S Q R} → ⟦ Q ⟧ skip ⨾ S ⟦ R ⟧ → ⟦ Q ⟧ S ⟦ R ⟧
 tada {S} {Q} {R} (skip-rule Q⇒P₁ ⨾⟨ P₁⇒P₂ ⟩ ⟦P₂⟧S⟦R⟧) =
-  ⟦ Q ⟧⇒⟨ (λ σ z₁ → P₁⇒P₂ σ (Q⇒P₁ σ z₁))⟩ ⟦P₂⟧S⟦R⟧
+  ⟦ Q ⟧⇒⟨ (λ σ q → P₁⇒P₂ σ (Q⇒P₁ σ q)) ⟩ ⟦P₂⟧S⟦R⟧
 
-
-tada˘ : ∀ {S} {Q R}  → ⟦ Q ⟧ S ⟦ R ⟧ →  ⟦ Q ⟧ skip ⨾ S ⟦ R ⟧
+tada˘ : ∀ {S Q R} → ⟦ Q ⟧ S ⟦ R ⟧ → ⟦ Q ⟧ skip ⨾ S ⟦ R ⟧
 tada˘ {S} {Q} {R} ⟦Q⟧S⟦R⟧ =
   ⟦ Q ⟧⟨ ⇒-refl {Q}
   ⟩⟦ Q ⟧

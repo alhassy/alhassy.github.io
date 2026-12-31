@@ -3,6 +3,7 @@
 #+email: alhassy@gmail.com
 #+modified: 2016-04-02 Sat
 #+filetags: science-of-programming agda program-proving
+#+agda: checked
 #+description: This post discusses how to add arbitrary function symbols to the grammar introduced in the previous SoP article; thereby making the presentation of SoP1 more uniform!
 
 #+begin_center
@@ -12,20 +13,14 @@
 This post discusses how to add arbitrary function symbols to the grammar introduced in the
 [[file:sop1-assignment.org::#examples][previous SoP article]]; thereby making the presentation of SoP1 more uniform!
 
-The code for this article is available
-[[file:sop2-interpreted-function-symbols.org.html][here.]]
-
 #+begin_src agda
 module SoP2 where
 
-open import Data.Vec renaming (map to vmap)
-open import Data.Bool hiding (_∧_ ; _∨_) renaming (Bool to 𝔹)
-open import MyPrelude hiding  (_⨾_ ; swap ; [_]) renaming (¬_ to NOT ; _>_ to _ℕ>_) 
-open import SoP1 public using (Type ; 𝒩 ; 𝒫 ; ⟦_⟧ₜ ; _≟ₜ_ ;
-                        Variable ; x ; y ; z ; _≟ᵥ_; State)
+open import Prelude public
+open import SoP1 public using (Type; 𝒩; 𝒫; ⟦_⟧ₜ; _≟ₜ_; Variable; x; y; z; _≟ᵥ_; State)
 #+end_src
 
-We build on the types and variables of the previous session, but alter the expressions.
+We build on the types and variables of the previous session ---and on its =Prelude=, whose names we may use--- but alter the expressions.
 (The program language grammar is also unchanged, but refers to the new expressions instead!)
 
 * Function Symbol Datatype
@@ -33,10 +28,23 @@ We build on the types and variables of the previous session, but alter the expre
 :CUSTOM_ID: function-symbol-datatype
 :END:
 
+We'll need vectors: lists of a known length.
+
+#+begin_src agda
+infixr 5 _∷_
+data Vec {ℓ} (A : Set ℓ) : ℕ → Set ℓ where
+  []  : Vec A zero
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+map : ∀ {a b n} {A : Set a} {B : Set b} → (A → B) → Vec A n → Vec B n
+map f []       = []
+map f (e ∷ es) = f e ∷ map f es
+#+end_src
+
 We'd like to add arbitrary function symbols to our grammar.
 A first attempt would be,
 
-#+begin_src agda
+#+begin_src text
 record FunctionSymbol : Set where
   field
     arity : ℕ
@@ -49,7 +57,7 @@ To define the semantics brackets on expressions is now made unclear since we do 
 how to interpret an arbitrary function symbol. The easiest thing to do is to place the interpretation
 alongside the other data.
 
-#+begin_src agda
+#+begin_src text
 record InterpretedFunctionSymbol : Set₁ where
   field
     arity : ℕ
@@ -61,7 +69,7 @@ open InterpretedFunctionSymbol {{...}}
 
 Now we extend the expressions datatype by a new function symbol application constructor:
 
-#+begin_src agda
+#+begin_src text
 data Expr : Type → Set₁ where
    ⋮
   app : (fsym : InterpretedFunctionSymbol) → Vec (Expr src) arity → Expr tgt
@@ -69,7 +77,7 @@ data Expr : Type → Set₁ where
 
 Then the semantics definition would be extended by the clause,
 
-#+begin_src agda
+#+begin_src text
 ⟦ app fsym args ⟧ₑ σ  = reify (map (λ e → ⟦ e ⟧ₑ σ) args)
 #+end_src
 
@@ -86,7 +94,7 @@ So if we now try to case over =args=, we get a unification error.
 The system is not sure what to do. An immediate solution is to bring =arity=, the length of =args=,
 to the top as a parameter and then case over that. So we redefine,
 
-#+begin_src agda
+#+begin_src text
 record InterpretedFunctionSymbol (arity : ℕ) : Set₁ where
   field
     src tgt : Type
@@ -101,7 +109,7 @@ vectors. Let's redefine yet again,
 #+begin_src agda
 -- Func a s t ≡ s → s → ⋯ → s → t , with a-many s arguments
 Func : ∀ {ℓ} (a : ℕ) (s t : Set ℓ) → Set ℓ
-Func zero s t = t
+Func zero    s t = t
 Func (suc a) s t = s → Func a s t
 
 record InterpretedFunctionSymbol (arity : ℕ) : Set₁ where
@@ -109,7 +117,7 @@ record InterpretedFunctionSymbol (arity : ℕ) : Set₁ where
     src tgt : Type
     reify   : Func arity ⟦ src ⟧ₜ ⟦ tgt ⟧ₜ
 
-open InterpretedFunctionSymbol {{...}}
+open InterpretedFunctionSymbol
 #+end_src
 
 Now: an expression is a variable, a constant symbol, or a function symbol applied to other terms.
@@ -117,16 +125,16 @@ Now: an expression is a variable, a constant symbol, or a function symbol applie
 #+begin_src agda
 data Expr : Type → Set₁ where
   Var : ∀ {t} (v : Variable t) → Expr t
-  𝒩  : ℕ → Expr 𝒩  
-  𝒫  : Set → Expr 𝒫
-  app : {arity : ℕ} (fsym : InterpretedFunctionSymbol arity) → Vec (Expr src) arity → Expr tgt
+  𝒩   : ℕ → Expr 𝒩
+  𝒫   : Set → Expr 𝒫
+  app : ∀ {arity} (f : InterpretedFunctionSymbol arity) → Vec (Expr (src f)) arity → Expr (tgt f)
 #+end_src
 
 Notice that the formal code is quite faithful to the informal definition preceding it!
 
 Observe that we could not have written
 
-#+begin_src agda -i
+#+begin_src text
   app : (arity : ℕ) (fsym : InterpretedFunctionSymbol arity) → Func arity (Expr src) (Expr tgt)
 #+end_src
 
@@ -135,49 +143,68 @@ clear that this is the case with =Func=, so the system rejects it.
 
 Now: the interpretation of a variable is to look it up in the state, that of constants is to leave
 them alone, and that of a function application is to reify the function and apply it to the
-interpretation of its arguments.
+interpretation of its arguments, one at a time. Since each argument is a piece of the application, Agda sees that this terminates.
 
 #+begin_src agda
 infix 5 ⟦_⟧ₑ
-⟦_⟧ₑ : ∀ {t} → Expr t → State → ⟦ t ⟧ₜ
-⟦_⟧ₑ (Var v) σ = σ v
-⟦_⟧ₑ (𝒩 q) σ = lift q
-⟦_⟧ₑ (𝒫 p) σ = p
--- loosely: ⟦ f t₁ ⋯ tₙ ⟧ σ = (reify ⟦ t₁ ⟧ σ) ⟦ ftail t₂ ⋯ tₙ ⟧ σ
-⟦_⟧ₑ (app {zero} fsym []) σ = reify
-⟦_⟧ₑ (app {suc n} fsym (e ∷ args)) σ =
-  let
-    fsym-tail = record { src = src ; tgt = tgt ; reify = reify (⟦ e ⟧ₑ σ) }
-  in
-    ⟦ app {n} fsym-tail args ⟧ₑ σ
+mutual
+  ⟦_⟧ₑ : ∀ {t} → Expr t → State → ⟦ t ⟧ₜ
+  ⟦ Var v      ⟧ₑ σ = σ v
+  ⟦ 𝒩 q        ⟧ₑ σ = lift q
+  ⟦ 𝒫 p        ⟧ₑ σ = p
+  ⟦ app f args ⟧ₑ σ = apply (reify f) args σ
+
+  -- loosely: apply f (t₁ ∷ ⋯ ∷ tₙ) σ = f (⟦ t₁ ⟧ₑ σ) ⋯ (⟦ tₙ ⟧ₑ σ)
+  apply : ∀ {n s} {T : Set₁} → Func n ⟦ s ⟧ₜ T → Vec (Expr s) n → State → T
+  apply f []         σ = f
+  apply f (e ∷ args) σ = apply (f (⟦ e ⟧ₑ σ)) args σ
 #+end_src
 
 Notice that the formal code is quite faithful to the informal definition preceding it!
 
 One more time! The substitution over a variable occurs if the variables match, substitution over
 constants does nothing, and substitution over function symbol application is to just substitute
-over the argument terms.
+over the argument terms, for which we have =_[_/_]*=.
 
 #+begin_src agda
-_[_/_] : ∀ {s t} (E : Expr t) (e : Expr s) (v : Variable s) → Expr t
-_[_/_] {s} {t} (Var v) v₁ e' with s ≟ₜ t
-Var v [ e / v₁ ] ∣ yes ≡-refl = if v ≟ᵥ v₁ then e' else Var v
-Var v [ e / v₁ ] ∣ no ¬p = Var v
-𝒩 c  [ e / v  ] = 𝒩 c
-𝒫 c  [ e / v  ] = 𝒫 c
-app fsym args [ v / e ] = app fsym (helper args)
-  where helper : ∀ {n} → Vec (Expr src) n → Vec (Expr src) n
-        helper {zero } [] = []
-        helper {suc n} (E ∷ ls) = E [ e / v ] ∷ helper ls
+mutual
+  _[_/_] : ∀ {s t} (E : Expr t) (e : Expr s) (v : Variable s) → Expr t
+  _[_/_] {s} {t} (Var u) e v with s ≟ₜ t
+  ... | yes refl = if u ≟ᵥ v then e else Var u
+  ... | no  _    = Var u
+  𝒩 c        [ e / v ] = 𝒩 c
+  𝒫 c        [ e / v ] = 𝒫 c
+  app f args [ e / v ] = app f (args [ e / v ]*)
+
+  _[_/_]* : ∀ {s t n} → Vec (Expr t) n → Expr s → Variable s → Vec (Expr t) n
+  []       [ e / v ]* = []
+  (E ∷ Es) [ e / v ]* = E [ e / v ] ∷ Es [ e / v ]*
 #+end_src
 
 Notice that the formal code is quite faithful to the informal definition preceding it!
 
 Exercise! Write the definition of
 
-#+begin_src agda
-_[_,_/₂_,_] : ∀ {s₁ s₂ t} → Expr t → Variable s₁ → Variable s₂ → Expr s₁ → Expr s₂ → Expr t
+#+begin_src text
+_[_,_/₂_,_] : ∀ {s₁ s₂ t} → Expr t → Expr s₁ → Expr s₂ → Variable s₁ → Variable s₂ → Expr t
 #+end_src
+
+#+begin_details Solution
+#+begin_src agda
+mutual
+  _[_,_/₂_,_] : ∀ {s₁ s₂ t} → Expr t → Expr s₁ → Expr s₂ → Variable s₁ → Variable s₂ → Expr t
+  _[_,_/₂_,_] {s₂ = s₂} {t} (Var u) e₁ e₂ v₁ v₂ with s₂ ≟ₜ t
+  ... | yes refl = if u ≟ᵥ v₂ then e₂ else (Var u [ e₁ / v₁ ])
+  ... | no  _    = Var u [ e₁ / v₁ ]
+  𝒩 c        [ e₁ , e₂ /₂ v₁ , v₂ ] = 𝒩 c
+  𝒫 c        [ e₁ , e₂ /₂ v₁ , v₂ ] = 𝒫 c
+  app f args [ e₁ , e₂ /₂ v₁ , v₂ ] = app f (args [ e₁ , e₂ /₂ v₁ , v₂ ]*)
+
+  _[_,_/₂_,_]* : ∀ {s₁ s₂ t n} → Vec (Expr t) n → Expr s₁ → Expr s₂ → Variable s₁ → Variable s₂ → Vec (Expr t) n
+  []       [ e₁ , e₂ /₂ v₁ , v₂ ]* = []
+  (E ∷ Es) [ e₁ , e₂ /₂ v₁ , v₂ ]* = E [ e₁ , e₂ /₂ v₁ , v₂ ] ∷ Es [ e₁ , e₂ /₂ v₁ , v₂ ]*
+#+end_src
+#+end_details
 
 * Regaining Our Previous Symbols
 :PROPERTIES:
@@ -194,50 +221,55 @@ infix 10 _≈_
 _≈_ : (m n : Expr 𝒩) → Expr 𝒫
 m ≈ n = app symb (m ∷ n ∷ [])
   where
-    sem : ⟦ 𝒩 ⟧ₜ → ⟦ 𝒩 ⟧ₜ → ⟦ 𝒫 ⟧ₜ
-    sem (lift m) (lift n) = m ≡ n
-
     symb : InterpretedFunctionSymbol 2
-    symb = record { src = 𝒩 ; tgt = 𝒫 ; reify = sem }
+    symb = record { src = 𝒩 ; tgt = 𝒫 ; reify = λ m n → lower m ≡ lower n }
 
 -- a new symbol ;)
-infixr 11 _-_
+infixl 11 _-_
 _-_ : (m n : Expr 𝒩) → Expr 𝒩
 m - n = app symb (m ∷ n ∷ [])
   where
-    sem : ⟦ 𝒩 ⟧ₜ → ⟦ 𝒩 ⟧ₜ → ⟦ 𝒩 ⟧ₜ
-    sem (lift m) (lift n) = lift (m ∸ n)
-
     symb : InterpretedFunctionSymbol 2
-    symb = record { src = 𝒩 ; tgt = 𝒩 ; reify = sem }
+    symb = record { src = 𝒩 ; tgt = 𝒩 ; reify = λ m n → lift (lower m ∸ lower n) }
+
+infixl 11 _+_
+_+_ : (m n : Expr 𝒩) → Expr 𝒩
+m + n = app symb (m ∷ n ∷ [])
+  where
+    symb : InterpretedFunctionSymbol 2
+    symb = record { src = 𝒩 ; tgt = 𝒩 ; reify = λ m n → lift (lower m +ℕ lower n) }
+
+infixr 8 _∧_
+_∧_ : (p q : Expr 𝒫) → Expr 𝒫
+p ∧ q = app symb (p ∷ q ∷ [])
+  where
+    symb : InterpretedFunctionSymbol 2
+    symb = record { src = 𝒫 ; tgt = 𝒫 ; reify = _×_ }
 #+end_src
 
 Even more so, we can form simple notions of quantification.
 For example, simple summation:
 
 #+begin_src agda
--- sum over 'body' with index 'dummy' ranging over all natural numbers that are at most 'bound'
+-- downFrom n ≡ [n , n-1, n-2, …, 1, 0]
+downFrom : (n : ℕ) → Vec ℕ (suc n)
+downFrom zero    = zero ∷ []
+downFrom (suc n) = suc n ∷ downFrom n
+
+-- adding i n takes n-many arguments, and adds them all to i
+adding : Lift ℕ → (n : ℕ) → Func n ⟦ 𝒩 ⟧ₜ ⟦ 𝒩 ⟧ₜ
+adding i zero    = i
+adding i (suc n) = λ j → adding (lift (lower i +ℕ lower j)) n
+
+example : adding (lift 0) 4 (lift 100) (lift 22) (lift 31) (lift 7) ≡ lift (100 +ℕ 22 +ℕ 31 +ℕ 7)
+example = refl
+
 infix 10 Σ_≤_•_
 Σ_≤_•_ : Variable 𝒩 → ℕ → Expr 𝒩 → Expr 𝒩
-Σ_≤_•_ dummy bound body =
-         app symb (vmap (λ i → body [ 𝒩 i / dummy ]) (downFrom bound))
+Σ dummy ≤ bound • body = app symb (map (λ i → body [ 𝒩 i / dummy ]) (downFrom bound))
   where
-
-    -- downFrom n ≡ [n , n-1, n-2, …, 1, 0]
-    downFrom : (n : ℕ) → Vec ℕ (suc n)
-    downFrom zero = zero ∷ []
-    downFrom (suc n) = suc n ∷ downFrom n
-
-    -- ⟨ i , n ⟩ takes n-many arguments and adds them up then adds i on top of that
-    ⟨_,_⟩ : Lift ℕ → (n : ℕ) → Func n ⟦ 𝒩 ⟧ₜ ⟦ 𝒩 ⟧ₜ
-    ⟨ i , zero  ⟩   = i
-    ⟨ lift i , suc n ⟩ (lift j) = ⟨ lift (i +ℕ j) , n ⟩
-
-    example : ⟨ lift 0 , 4 ⟩ (lift 100) (lift 22) (lift 31) (lift 7) ≡ lift (100 +ℕ 22 +ℕ 31 +ℕ 7)
-    example = ≡-refl
-
     symb : InterpretedFunctionSymbol (suc bound)
-    symb = record { src = 𝒩 ; tgt = 𝒩 ; reify = ⟨ lift 0 , suc bound ⟩ }    
+    symb = record { src = 𝒩 ; tgt = 𝒩 ; reify = adding (lift 0) (suc bound) }
 #+end_src
 
 Observe that the syntax '=Σ dummy ≤ bound • body='
@@ -246,7 +278,6 @@ is interpreted as the sum of the =body= with =dummy= ranging over the integers =
 Let's try this out! First, let's use the notion of a default or initial state:
 
 #+begin_src agda
--- default state: numbers are 0 and booleans are false.
 σ₀ : State
 σ₀ {𝒩} v = lift 0
 σ₀ {𝒫} v = ⊥
@@ -255,10 +286,9 @@ Let's try this out! First, let's use the notion of a default or initial state:
 Then, say, the sum of the successor of naturals below 3 is 10:
 
 #+begin_src agda
--- ie 10 ≡ 10
-sum-test :   ⟦ Σ x ≤ 3 • Var x + 𝒩 1 ⟧ₑ σ₀
-           ≡ ⟦ (𝒩 0 + 𝒩 1) + (𝒩 1 + 𝒩 1) + (𝒩 2 + 𝒩 1) + (𝒩 3 + 𝒩 1)  ⟧ₑ σ₀
-sum-test = ≡-refl
+sum-test : ⟦ Σ x ≤ 3 • Var x + 𝒩 1 ⟧ₑ σ₀
+         ≡ ⟦ (𝒩 0 + 𝒩 1) + (𝒩 1 + 𝒩 1) + (𝒩 2 + 𝒩 1) + (𝒩 3 + 𝒩 1) ⟧ₑ σ₀
+sum-test = refl
 #+end_src
 
 Notice that =Σ x ≤ 3 • Var x + 𝒩 2= is really =Σ x ≤ 3 • (Var x + 𝒩 2)= and not
@@ -276,9 +306,9 @@ Let's consider a more complicated example; say a summation that involves variabl
 σ₁ {𝒩} z = lift 3
 σ₁ {𝒫} v = ⊥
 
-sum-test2 :  ⟦ Σ x ≤ 3 • (Var x + Var y) - Var z ⟧ₑ σ₁
-           ≡ ⟦ (𝒩 2 - 𝒩 3) + (𝒩 3 - 𝒩 3) + (𝒩 4 - 𝒩 3) + (𝒩 5 - 𝒩 3)  ⟧ₑ σ₁
-sum-test2 = ≡-refl
+sum-test2 : ⟦ Σ x ≤ 3 • (Var x + Var y) - Var z ⟧ₑ σ₁
+          ≡ ⟦ (𝒩 2 - 𝒩 3) + (𝒩 3 - 𝒩 3) + (𝒩 4 - 𝒩 3) + (𝒩 5 - 𝒩 3) ⟧ₑ σ₁
+sum-test2 = refl
 #+end_src
 
 Notice that =x= in the sum is not treated as a global variable and so state =σ₁= is not called-upon for it.
@@ -291,7 +321,7 @@ import. Still, it was hard and I just decided to use the case =m ≡ 0= only.
 This can be remedied by adding quantifiers explicitly to the expression syntax, thereby taking in
 a state for the interpretation. In particular,
 
-#+begin_src agda
+#+begin_src text
 ⟦ SUM dummy bound range body ⟧ σ =
   reify (vmap (λ i → if ⟦ range [ dummy / 𝒩 i ] ⟧ σ then body [ dummy / 𝒩 i ] else 𝒩 0) (downFrom bound))
 #+end_src
@@ -322,19 +352,12 @@ unreify₁ {s} {t} r a = app symb (a ∷ [])
     symb : InterpretedFunctionSymbol 1
     symb = record { src = s ; tgt = t ; reify = r }
 
--- could be less general by making B not depend on A
-lift₂ : ∀ {a b ℓ} {A : Set a} {B : A → A → Set b}
-      → ((p q : A) → B p q) → ((lp lq : Lift {a} {ℓ} A) → B (lower lp) (lower lq))
-lift₂ r (lift p) (lift q) = r p q
+-- relations and operations on numbers, as those on lifted numbers
+unreify-rel : (ℕ → ℕ → Set) → Expr 𝒩 → Expr 𝒩 → Expr 𝒫
+unreify-rel r = unreify₂ (λ m n → r (lower m) (lower n))
 
-lift₁ : ∀ {a b ℓ} {A : Set a} {B : A → Set b}
-      → ((p : A) → B p) → ((lp : Lift {a} {ℓ} A) → B (lower lp))
-lift₁ r (lift p) = r p
-
--- sometimes we have an operation of the form ℕ → ℕ → ℕ and we want this to yield a
--- function symbol typed Expr 𝒩 → Expr 𝒩 → Expr 𝒩 and so we introduce yet another combinator
 unreify-ℕ₂ : (ℕ → ℕ → ℕ) → Expr 𝒩 → Expr 𝒩 → Expr 𝒩
-unreify-ℕ₂ r = unreify₂ (lift₂ (λ p q → lift(r p q)))
+unreify-ℕ₂ r = unreify₂ (λ m n → lift (r (lower m) (lower n)))
 #+end_src
 
 Perhaps the name =unreify= is not the best..something to consider!
@@ -344,23 +367,18 @@ For example,
 #+begin_src agda
 infixr 9 ¬_
 ¬_ : (p : Expr 𝒫) → Expr 𝒫
-¬_ = unreify₁ NOT
+¬_ = unreify₁ (λ p → p → ⊥)
 
 infixr 8 _∨_
 _∨_ : (p q : Expr 𝒫) → Expr 𝒫
 _∨_ = unreify₂ _⊎_
 
-infix 10 _>_
-_>_ : (m n : Expr 𝒩) → Expr 𝒫
-_>_ = unreify₂ (lift₂ (λ m n → n <ℕ m))
-
-infix 10 _<_
-_<_ : (m n : Expr 𝒩) → Expr 𝒫
-m < n = n > m
-
-infix 10 _≠_
-_≠_ : (m n : Expr 𝒩) → Expr 𝒫
-_≠_ = unreify₂ (lift₂ (λ a b → a ≡ b → ⊥))
+infix 10 _>_ _<_ _≤_ _≠_
+_>_ _<_ _≤_ _≠_ : (m n : Expr 𝒩) → Expr 𝒫
+_>_ = unreify-rel (λ m n → n <ℕ m)
+_<_ = unreify-rel _<ℕ_
+_≤_ = unreify-rel _≤ℕ_
+_≠_ = unreify-rel (λ m n → m ≡ n → ⊥)
 #+end_src
 
 Excellent! Now the user need only use these combinators and worry not about the underlying
@@ -375,18 +393,18 @@ Let's wrap-up by looking at an interesting theorem.
 𝒞 {𝒫} e = 𝒫 e
 
 ⟦𝒞⟧ : ∀ {t} {c : ⟦ t ⟧ₜ} {σ : State} → ⟦ 𝒞 c ⟧ₑ σ ≡ c
-⟦𝒞⟧ {𝒩} = ≡-refl
-⟦𝒞⟧ {𝒫} = ≡-refl
+⟦𝒞⟧ {𝒩} = refl
+⟦𝒞⟧ {𝒫} = refl
 
-inverses : ∀ {s t} (f : ⟦ s ⟧ₜ → ⟦ t ⟧ₜ) (σ : State)
-         →  let reify : ∀ {s' t'} (g : Expr s' → Expr t') → (⟦ s' ⟧ₜ → ⟦ t' ⟧ₜ) 
-                reify g = λ a → ⟦ g (𝒞 a) ⟧ₑ σ in
-          reify (unreify₁ f) ≗ f   -- pointwise equality
-inverses f σ = λ a → ≡-cong f ⟦𝒞⟧
+-- run a function on expressions as one on values
+run : ∀ {s t} → State → (Expr s → Expr t) → (⟦ s ⟧ₜ → ⟦ t ⟧ₜ)
+run σ g a = ⟦ g (𝒞 a) ⟧ₑ σ
+
+inverses : ∀ {s t} (f : ⟦ s ⟧ₜ → ⟦ t ⟧ₜ) (σ : State) → ∀ a → run σ (unreify₁ {s} {t} f) a ≡ f a
+inverses f σ a = cong f ⟦𝒞⟧
 #+end_src
 
-Notice that this reify differs from =InterpretedFunctionSymbol.reify= !
-What of =unreify₁ (reify f) ≗ f= ? exercise.
+Notice that =run= goes the other way: from a function on expressions to one on values. What of =unreify₁ (run σ f)= and =f=, are they pointwise equal? Exercise.
 
 * Examples
 :PROPERTIES:
@@ -395,41 +413,79 @@ What of =unreify₁ (reify f) ≗ f= ? exercise.
 
 Let's produce a big example that uses all program constructs, except abort, and also makes use of the new symbols.
 
+#+begin_details "The implications, programs, and triples of the previous article, now about our new expressions"
 #+begin_src agda
--- ∧ monotonicity: a nifty way to introduce implications involving ∧
-∧-⇒ : ∀ {P Q P' Q'} → P ⇒ P' → Q ⇒ Q' → P ∧ Q ⇒ P' ∧ Q' 
-∧-⇒ p q σ (a , b) = p σ a , q σ b
+True False : Expr 𝒫
+True  = 𝒫 ⊤
+False = 𝒫 ⊥
 
--- the refl case is so ubiquitous, let's name it.
-_⨾⟨⟩_ : ∀ {Q S₁ P S₂ R} → ⟦ Q ⟧ S₁ ⟦ P ⟧ → ⟦ P ⟧ S₂ ⟦ R ⟧ → ⟦ Q ⟧ S₁ ⨾ S₂ ⟦ R ⟧
-S ⨾⟨⟩ T = S ⨾⟨ (λ σ z₁ → z₁) ⟩ T -- C-c C-a
+infix 2 _⇒_
+_⇒_ : Expr 𝒫 → Expr 𝒫 → Set₁
+P ⇒ Q = ∀ (σ : State) → ⟦ P ⟧ₑ σ → ⟦ Q ⟧ₑ σ
 
-test : ⟦ True ⟧
-           x ≔ 𝒩 3
-         ⨾ skip
-         ⨾ y ≔ 𝒩 4
-         ⨾ x ≔ (Σ z ≤ 4 • Var z + Var z) -- sum of all even's that're at-most 8 = 0+2+4+6+8 = 20 
-         ⨾ x , y ≔₂ Var x + Var y , Var x - Var y
-       ⟦ Var x ≈ 𝒩 24 ∧ Var y ≈ 𝒩 16 ⟧
-test =
-        ⟦ True ⟧
-            x ≔ 𝒩 3                                     since (λ σ _ → ≡-refl)
-        ⟦ Var x ≈ 𝒩 3                                 ⟧
-          ⨾⟨ (λ σ z₁ → z₁)  ⟩ -- ⇒-refl ⟩
-        ⟦ Var x ≈ 𝒩 3                                 ⟧⟨ (λ σ z₁ → z₁) -- ⇒-refl 
-        ⟩⟦ Var x ≈ 𝒩 3                                ⟧
-          ⨾⟨ (λ σ _ → ≡-refl , ≡-refl) ⟩
-        ⟦ 𝒩 20 + 𝒩 4 ≈ 𝒩 24 ∧ 𝒩 20 - 𝒩 4 ≈ 𝒩 16   ⟧
-          y ≔ 𝒩 4                                       since (λ σ _ → ≡-refl , ≡-refl)
-        ⟦ 𝒩 20 + Var y ≈ 𝒩 24 ∧ 𝒩 20 - Var y ≈ 𝒩 16 ⟧
-          ⨾⟨ (λ σ z₁ → z₁) ⟩ -- ⇒-refl ⟩
-        ⟦ (Σ z ≤ 4 • Var z + Var z) + Var y ≈ 𝒩 24 ∧ (Σ z ≤ 4 • Var z + Var z) - Var y ≈ 𝒩 16 ⟧
-          x ≔ (Σ z ≤ 4 • Var z + Var z)                  since (λ σ z₁ → z₁) -- ⇒-refl
-        ⟦ Var x + Var y ≈ 𝒩 24 ∧ Var x - Var y ≈ 𝒩 16 ⟧
-          ⨾⟨⟩
-        ⟦ Var x + Var y ≈ 𝒩 24 ∧ Var x - Var y ≈ 𝒩 16 ⟧
-          x , y ≔₂ Var x + Var y , Var x - Var y since (λ σ z₁ → z₁) -- ⇒-refl
-        ⟦ Var x ≈ 𝒩 24 ∧ Var y ≈ 𝒩 16 ⟧
+⇒-refl : ∀ {P} → P ⇒ P
+⇒-refl σ pf = pf
+
+module Assignments where
+
+  data Program : Set₁ where
+    skip     : Program
+    abort    : Program
+    _⨾_      : Program → Program → Program
+    _≔_      : ∀ {t} → Variable t → Expr t → Program
+    _,_≔₂_,_ : ∀ {s t} → Variable t → Variable s → Expr t → Expr s → Program
+
+  infix  7 _≔_ _,_≔₂_,_
+  infixr 5 _⨾_
+
+  infixr 5 _⨾⟨_⟩_
+  data ⟦_⟧_⟦_⟧ : Expr 𝒫 → Program → Expr 𝒫 → Set₁ where
+    _⨾⟨_⟩_     : ∀ {Q S₁ P₁ P₂ S₂ R} → ⟦ Q ⟧ S₁ ⟦ P₁ ⟧ → P₁ ⇒ P₂ → ⟦ P₂ ⟧ S₂ ⟦ R ⟧ → ⟦ Q ⟧ S₁ ⨾ S₂ ⟦ R ⟧
+    skip-rule  : ∀ {Q R} → Q ⇒ R → ⟦ Q ⟧ skip ⟦ R ⟧
+    absurd     : ∀ {Q R} → Q ⇒ False → ⟦ Q ⟧ abort ⟦ R ⟧
+    assignment : {t : Type} (v : Variable t) (e : Expr t) (Q R : Expr 𝒫)
+               → Q ⇒ R [ e / v ] → ⟦ Q ⟧ v ≔ e ⟦ R ⟧
+    simuAssign : {t₁ t₂ : Type} (v₁ : Variable t₁) (v₂ : Variable t₂) (e₁ : Expr t₁) (e₂ : Expr t₂)
+                 (Q R : Expr 𝒫) → Q ⇒ R [ e₁ , e₂ /₂ v₁ , v₂ ] → ⟦ Q ⟧ v₁ , v₂ ≔₂ e₁ , e₂ ⟦ R ⟧
+
+  syntax assignment v e Q R Q⇒Rₑˣ = ⟦ Q ⟧ v ≔ e since Q⇒Rₑˣ ⟦ R ⟧
+  syntax simuAssign v₁ v₂ e₁ e₂ Q R Q⇒Rₑˣ = ⟦ Q ⟧ v₁ , v₂ ≔₂ e₁ , e₂ since Q⇒Rₑˣ ⟦ R ⟧
+  syntax skip-rule {Q} {R} Q⇒R = ⟦ Q ⟧⟨ Q⇒R ⟩⟦ R ⟧
+#+end_src
+#+end_details
+
+#+begin_src agda -i
+  -- the refl case is so ubiquitous, let's name it.
+  infixr 5 _⨾⟨⟩_
+  _⨾⟨⟩_ : ∀ {Q S₁ P S₂ R} → ⟦ Q ⟧ S₁ ⟦ P ⟧ → ⟦ P ⟧ S₂ ⟦ R ⟧ → ⟦ Q ⟧ S₁ ⨾ S₂ ⟦ R ⟧
+  S ⨾⟨⟩ T = S ⨾⟨ (λ _ pf → pf) ⟩ T
+
+  test : ⟦ True ⟧
+             x ≔ 𝒩 3
+           ⨾ skip
+           ⨾ y ≔ 𝒩 4
+           ⨾ x ≔ (Σ z ≤ 4 • Var z + Var z) -- sum of all evens that're at most 8 = 0+2+4+6+8 = 20
+           ⨾ x , y ≔₂ Var x + Var y , Var x - Var y
+         ⟦ Var x ≈ 𝒩 24 ∧ Var y ≈ 𝒩 16 ⟧
+  test =
+          ⟦ True ⟧
+            x ≔ 𝒩 3                                      since (λ _ _ → refl)
+          ⟦ Var x ≈ 𝒩 3 ⟧
+            ⨾⟨⟩
+          ⟦ Var x ≈ 𝒩 3 ⟧⟨ (λ _ pf → pf)
+          ⟩⟦ Var x ≈ 𝒩 3 ⟧
+            ⨾⟨ (λ _ _ → refl , refl) ⟩
+          ⟦ 𝒩 20 + 𝒩 4 ≈ 𝒩 24 ∧ 𝒩 20 - 𝒩 4 ≈ 𝒩 16 ⟧
+            y ≔ 𝒩 4                                      since (λ _ _ → refl , refl)
+          ⟦ 𝒩 20 + Var y ≈ 𝒩 24 ∧ 𝒩 20 - Var y ≈ 𝒩 16 ⟧
+            ⨾⟨ (λ _ pf → pf) ⟩ -- Agda computes the sum to be 20
+          ⟦ (Σ z ≤ 4 • Var z + Var z) + Var y ≈ 𝒩 24 ∧ (Σ z ≤ 4 • Var z + Var z) - Var y ≈ 𝒩 16 ⟧
+            x ≔ (Σ z ≤ 4 • Var z + Var z)                since (λ _ pf → pf)
+          ⟦ Var x + Var y ≈ 𝒩 24 ∧ Var x - Var y ≈ 𝒩 16 ⟧
+            ⨾⟨⟩
+          ⟦ Var x + Var y ≈ 𝒩 24 ∧ Var x - Var y ≈ 𝒩 16 ⟧
+            x , y ≔₂ Var x + Var y , Var x - Var y       since (λ _ pf → pf)
+          ⟦ Var x ≈ 𝒩 24 ∧ Var y ≈ 𝒩 16 ⟧
 #+end_src
 
 Notice that the type is a claim we are making about the correctness of a program
