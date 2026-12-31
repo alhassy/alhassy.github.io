@@ -3,6 +3,7 @@
 #+date: October 25, 2018
 #+modified: 2026-12-31
 #+filetags: category-theory types agda
+#+agda: checked
 #+description: A function of a pair is a function that returns a function; or, as we learned in school, aᵇˣᶜ = (aᵇ)ᶜ.
 #+description: We calculate the two translations from their types, then have Agda check that they undo each other.
 
@@ -203,7 +204,7 @@ We also need that $\uparrow$ respects composition, and that moving parentheses g
 None of these are surprising. Their proofs are bookkeeping about pairs, so we fold them away.
 
 #+begin_details The tools, in Agda
-#+begin_src agda :tangle Currying.agda
+#+begin_src agda -i :tangle Currying.agda
   -- Equational reasoning.
   infix  3 _∎
   infixr 2 _≡⟨_⟩_
@@ -268,10 +269,14 @@ None of these are surprising. Their proofs are bookkeeping about pairs, so we fo
 
   assocl-↑ : ∀ {A A′ B C} {f : A ⇒ A′} → assocl {A′} {B} {C} ∘ f ↑ ≡ f ↑ ↑ ∘ assocl
   assocl-↑ {f = f} =
-    assocl ∘ f ↑                         ≡⟨ sym idʳ ⨾ (assocl ∘ f ↑) ▷ sym r∘l ⟩
-    (assocl ∘ f ↑) ∘ (assocr ∘ assocl)   ≡⟨ assoc ⨾ assocl ▷ (sym assoc ⨾ sym assocr-↑ ◁ assocl) ⟩
-    assocl ∘ ((assocr ∘ f ↑ ↑) ∘ assocl) ≡⟨ assocl ▷ assoc ⨾ sym assoc ⨾ l∘r ◁ _ ⨾ idˡ ⟩
-    f ↑ ↑ ∘ assocl                       ∎
+      assocl ∘ f ↑
+    ≡⟨ sym idʳ ⨾ (assocl ∘ f ↑) ▷ sym r∘l ⟩
+      (assocl ∘ f ↑) ∘ (assocr ∘ assocl)
+    ≡⟨ assoc ⨾ assocl ▷ (sym assoc ⨾ sym assocr-↑ ◁ assocl) ⟩
+      assocl ∘ ((assocr ∘ f ↑ ↑) ∘ assocl)
+    ≡⟨ assocl ▷ assoc ⨾ sym assoc ⨾ l∘r ◁ _ ⨾ idˡ ⟩
+      f ↑ ↑ ∘ assocl
+    ∎
 #+end_src
 #+end_details
 
@@ -285,17 +290,21 @@ First, what do our translations do when applied? Exactly what they were made to 
 | ~to-applied~   | $\mathsf{apply²} ∘ \mathsf{to}{\uparrow}{\uparrow} = \mathsf{apply} ∘ \mathsf{assocr}$ |
 | ~from-applied~ | $\mathsf{apply} ∘ \mathsf{from}{\uparrow} = \mathsf{apply²} ∘ \mathsf{assocl}$         |
 
-#+begin_src agda :tangle Currying.agda
+#+begin_src agda -i :tangle Currying.agda
   -- Applying twice, in one go.
   twice : ∀ {W X Y Z} {h : W ⇒ (Z ^ Y) ^ X} → apply ∘ (apply ∘ h ↑) ↑ ≡ apply² ∘ h ↑ ↑
   twice = apply ▷ ↑-∘ ⨾ sym assoc
 
   to-applied : ∀ {X Y Z} → apply² ∘ to {X} {Y} {Z} ↑ ↑ ≡ apply ∘ assocr
   to-applied =
-    apply² ∘ to ↑ ↑                    ≡⟨ sym twice ⟩
-    apply ∘ (apply ∘ to ↑) ↑           ≡⟨ apply ▷ cong _↑ cancel ⟩
-    apply ∘ curry (apply ∘ assocr) ↑   ≡⟨ cancel ⟩
-    apply ∘ assocr                     ∎
+      apply² ∘ to ↑ ↑
+    ≡⟨ sym twice ⟩
+      apply ∘ (apply ∘ to ↑) ↑
+    ≡⟨ apply ▷ cong _↑ cancel ⟩
+      apply ∘ curry (apply ∘ assocr) ↑
+    ≡⟨ cancel ⟩
+      apply ∘ assocr
+    ∎
 
   from-applied : ∀ {X Y Z} → apply ∘ from {X} {Y} {Z} ↑ ≡ apply² ∘ assocl
   from-applied = cancel
@@ -304,28 +313,44 @@ First, what do our translations do when applied? Exactly what they were made to 
 The rest is a dance. We bring each translation next to an ~apply~, so that it vanishes and leaves some parentheses behind; then the parentheses
 cancel each other.
 
-#+begin_src agda :tangle Currying.agda
+#+begin_src agda -i :tangle Currying.agda
   there-and-back : ∀ {X Y Z} → from ∘ to ≡ Id {Z ^ (X × Y)}
   there-and-back = same-applied (
-    apply ∘ (from ∘ to) ↑          ≡⟨ apply ▷ ↑-∘ ⨾ sym assoc ⟩
-    (apply ∘ from ↑) ∘ to ↑        ≡⟨ from-applied ◁ _ ⟩
-    (apply² ∘ assocl) ∘ to ↑       ≡⟨ assoc ⨾ apply² ▷ assocl-↑ ⨾ sym assoc ⟩
-    (apply² ∘ to ↑ ↑) ∘ assocl     ≡⟨ to-applied ◁ _ ⟩
-    (apply ∘ assocr) ∘ assocl      ≡⟨ assoc ⨾ apply ▷ r∘l ⟩
-    apply ∘ Id                     ≡⟨ apply ▷ sym ↑-Id ⟩
-    apply ∘ Id ↑                   ∎)
+      apply ∘ (from ∘ to) ↑
+    ≡⟨ apply ▷ ↑-∘ ⨾ sym assoc ⟩
+      (apply ∘ from ↑) ∘ to ↑
+    ≡⟨ from-applied ◁ _ ⟩
+      (apply² ∘ assocl) ∘ to ↑
+    ≡⟨ assoc ⨾ apply² ▷ assocl-↑ ⨾ sym assoc ⟩
+      (apply² ∘ to ↑ ↑) ∘ assocl
+    ≡⟨ to-applied ◁ _ ⟩
+      (apply ∘ assocr) ∘ assocl
+    ≡⟨ assoc ⨾ apply ▷ r∘l ⟩
+      apply ∘ Id
+    ≡⟨ apply ▷ sym ↑-Id ⟩
+      apply ∘ Id ↑
+    ∎)
 
   back-and-there : ∀ {X Y Z} → to ∘ from ≡ Id {(Z ^ Y) ^ X}
   back-and-there = same-applied (same-applied (
-    apply ∘ (apply ∘ (to ∘ from) ↑) ↑   ≡⟨ twice ⟩
-    apply² ∘ (to ∘ from) ↑ ↑            ≡⟨ apply² ▷ (cong _↑ ↑-∘ ⨾ ↑-∘) ⨾ sym assoc ⟩
-    (apply² ∘ to ↑ ↑) ∘ from ↑ ↑        ≡⟨ to-applied ◁ _ ⟩
-    (apply ∘ assocr) ∘ from ↑ ↑         ≡⟨ assoc ⨾ apply ▷ assocr-↑ ⨾ sym assoc ⟩
-    (apply ∘ from ↑) ∘ assocr           ≡⟨ from-applied ◁ _ ⟩
-    (apply² ∘ assocl) ∘ assocr          ≡⟨ assoc ⨾ apply² ▷ l∘r ⟩
-    apply² ∘ Id                         ≡⟨ apply² ▷ sym (cong _↑ ↑-Id ⨾ ↑-Id) ⟩
-    apply² ∘ Id ↑ ↑                     ≡⟨ sym twice ⟩
-    apply ∘ (apply ∘ Id ↑) ↑            ∎))
+      apply ∘ (apply ∘ (to ∘ from) ↑) ↑
+    ≡⟨ twice ⟩
+      apply² ∘ (to ∘ from) ↑ ↑
+    ≡⟨ apply² ▷ (cong _↑ ↑-∘ ⨾ ↑-∘) ⨾ sym assoc ⟩
+      (apply² ∘ to ↑ ↑) ∘ from ↑ ↑
+    ≡⟨ to-applied ◁ _ ⟩
+      (apply ∘ assocr) ∘ from ↑ ↑
+    ≡⟨ assoc ⨾ apply ▷ assocr-↑ ⨾ sym assoc ⟩
+      (apply ∘ from ↑) ∘ assocr
+    ≡⟨ from-applied ◁ _ ⟩
+      (apply² ∘ assocl) ∘ assocr
+    ≡⟨ assoc ⨾ apply² ▷ l∘r ⟩
+      apply² ∘ Id
+    ≡⟨ apply² ▷ sym (cong _↑ ↑-Id ⨾ ↑-Id) ⟩
+      apply² ∘ Id ↑ ↑
+    ≡⟨ sym twice ⟩
+      apply ∘ (apply ∘ Id ↑) ↑
+    ∎))
 #+end_src
 
 And so $Z^{X × Y} ≅ (Z^Y)^X$, by the laws of pairs and exponents alone. Notice the symmetry: the proofs are the same dance, led by the other partner.
@@ -341,15 +366,18 @@ Choosing ~k~ and ~f~ cleverly in the law $k = \mathsf{curry}\, f \;≡\; \mathsf
 | Reflection   | $\mathsf{curry}\, \mathsf{apply} = \mathsf{Id}$                              | $k, f ≔ \mathsf{Id}, \mathsf{apply}$ |
 | Fusion       | $\mathsf{curry}\, g ∘ f = \mathsf{curry}\, (g ∘ f{\uparrow})$                | $k ≔ \mathsf{curry}\, g ∘ f$     |
 
-#+begin_src agda :tangle Currying.agda
+#+begin_src agda -i :tangle Currying.agda
   reflection : ∀ {Y Z} → curry apply ≡ Id {Z ^ Y}
   reflection = sym (curry-unique (apply ▷ ↑-Id ⨾ idʳ))
 
   fusion : ∀ {W X Y Z} {g : X × Y ⇒ Z} {f : W ⇒ X} → curry g ∘ f ≡ curry (g ∘ f ↑)
   fusion {g = g} {f} = curry-unique (
-    apply ∘ (curry g ∘ f) ↑      ≡⟨ apply ▷ ↑-∘ ⨾ sym assoc ⟩
-    (apply ∘ curry g ↑) ∘ f ↑    ≡⟨ cancel ◁ _ ⟩
-    g ∘ f ↑                      ∎)
+      apply ∘ (curry g ∘ f) ↑
+    ≡⟨ apply ▷ ↑-∘ ⨾ sym assoc ⟩
+      (apply ∘ curry g ↑) ∘ f ↑
+    ≡⟨ cancel ◁ _ ⟩
+      g ∘ f ↑
+    ∎)
 #+end_src
 
 /Exercise!/ Prove that $\mathsf{curry}\,(f ∘ g) = \mathsf{curry}\,(f ∘ \mathsf{apply}) ∘ \mathsf{curry}\, g$. (/Hint!/ Fusion, then cancellation.)

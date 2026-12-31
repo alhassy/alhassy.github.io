@@ -1444,16 +1444,37 @@ the site, yet turns the run red ---and so we hear of the regression.
                 (insert code)
                 (blog-agda-mode)
                 (font-lock-ensure)
-                (goto-char (point-min))
-                (cl-loop for match = (text-property-search-forward 'face 'font-lock-keyword-face #'equal)
-                         while match
-                         collect (buffer-substring-no-properties (prop-match-beginning match) (prop-match-end match))))))
+                (cl-loop with text = (buffer-string)
+                         for (start end properties) in (object-intervals text)
+                         when (seq-intersection '(font-lock-keyword-face haskell-keyword-face) (ensure-list (plist-get properties 'face)))
+                         collect (substring-no-properties text start end)))))
     (pcase-dolist (`(,code . ,expected) '(("open import Data.Nat using (ℕ)"        . ("open" "import" "using"))
                                           ("record R : Set₁ where\n  field\n    x : A" . ("record" "where" "field"))
                                           ("private\n  postulate P : Set"           . ("private" "postulate"))
-                                          ("f = g -- the field is private"          . nil)
-                                          ("field-of = my-record"                   . nil)))
+                                          ("f = g -- the field is private in here"  . nil)
+                                          ("field-of = my-record"                   . nil)
+                                          ("p then default (type of) q"             . nil))) ;; Haskell's, not Agda's.
       (should (equal expected (keywords code))))))
+
+(ert-deftest blog-checked-agda-is-coloured-by-agda ()
+  "Checks that “#+agda: checked” has names link to their definitions, in other blocks too, and that a broken proof is an error on CI."
+  (skip-unless (executable-find "agda"))
+  (let ((process-environment (cons "CI=true" process-environment))
+        (article (concat "#+agda: checked\n#+begin_src agda\nmodule M where\n\ndata Two : Set where\n  one : Two\n#+end_src\n\n"
+                         "#+begin_details More\n#+begin_src agda\nmodule Inner where\n  default : Two\n  default = %s\n#+end_src\n#+end_details\n")))
+    (cl-flet ((export (it) (with-temp-buffer
+                             (insert (format article it))
+                             (org-mode)
+                             (org-special-block-extras-mode 1)
+                             (let ((blog--agda-html (blog--agda-html))) (org-export-as 'html nil nil t)))))
+      (let ((html (export "one")))
+        (dolist (part '("<span id=\"agda-M-Two.one\" class=\"agda-InductiveConstructor\" style=\"color: #007A33\">one</span>"
+                        "<a href=\"#agda-M-Two.one\" class=\"agda-InductiveConstructor\" style=\"color: #007A33\">one</a>"
+                        "<span id=\"agda-M-Inner.default\" class=\"agda-Function\" style=\"color: #006699\">default</span>"
+                        "<span class=\"agda-Keyword\" style=\"color: #0000FF\">where</span>"))
+          (should (s-contains? part html)))
+        (should-not (s-contains? "The next block" html)))
+      (should-error (export "two") :type 'user-error))))
 
 (ert-deftest blog-ghci-blocks-colour-prompts-code-and-errors ()
   "Checks that a GHCi session's prompts, Haskell code, comments, and errors each have their own colour."
@@ -3076,8 +3097,9 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
 
 ;; “agda” src blocks: Haskell's colours, plus Agda's own keywords.  We avoid agda2-mode since it colours by running Agda itself.
 (define-derived-mode blog-agda-mode haskell-mode "Agda"
-  "Major mode colouring Agda in src blocks: Haskell's colours, plus the keywords that Haskell lacks."
-  (font-lock-add-keywords nil '((blog--agda-keyword-search 1 font-lock-keyword-face t)) 'append))
+  "Major mode colouring Agda in src blocks: Haskell's colours, sans the keywords that Agda lacks, plus those that Haskell lacks."
+  ;; First we uncolour Haskell's, then colour Agda's.
+  (font-lock-add-keywords nil '((blog--haskell-keyword-search 1 nil t) (blog--agda-keyword-search 1 font-lock-keyword-face t)) 'append))
 
 (defconst blog--agda-keyword-regexp
   (rx (or bol (any " (){};")) ;; Agda's names may contain nearly anything, as in “open-import”; so only these end one.
@@ -3089,12 +3111,24 @@ Each =.org.html= page is htmlize's =inline-css= rendering: the file as Emacs sho
       (or eol (any " (){};")))
   "Matches a keyword of Agda, as its first group, along with the delimiters about it.")
 
-(defun blog--agda-keyword-search (limit)
-  "Returns non-nil, having moved past it, when there's an Agda keyword before LIMIT, outside of comments and strings."
+(defconst blog--haskell-keyword-regexp
+  (rx word-start
+      (group (or "case" "class" "data" "default" "deriving" "do" "else" "family" "foreign" "if" "import" "in" "infix" "infixl"
+                 "infixr" "instance" "let" "module" "newtype" "of" "then" "type" "where"))
+      word-end)
+  "Matches a keyword of Haskell, as its first group, even within a longer name, such as `field-of'.")
+
+(defun blog--haskell-keyword-search (limit)
+  "Returns non-nil, having moved past it, when there's a keyword of Haskell before LIMIT, outside of comments and strings."
+  (blog--agda-keyword-search limit blog--haskell-keyword-regexp))
+
+(defun blog--agda-keyword-search (limit &optional regexp)
+  "Returns non-nil, having moved past it, when there's a match of REGEXP, by default an Agda keyword, before LIMIT, outside of
+comments and strings."
   (let (found (case-fold-search nil))
-    (while (and (not found) (re-search-forward blog--agda-keyword-regexp limit t))
+    (while (and (not found) (re-search-forward (or regexp blog--agda-keyword-regexp) limit t))
       (goto-char (match-end 1)) ;; One space may both end a keyword and precede another, as in “open import”.
-      (setq found (not (save-match-data (nth 8 (syntax-ppss (match-beginning 1)))))))
+      (setq found (not (save-match-data (save-excursion (nth 8 (syntax-ppss (match-beginning 1))))))))
     found))
 
 (add-to-list 'org-src-lang-modes '("agda" . blog-agda))
@@ -3134,15 +3168,18 @@ Each src block otherwise spins up a buffer in LANG's mode, hooks and all; most a
                    (clrhash blog--fontified-src-cache))
                  (puthash key (funcall orig code lang) blog--fontified-src-cache))))))
 
+(defvar blog--agda-html nil
+  "During the export of an article with “#+agda: checked”, a hash table from each Agda block's code to its HTML, by Agda itself.")
+
 (defvar blog--nested-export-cache (make-hash-table :test #'equal)
-  "Memo of `org--export-nested' during previews, keyed by its text and backend, the glossary, and the link base.")
+  "Memo of `org--export-nested' during previews, keyed by its text and backend, the glossary, the link base, and checked Agda.")
 
 (define-advice org--export-nested (:around (orig text backend) blog--memoise-in-previews)
   "Returns ORIG's nested export of TEXT along BACKEND, reusing `blog--nested-export-cache' during a preview.
 Each :details: section, say, is such an export, with every hook of a whole one; most are unchanged between saves."
   (if (not blog--previewing)
       (funcall orig text backend)
-    (let ((key (list text backend org--docs blog--link-base-directory)))
+    (let ((key (list text backend org--docs blog--link-base-directory blog--agda-html)))
       (or (gethash key blog--nested-export-cache)
           (progn (when (> (hash-table-count blog--nested-export-cache) 1000) ;; Edited sections leave stale entries.
                    (clrhash blog--nested-export-cache))
@@ -3972,6 +4009,133 @@ see §[[Deployment via CI]].
 =blog--publish-single-subtree= turns each heading into a synthetic temp file and exports it just as a
 standalone article; see §[[#how-the-export-pipeline-connects-the-two-styles][How the export pipeline connects the two styles]].
 
+*** “#+agda: checked”: Agda colours its own code, and links names to their definitions :details:
+:PROPERTIES:
+:CUSTOM_ID: agda-checked-agda-colours-its-own-code-and-links-names-to-their-definitions
+:END:
+
+~blog-agda-mode~, above, only knows words: it can't tell a constructor from a function.  Agda can, and it knows where each name is
+defined.  So an article that begins with =#+agda: checked= has Agda type-check its =agda= blocks, colour them, and link each name to its
+definition, on the same page.  If a proof is broken, so is the build: we never publish it.
+
++ Blocks that share a =:tangle FILE.agda= are one file; so are those that have none, named by their ~module NAME where~.
++ We ask for no libraries, only what's built into Agda, so that CI needs but one binary.  So an article that needs the standard library can't be checked, yet.
++ A block that continues a module is indented, and Org's tangling axes that indentation; unless we write =#+begin_src agda -i=.
++ In my Emacs, a preview of a proof in progress merely says what's wrong, and falls back to the usual colours; as it does if there's no Agda.
+#+begin_src emacs-lisp
+(defconst blog--agda-seam "-- The next block of our article.\n"
+  "The comment we put between an article's Agda blocks, by which we tell their HTML apart.")
+
+(defvar blog--agda-memo (make-hash-table :test #'equal)
+  "Memo of `blog--agda-html', keyed by the article's Agda, so a preview needn't recheck it.")
+
+(defun blog--agda-key (code)
+  "Returns CODE, of an Agda block, sans what an export may do to it: its indentation, and blank ends."
+  (string-trim (org-remove-indentation code) "\n+"))
+
+(defun blog--agda-modules ()
+  "Returns the current buffer's Agda, as a list of (MODULE . CODES): the top-level module of each file, and its blocks, in order."
+  (let (files)
+    (org-element-map (org-element-parse-buffer) 'src-block
+      (lambda (block)
+        (when (equal "agda" (org-element-property :language block))
+          (let ((params (or (org-element-property :parameters block) "")))
+            (push (org-element-property :value block)
+                  (alist-get (when (string-match ":tangle +\\([^ \"]+\\.agda\\)" params) (match-string 1 params)) files nil nil #'equal))))))
+    (cl-loop for (file . codes) in (reverse files)
+             for all = (apply #'concat (reverse codes))
+             collect (cons (cond (file (f-base file))
+                                 ((string-match "^module +\\([^ \n]+\\)" all) (match-string 1 all))
+                                 (t "Main"))
+                           (reverse codes)))))
+
+(defun blog--agda-check (module codes)
+  "Returns the HTML that Agda makes of MODULE, whose blocks are CODES, with each block's end marked; an error if it doesn't type-check."
+  (let* ((dir (file-name-as-directory (make-temp-file "agda" t)))
+         (default-directory dir)
+         (coding-system-for-read 'utf-8)
+         (file (concat module ".agda")))
+    (unwind-protect
+        (progn
+          (f-write-text (mapconcat (lambda (code) (concat code blog--agda-seam)) codes "") 'utf-8 (concat dir file))
+          (with-temp-buffer
+            (unless (equal 0 (call-process "agda" nil t nil "--no-libraries" "--html" "--html-dir=html" file))
+              (user-error "Agda rejects %s: %s" file (string-replace dir "" (buffer-string)))))
+          (f-read-text (concat dir "html/" module ".html")))
+      (delete-directory dir t))))
+
+(defconst blog--agda-colours
+  '(("Keyword" . "#0000FF") ("Comment" . "#8D8D84; font-style: italic") ("Pragma" . "#808080") ("Number" . "#DA3B01")
+    ("Datatype" . "#6434A3") ("Record" . "#6434A3") ("Primitive" . "#6434A3") ("Module" . "#6434A3")
+    ("InductiveConstructor" . "#007A33") ("CoinductiveConstructor" . "#007A33") ("String" . "#007A33")
+    ("Function" . "#006699") ("Macro" . "#006699") ("Field" . "#BA36A5") ("Postulate" . "#B00020"))
+  "The colour of each kind of name that Agda tells apart; those of `blog-agda-mode', where it has one.")
+
+(defun blog--agda-colour-symbols (text)
+  "Returns TEXT, the HTML of Agda's punctuation or of a variable, in the colours that `blog-agda-mode' gives it."
+  (let ((case-fold-search nil))
+    (cond ((string-match-p "\\`[[:upper:]]" text) (format "<span style=\"color: #6434A3\">%s</span>" text)) ;; Likely a type.
+          ((string-match-p "[[:alnum:]]" (replace-regexp-in-string "&[a-z]+;" "" text)) text)
+          (t (replace-regexp-in-string
+              "[][(){}⦃⦄]+\\|[∀λ_]+\\|[^][(){}⦃⦄∀λ_ \n]+"
+              (lambda (it)
+                (format "<span style=\"color: %s\">%s</span>"
+                        (cond ((string-match-p "[][(){}⦃⦄]" it) "#707183") ((string-match-p "[∀λ_]" it) "#0000FF") (t "#BA36A5"))
+                        it))
+              text t t)))))
+
+(defun blog--agda-localise (html module)
+  "Returns HTML, Agda's page for MODULE, sans its frame; with ids readable, and links only to MODULE's own named definitions."
+  (let ((names (make-hash-table :test #'equal))
+        (id (lambda (name) (concat "agda-" module "-" name))))
+    ;; Agda precedes a definition, <a id=“POSITION”>, by an empty <a id=“NAME”>; it links to positions, which shift upon any edit.
+    (dolist (match (s-match-strings-all "<a id=\"\\([^\"]+\\)\"></a><a id=\"\\([0-9]+\\)\"" html))
+      (puthash (nth 2 match) (funcall id (nth 1 match)) names))
+    (--> html
+         (replace-regexp-in-string "\\`\\(?:.\\|\n\\)*?<pre class=\"Agda\">\\|</pre>\\(?:.\\|\n\\)*\\'\\|<a id=\"[^\"]+\"></a>" "" it)
+         (replace-regexp-in-string
+          "<a id=\"\\([^\"]*\\)\"\\(?: href=\"\\([^\"]*\\)\"\\)? class=\"\\([^\" ]*\\)[^\"]*\">\\([^<]*\\)</a>"
+          (lambda (a)
+            (let* ((position (match-string 1 a)) (href (or (match-string 2 a) "")) (kind (match-string 3 a)) (text (match-string 4 a))
+                   (target (gethash (string-remove-prefix (concat module ".html#") href) names))
+                   ;; The colours are within the page, as with our other code, so it needs no stylesheet: a preview uses the live site's.
+                   (look (format "class=\"agda-%s\" style=\"color: %s\"" kind (cdr (assoc kind blog--agda-colours)))))
+              (cond ((not (assoc kind blog--agda-colours)) (save-match-data (blog--agda-colour-symbols text)))
+                    ((not target) (format "<span %s>%s</span>" look text))
+                    ((equal target (gethash position names)) (format "<span id=\"%s\" %s>%s</span>" target look text))
+                    (t (format "<a href=\"#%s\" %s>%s</a>" target look text)))))
+          it t t))))
+
+(defun blog--agda-html ()
+  "Returns the value of `blog--agda-html' for the current buffer's article; nil unless it has “#+agda: checked”.
+A problem is an error on CI, else a mere message."
+  (pcase (blog--file-keyword nil "agda")
+    ('nil nil)
+    ("checked"
+     (condition-case problem
+         (let ((modules (blog--agda-modules)))
+           (or (gethash modules blog--agda-memo)
+               (let ((table (make-hash-table :test #'equal)))
+                 (unless (executable-find "agda") (user-error "We can't check Agda, sans `agda'"))
+                 (pcase-dolist (`(,module . ,codes) modules)
+                   (cl-loop for code in codes
+                            for html in (split-string (blog--agda-localise (blog--agda-check module codes) module)
+                                                      (format " *<span class=\"agda-Comment\"[^>]*>%s</span>\n?" (regexp-quote (string-trim blog--agda-seam))))
+                            do (puthash (blog--agda-key code) (blog--agda-key html) table)))
+                 (puthash modules table blog--agda-memo))))
+       (error (if (getenv "CI") (signal (car problem) (cdr problem))
+                (message "%s: %s" (buffer-name) (error-message-string problem))
+                nil))))
+    (other (user-error "%s has “#+agda: %s”, yet we only know “checked”" (buffer-name) other))))
+
+(define-advice org-html-fontify-code (:around (orig code lang) blog--agda-by-agda)
+  "Returns CODE's HTML by Agda itself, when we have it, else ORIG's."
+  (or (and blog--agda-html (equal lang "agda") (gethash (blog--agda-key code) blog--agda-html))
+      (funcall orig code lang)))
+#+end_src
+
+How a link looks when we hover over it, or arrive at it, is in [[file:__style.org][__style.org]].
+
 *** blog--export-article: games and such, by backends other than =blog= :details:
 :PROPERTIES:
 :CUSTOM_ID: blog-export-article-games-and-such-by-backends-other-than-blog
@@ -4012,7 +4176,8 @@ To support another backend, say =foo=, add a row below: its name, where =ox-foo.
   "Exports the current buffer's article to FILE, by the backend that its `#+export_with:' names, or else by `blog'."
   (blog--load-holy-books)
   (let* ((name (blog--file-keyword nil "export_with"))
-         (backend (assoc name blog-export-backends)))
+         (backend (assoc name blog-export-backends))
+         (blog--agda-html (blog--agda-html)))
     (cond
      ((not name) (org-export-to-file 'blog file))
      ((not backend) (user-error "%s has “#+export_with: %s”, yet that's not among `blog-export-backends'" (buffer-name) name))
@@ -4663,6 +4828,16 @@ jobs:
       # Articles with #+pdf: cheat-sheet need it, where `blog-pdf-backends' says it lives.
       - name: Fetch ox-cheat-sheet, for our PDF cheat sheets
         run: git clone --depth 1 https://github.com/alhassy/ox-cheat-sheet ~/ox-cheat-sheet
+
+      # Articles with #+agda: checked have Agda check and colour their code; one binary, sans libraries, suffices.
+      - name: Install Agda, for checked articles
+        run: |
+          curl -fsSL --retry 3 -o /tmp/agda.tar.xz https://github.com/agda/agda/releases/download/v2.8.0/Agda-v2.8.0-linux.tar.xz
+          echo "824081b8dcbe431289a50ac6bd83e451f390c51c3884ac7a8c4a5c0df2632faf  /tmp/agda.tar.xz" | sha256sum --check
+          mkdir -p ~/agda && tar -xJf /tmp/agda.tar.xz -C ~/agda
+          bin=$(dirname "$(find ~/agda -type f -name agda | head -1)")
+          chmod +x "$bin/agda" && "$bin/agda" --setup && "$bin/agda" --version
+          echo "$bin" >> "$GITHUB_PATH"
 
       - name: Build all articles
         run: |

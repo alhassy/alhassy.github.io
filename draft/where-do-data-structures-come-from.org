@@ -3,6 +3,7 @@
 #+date: June 25, 2019
 #+modified: 2026-12-31
 #+filetags: category-theory types agda
+#+agda: checked
 #+description: Ask for a default value, and out comes Maybe. Ask for a button to press, and out come the numbers and the for-loop.
 #+description: Ask to compose things, and out come lists, map, and fold. We calculate all three, and Agda checks our work.
 
@@ -100,7 +101,7 @@ f' : F\, X ⟶ (Y, y)
 So we need an ~X′~ where a function on ~X~ determines everything, except at one new element, which is sent to ~y~. The simplest thing to do is to
 add one new element to ~X~.
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   data Maybe (X : Set) : Set where
     just    : X → Maybe X      -- Keep the elements of X.
     nothing : Maybe X          -- Add a new one, to be the default.
@@ -113,7 +114,7 @@ add one new element to ~X~.
 
 And ~maybe Y f~ really is the only homomorphism that agrees with ~f~:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   only-one : ∀ {X} (Y : Pointed) (f : X → Carrier Y) (h : Maybe X → Carrier Y)
            → h nothing ≡ default Y              -- h is a homomorphism
            → (∀ x → h (just x) ≡ f x)           -- that agrees with f.
@@ -135,7 +136,7 @@ We asked for a default value, and were given a toolkit:
 3. *A way out*, ~maybe~, which replaces ~nothing~ with a legitimate value.
 4. *A traversal*, ~map~, which is /made from/ the way in and the way out:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   map : ∀ {X Y} → (X → Y) → Maybe X → Maybe Y
   map {Y = Y} f = maybe (record { Carrier = Maybe Y ; default = nothing }) (λ x → just (f x))
 #+end_src
@@ -177,7 +178,7 @@ By way of example, a light switch has the states ~on~ and ~off~, starts ~off~, a
 
 What are the terms? A variable, the name ~start~, or the name ~next~ applied to a term. Let's give them suggestive names:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   data Possibly (X : Set) : Set where
     now   : X → Possibly X                -- A variable
     never : Possibly X                    -- “start”
@@ -189,7 +190,7 @@ waiting.
 
 Again there are no laws, so these are our normal forms. The way out /runs/ a term on an actual machine, and again there is only one way to do so:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   run : ∀ {X} (M : Machine) → (X → State M) → Possibly X → State M
   run M f (now x)   = f x
   run M f never     = start M
@@ -213,7 +214,7 @@ Again there are no laws, so these are our normal forms. The way out /runs/ a ter
 
 Then ~now~ can never be used, so we may as well axe it. Let's rename what's left:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   data ℕ : Set where
     zero : ℕ              -- “never”
     succ : ℕ → ℕ          -- “later”
@@ -259,7 +260,7 @@ Examples abound: numbers with addition and 0, numbers with multiplication and 1,
 
 The terms are as before: variables, and the names of the operations applied to terms.
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   data Term (X : Set) : Set where
     var  : X → Term X
     skip : Term X                       -- “Id”
@@ -284,7 +285,7 @@ $$ x_1 · (x_2 · (x_3 · ⋯ · x_n)) $$
 
 That's a linked list.
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   infixr 5 _∷_ _++_
 
   data List (X : Set) : Set where
@@ -310,7 +311,7 @@ many normal forms; we need only pick one.
 :CUSTOM_ID: lists-are-a-monoid-and-the-free-one
 :END:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   ++-idʳ : ∀ {X} (xs : List X) → xs ++ [] ≡ xs
   ++-idʳ []       = refl
   ++-idʳ (x ∷ xs) = cong (x ∷_) (++-idʳ xs)
@@ -337,7 +338,7 @@ many normal forms; we need only pick one.
 
 The way in is =x ∷ []=, the list with one element. The way out is ~fold~: do ~f~ to each element, and compose the results.
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   module _ {X : Set} (M : Monoid) (f : X → Monoid.Carrier M) where
     open Monoid M
 
@@ -372,7 +373,7 @@ Pick a monoid, and a function; get a program. By way of example, over numbers wi
 Running a term gives the same answer as normalising it first, then folding. So we may discard every ~skip~, and all the parentheses, without
 changing what a program means:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
     eval : Term X → Carrier
     eval (var x) = f x
     eval skip    = Id
@@ -388,7 +389,7 @@ changing what a program means:
 
 In similar spirit, since there is only one homomorphism that agrees with a given function, two loops may become one:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   map : ∀ {X Y} → (X → Y) → List X → List Y
   map {Y = Y} f = fold (Lists Y) (λ x → f x ∷ [])
 
@@ -525,7 +526,7 @@ module Bags where
 
 *Step 2: Two bags are the same when we can match up their places, such that matching places have equal items.* That is, one is a permutation of the other.
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   record _≈_ {X : Set} (A B : Bag X) : Set where
     field
       to         : Place (size A) → Place (size B)
@@ -537,7 +538,7 @@ module Bags where
 
 By way of example, “milk and eggs” is the same bag as “eggs and milk”: match the first place of each with the second place of the other.
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   _and_ : ∀ {X} → X → X → Bag X
   x and y = record { size = succ (succ zero) ; item = λ { first → x ; (after first) → y } }
 
@@ -671,7 +672,7 @@ The everyday types are what's left when we take away the dependence:
 
 By way of example, here is the first of the four:
 
-#+begin_src agda :tangle DataStructures.agda
+#+begin_src agda -i :tangle DataStructures.agda
   data Bool : Set where
     false true : Bool
 
