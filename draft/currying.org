@@ -1,0 +1,370 @@
+#+title: Currying is an Exponent Law
+#+author: Musa Al-hassy
+#+date: October 25, 2018
+#+modified: 2026-12-31
+#+filetags: category-theory types agda
+#+description: A function of a pair is a function that returns a function; or, as we learned in school, aᵇˣᶜ = (aᵇ)ᶜ.
+#+description: We calculate the two translations from their types, then have Agda check that they undo each other.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+In school, we learn that $a^{b × c} = (a^b)^c$. By way of example, $2^{3 × 2} = 64 = (2^3)^2$.
+
+At work, we learn that a function of two arguments may take them one at a time. Here is JavaScript:
+#+begin_src javascript
+const power   = ([base, n]) => base ** n    // Takes a pair
+const curried = base => n => base ** n      // Takes a number, and returns a function
+
+power([2, 5]) === curried(2)(5)             // Both are 32
+#+end_src
+
+These are the same fact! The plan:
+1. See why, by counting functions.
+2. Say it for functions, where Agda finds it obvious.
+3. Say it for /anything/ with pairs and exponents, where the types tell us what to write.
+4. Prove it there, with nothing but the laws of pairs and exponents.
+
+This began as [[https://mathoverflow.net/questions/313733/constructive-proof-of-exponential-law-in-a-category][our answer on MathOverflow]], whose accompanying Agda left the hard part as an “exercise”. Here it is, finished.
+
+* Why “exponent”? Count!
+:PROPERTIES:
+:CUSTOM_ID: why-exponent-count
+:END:
+
+How many functions are there from $B$ to $A$? For each element of $B$, we choose one of the elements of $A$; so there are
+$|A|^{|B|}$ many, when both are finite. Hence the notation: $A^B$ is the collection of functions from $B$ to $A$. Likewise, there are
+$|A| × |B|$ many pairs.
+
+So the school law counts two collections, and says they have the same size:
+
+| Expression      | Its elements                                          |
+|-----------------+-------------------------------------------------------|
+| $Z^{X × Y}$     | Functions that take a pair of an $X$ and a $Y$        |
+| $(Z^Y)^X$       | Functions that take an $X$, and return a function of $Y$ |
+
+Being the same size is a weak claim, though. We want /translations/ between the two, that undo each other.
+
+* For functions, it's obvious
+:PROPERTIES:
+:CUSTOM_ID: for-functions-its-obvious
+:END:
+
+Here are the translations, in Agda.
+
+#+begin_src agda :tangle Currying.agda
+module Currying where
+
+open import Agda.Builtin.Equality
+
+module Functions where
+
+  record _×_ (A B : Set) : Set where
+    constructor _,_
+    field
+      fst : A
+      snd : B
+
+  curry : ∀ {X Y Z : Set} → (X × Y → Z) → (X → (Y → Z))
+  curry f x y = f (x , y)
+
+  uncurry : ∀ {X Y Z : Set} → (X → (Y → Z)) → (X × Y → Z)
+  uncurry g (x , y) = g x y
+
+  there-and-back : ∀ {X Y Z : Set} (f : X × Y → Z) → uncurry (curry f) ≡ f
+  there-and-back f = refl
+
+  back-and-there : ∀ {X Y Z : Set} (g : X → (Y → Z)) → curry (uncurry g) ≡ g
+  back-and-there g = refl
+#+end_src
+
+Both proofs are ~refl~: Agda unfolds the definitions, and sees the same thing on both sides. A happy ending, and yet we've learned little:
+/which/ facts about pairs and functions did we use?
+
+* For anything with pairs and exponents
+:PROPERTIES:
+:CUSTOM_ID: for-anything-with-pairs-and-exponents
+:END:
+
+Let's forget that our arrows are functions. All we ask is that they compose, and that we have pairs and exponents. Such a setting is known as a
+/cartesian closed category/.
+
+Pairs and exponents are each characterised by a single law. We write $f{\uparrow}$ for “do $f$ to the first component, and leave the second alone”.
+
+| Pairs     | $k = ⟨f, g⟩ \quad≡\quad \mathsf{fst} ∘ k = f \;∧\; \mathsf{snd} ∘ k = g$ |
+| Exponents | $k = \mathsf{curry}\, f \quad≡\quad \mathsf{apply} ∘ k{\uparrow} = f$     |
+
+The second reads: ~curry f~ is the one thing that, when applied, is ~f~. In Agda, each ~≡~ becomes two fields: its right-to-left direction says
+“the one thing”, and the other says “when applied, is ~f~”. We write ~⇒~ for our arrows in
+code, to set them apart from Agda's own ~→~.
+
+#+begin_src agda :tangle Currying.agda
+record CartesianClosed : Set₁ where
+  infixr 2 _⇒_
+  infixl 7 _×_
+  infixr 9 _∘_
+  infixl 10 _↑
+  field
+    -- Arrows that compose, with identities.
+    Obj   : Set
+    _⇒_   : Obj → Obj → Set
+    Id    : ∀ {A} → A ⇒ A
+    _∘_   : ∀ {A B C} → B ⇒ C → A ⇒ B → A ⇒ C
+    assoc : ∀ {A B C D} {f : C ⇒ D} {g : B ⇒ C} {h : A ⇒ B} → (f ∘ g) ∘ h ≡ f ∘ (g ∘ h)
+    idˡ   : ∀ {A B} {f : A ⇒ B} → Id ∘ f ≡ f
+    idʳ   : ∀ {A B} {f : A ⇒ B} → f ∘ Id ≡ f
+
+    -- Pairs.
+    _×_         : Obj → Obj → Obj
+    fst         : ∀ {A B} → A × B ⇒ A
+    snd         : ∀ {A B} → A × B ⇒ B
+    ⟨_,_⟩       : ∀ {A B C} → C ⇒ A → C ⇒ B → C ⇒ A × B
+    fst-pair    : ∀ {A B C} {f : C ⇒ A} {g : C ⇒ B} → fst ∘ ⟨ f , g ⟩ ≡ f
+    snd-pair    : ∀ {A B C} {f : C ⇒ A} {g : C ⇒ B} → snd ∘ ⟨ f , g ⟩ ≡ g
+    pair-unique : ∀ {A B C} {f : C ⇒ A} {g : C ⇒ B} {k : C ⇒ A × B}
+                → fst ∘ k ≡ f → snd ∘ k ≡ g → k ≡ ⟨ f , g ⟩
+
+  -- Do f to the first component, and leave the second alone.
+  _↑ : ∀ {A B Y} → A ⇒ B → A × Y ⇒ B × Y
+  f ↑ = ⟨ f ∘ fst , snd ⟩
+
+  field
+    -- Exponents.
+    _^_          : Obj → Obj → Obj
+    apply        : ∀ {Y Z} → (Z ^ Y) × Y ⇒ Z
+    curry        : ∀ {X Y Z} → X × Y ⇒ Z → X ⇒ Z ^ Y
+    cancel       : ∀ {X Y Z} {f : X × Y ⇒ Z} → apply ∘ curry f ↑ ≡ f
+    curry-unique : ∀ {X Y Z} {f : X × Y ⇒ Z} {k : X ⇒ Z ^ Y} → apply ∘ k ↑ ≡ f → k ≡ curry f
+#+end_src
+
+There are no elements here, so “let ~x~ be given” is no longer something we can say. We only have arrows.
+
+* The types tell us what to write
+:PROPERTIES:
+:CUSTOM_ID: the-types-tell-us-what-to-write
+:END:
+
+We seek an arrow $\mathsf{to} : Z^{X × Y} ⟶ (Z^Y)^X$. The only way we have to make an arrow into an exponent is ~curry~, so let's use it until
+there are no more exponents to land in.
+
+\begin{align*}
+     & \mathsf{to} : Z^{X × Y} ⟶ (Z^Y)^X
+\\ ⇐ \quad & \mathsf{to} = \mathsf{curry}\, f \;∧\; f : Z^{X × Y} × X ⟶ Z^Y
+\\ ⇐ \quad & f = \mathsf{curry}\, g \;∧\; g : (Z^{X × Y} × X) × Y ⟶ Z
+\\ ⇐ \quad & g = h ∘ \mathsf{assocr} \;∧\; h : Z^{X × Y} × (X × Y) ⟶ Z
+\\ ⇐ \quad & h = \mathsf{apply}
+\end{align*}
+
+The third step only moves parentheses, by way of $\mathsf{assocr} : (A × B) × C ⟶ A × (B × C)$. We never had a choice to make! The other
+direction goes likewise: one ~curry~, then parentheses the other way, then ~apply~ to the $X$ and again to the $Y$.
+
+#+begin_src agda :tangle Currying.agda
+module ExponentLaw (𝒞 : CartesianClosed) where
+  open CartesianClosed 𝒞
+
+  assocr : ∀ {A B C} → (A × B) × C ⇒ A × (B × C)
+  assocr = ⟨ fst ∘ fst , snd ↑ ⟩
+
+  assocl : ∀ {A B C} → A × (B × C) ⇒ (A × B) × C
+  assocl = ⟨ ⟨ fst , fst ∘ snd ⟩ , snd ∘ snd ⟩
+
+  to : ∀ {X Y Z} → Z ^ (X × Y) ⇒ (Z ^ Y) ^ X
+  to = curry (curry (apply ∘ assocr))
+
+  -- Apply to an X, then apply the result to a Y.
+  apply² : ∀ {X Y Z} → ((Z ^ Y) ^ X × X) × Y ⇒ Z
+  apply² = apply ∘ apply ↑
+
+  from : ∀ {X Y Z} → (Z ^ Y) ^ X ⇒ Z ^ (X × Y)
+  from = curry (apply² ∘ assocl)
+#+end_src
+
+* Tools for the proof
+:PROPERTIES:
+:CUSTOM_ID: tools-for-the-proof
+:END:
+
+Since a curried arrow is /the one thing/ that behaves so when applied, two arrows into an exponent are equal as soon as they behave the same when
+applied. This is our version of “two functions are equal when they agree on all arguments”, sans arguments.
+
+$$ \mathsf{apply} ∘ h{\uparrow} \;=\; \mathsf{apply} ∘ k{\uparrow} \quad⇒\quad h = k $$
+
+We also need that $\uparrow$ respects composition, and that moving parentheses gets along with it:
+
+| ~↑-∘~     | $(f ∘ g){\uparrow} = f{\uparrow} ∘ g{\uparrow}$                                |
+| ~↑-Id~    | $\mathsf{Id}{\uparrow} = \mathsf{Id}$                                         |
+| ~r∘l~     | $\mathsf{assocr} ∘ \mathsf{assocl} = \mathsf{Id}$                             |
+| ~l∘r~     | $\mathsf{assocl} ∘ \mathsf{assocr} = \mathsf{Id}$                             |
+| ~assocr-↑~ | $\mathsf{assocr} ∘ f{\uparrow}{\uparrow} = f{\uparrow} ∘ \mathsf{assocr}$     |
+| ~assocl-↑~ | $\mathsf{assocl} ∘ f{\uparrow} = f{\uparrow}{\uparrow} ∘ \mathsf{assocl}$     |
+
+None of these are surprising. Their proofs are bookkeeping about pairs, so we fold them away.
+
+#+begin_details The tools, in Agda
+#+begin_src agda :tangle Currying.agda
+  -- Equational reasoning.
+  infix  3 _∎
+  infixr 2 _≡⟨_⟩_
+  infixr 4 _⨾_
+  infix  5 _◁_ _▷_
+
+  _⨾_ : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+  refl ⨾ q = q
+
+  _≡⟨_⟩_ : ∀ {A : Set} (x : A) {y z : A} → x ≡ y → y ≡ z → x ≡ z
+  x ≡⟨ p ⟩ q = p ⨾ q
+
+  _∎ : ∀ {A : Set} (x : A) → x ≡ x
+  x ∎ = refl
+
+  sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+  sym refl = refl
+
+  cong : ∀ {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+  cong f refl = refl
+
+  -- Rewrite the left, or the right, of a composition.
+  _◁_ : ∀ {A B C} {f f′ : B ⇒ C} → f ≡ f′ → (g : A ⇒ B) → f ∘ g ≡ f′ ∘ g
+  refl ◁ g = refl
+
+  _▷_ : ∀ {A B C} (f : B ⇒ C) {g g′ : A ⇒ B} → g ≡ g′ → f ∘ g ≡ f ∘ g′
+  f ▷ refl = refl
+
+  -- Two arrows are equal when they agree on both components; or, for exponents, when they agree once applied.
+  same-pair : ∀ {A B C} {h k : C ⇒ A × B} → fst ∘ h ≡ fst ∘ k → snd ∘ h ≡ snd ∘ k → h ≡ k
+  same-pair p q = pair-unique p q ⨾ sym (pair-unique refl refl)
+
+  same-applied : ∀ {X Y Z} {h k : X ⇒ Z ^ Y} → apply ∘ h ↑ ≡ apply ∘ k ↑ → h ≡ k
+  same-applied p = curry-unique p ⨾ sym (curry-unique refl)
+
+  -- Projections of a pair, with something else going first.
+  fst-of : ∀ {A B C D} {f : C ⇒ A} {g : C ⇒ B} {h : D ⇒ C} → fst ∘ (⟨ f , g ⟩ ∘ h) ≡ f ∘ h
+  fst-of {h = h} = sym assoc ⨾ fst-pair ◁ h
+
+  snd-of : ∀ {A B C D} {f : C ⇒ A} {g : C ⇒ B} {h : D ⇒ C} → snd ∘ (⟨ f , g ⟩ ∘ h) ≡ g ∘ h
+  snd-of {h = h} = sym assoc ⨾ snd-pair ◁ h
+
+  ↑-Id : ∀ {A Y} → Id {A} ↑ ≡ Id {A × Y}
+  ↑-Id = same-pair (fst-pair ⨾ idˡ ⨾ sym idʳ) (snd-pair ⨾ sym idʳ)
+
+  ↑-∘ : ∀ {A B C Y} {f : B ⇒ C} {g : A ⇒ B} → _↑ {Y = Y} (f ∘ g) ≡ f ↑ ∘ g ↑
+  ↑-∘ {f = f} = same-pair (fst-pair ⨾ assoc ⨾ f ▷ sym fst-pair ⨾ sym assoc ⨾ sym fst-of)
+                          (snd-pair ⨾ sym snd-pair ⨾ sym snd-of)
+
+  r∘l : ∀ {A B C} → assocr ∘ assocl ≡ Id {A × (B × C)}
+  r∘l = same-pair (fst-of ⨾ assoc ⨾ fst ▷ fst-pair ⨾ fst-pair ⨾ sym idʳ)
+                  (snd-of ⨾ same-pair (fst-of ⨾ assoc ⨾ snd ▷ fst-pair ⨾ snd-pair) (snd-of ⨾ snd-pair) ⨾ sym idʳ)
+
+  l∘r : ∀ {A B C} → assocl ∘ assocr ≡ Id {(A × B) × C}
+  l∘r = same-pair (fst-of ⨾ same-pair (fst-of ⨾ fst-pair) (snd-of ⨾ assoc ⨾ fst ▷ snd-pair ⨾ fst-pair) ⨾ sym idʳ)
+                  (snd-of ⨾ assoc ⨾ snd ▷ snd-pair ⨾ snd-pair ⨾ sym idʳ)
+
+  assocr-↑ : ∀ {A A′ B C} {f : A ⇒ A′} → assocr {A′} {B} {C} ∘ f ↑ ↑ ≡ f ↑ ∘ assocr
+  assocr-↑ {f = f} =
+    same-pair (fst-of ⨾ assoc ⨾ fst ▷ fst-pair ⨾ fst-of ⨾ assoc ⨾ f ▷ sym fst-pair ⨾ sym assoc ⨾ sym fst-of)
+              (snd-of ⨾ sym ↑-∘ ⨾ cong _↑ snd-pair ⨾ sym snd-pair ⨾ sym snd-of)
+
+  assocl-↑ : ∀ {A A′ B C} {f : A ⇒ A′} → assocl {A′} {B} {C} ∘ f ↑ ≡ f ↑ ↑ ∘ assocl
+  assocl-↑ {f = f} =
+    assocl ∘ f ↑                         ≡⟨ sym idʳ ⨾ (assocl ∘ f ↑) ▷ sym r∘l ⟩
+    (assocl ∘ f ↑) ∘ (assocr ∘ assocl)   ≡⟨ assoc ⨾ assocl ▷ (sym assoc ⨾ sym assocr-↑ ◁ assocl) ⟩
+    assocl ∘ ((assocr ∘ f ↑ ↑) ∘ assocl) ≡⟨ assocl ▷ assoc ⨾ sym assoc ⨾ l∘r ◁ _ ⨾ idˡ ⟩
+    f ↑ ↑ ∘ assocl                       ∎
+#+end_src
+#+end_details
+
+* The proof
+:PROPERTIES:
+:CUSTOM_ID: the-proof
+:END:
+
+First, what do our translations do when applied? Exactly what they were made to do:
+
+| ~to-applied~   | $\mathsf{apply²} ∘ \mathsf{to}{\uparrow}{\uparrow} = \mathsf{apply} ∘ \mathsf{assocr}$ |
+| ~from-applied~ | $\mathsf{apply} ∘ \mathsf{from}{\uparrow} = \mathsf{apply²} ∘ \mathsf{assocl}$         |
+
+#+begin_src agda :tangle Currying.agda
+  -- Applying twice, in one go.
+  twice : ∀ {W X Y Z} {h : W ⇒ (Z ^ Y) ^ X} → apply ∘ (apply ∘ h ↑) ↑ ≡ apply² ∘ h ↑ ↑
+  twice = apply ▷ ↑-∘ ⨾ sym assoc
+
+  to-applied : ∀ {X Y Z} → apply² ∘ to {X} {Y} {Z} ↑ ↑ ≡ apply ∘ assocr
+  to-applied =
+    apply² ∘ to ↑ ↑                    ≡⟨ sym twice ⟩
+    apply ∘ (apply ∘ to ↑) ↑           ≡⟨ apply ▷ cong _↑ cancel ⟩
+    apply ∘ curry (apply ∘ assocr) ↑   ≡⟨ cancel ⟩
+    apply ∘ assocr                     ∎
+
+  from-applied : ∀ {X Y Z} → apply ∘ from {X} {Y} {Z} ↑ ≡ apply² ∘ assocl
+  from-applied = cancel
+#+end_src
+
+The rest is a dance. We bring each translation next to an ~apply~, so that it vanishes and leaves some parentheses behind; then the parentheses
+cancel each other.
+
+#+begin_src agda :tangle Currying.agda
+  there-and-back : ∀ {X Y Z} → from ∘ to ≡ Id {Z ^ (X × Y)}
+  there-and-back = same-applied (
+    apply ∘ (from ∘ to) ↑          ≡⟨ apply ▷ ↑-∘ ⨾ sym assoc ⟩
+    (apply ∘ from ↑) ∘ to ↑        ≡⟨ from-applied ◁ _ ⟩
+    (apply² ∘ assocl) ∘ to ↑       ≡⟨ assoc ⨾ apply² ▷ assocl-↑ ⨾ sym assoc ⟩
+    (apply² ∘ to ↑ ↑) ∘ assocl     ≡⟨ to-applied ◁ _ ⟩
+    (apply ∘ assocr) ∘ assocl      ≡⟨ assoc ⨾ apply ▷ r∘l ⟩
+    apply ∘ Id                     ≡⟨ apply ▷ sym ↑-Id ⟩
+    apply ∘ Id ↑                   ∎)
+
+  back-and-there : ∀ {X Y Z} → to ∘ from ≡ Id {(Z ^ Y) ^ X}
+  back-and-there = same-applied (same-applied (
+    apply ∘ (apply ∘ (to ∘ from) ↑) ↑   ≡⟨ twice ⟩
+    apply² ∘ (to ∘ from) ↑ ↑            ≡⟨ apply² ▷ (cong _↑ ↑-∘ ⨾ ↑-∘) ⨾ sym assoc ⟩
+    (apply² ∘ to ↑ ↑) ∘ from ↑ ↑        ≡⟨ to-applied ◁ _ ⟩
+    (apply ∘ assocr) ∘ from ↑ ↑         ≡⟨ assoc ⨾ apply ▷ assocr-↑ ⨾ sym assoc ⟩
+    (apply ∘ from ↑) ∘ assocr           ≡⟨ from-applied ◁ _ ⟩
+    (apply² ∘ assocl) ∘ assocr          ≡⟨ assoc ⨾ apply² ▷ l∘r ⟩
+    apply² ∘ Id                         ≡⟨ apply² ▷ sym (cong _↑ ↑-Id ⨾ ↑-Id) ⟩
+    apply² ∘ Id ↑ ↑                     ≡⟨ sym twice ⟩
+    apply ∘ (apply ∘ Id ↑) ↑            ∎))
+#+end_src
+
+And so $Z^{X × Y} ≅ (Z^Y)^X$, by the laws of pairs and exponents alone. Notice the symmetry: the proofs are the same dance, led by the other partner.
+
+* What else does the law of exponents give?
+:PROPERTIES:
+:CUSTOM_ID: what-else-does-the-law-of-exponents-give
+:END:
+
+Choosing ~k~ and ~f~ cleverly in the law $k = \mathsf{curry}\, f \;≡\; \mathsf{apply} ∘ k{\uparrow} = f$ gives us:
+
+| Cancellation | $\mathsf{apply} ∘ (\mathsf{curry}\, f){\uparrow} = f$                        | $k ≔ \mathsf{curry}\, f$         |
+| Reflection   | $\mathsf{curry}\, \mathsf{apply} = \mathsf{Id}$                              | $k, f ≔ \mathsf{Id}, \mathsf{apply}$ |
+| Fusion       | $\mathsf{curry}\, g ∘ f = \mathsf{curry}\, (g ∘ f{\uparrow})$                | $k ≔ \mathsf{curry}\, g ∘ f$     |
+
+#+begin_src agda :tangle Currying.agda
+  reflection : ∀ {Y Z} → curry apply ≡ Id {Z ^ Y}
+  reflection = sym (curry-unique (apply ▷ ↑-Id ⨾ idʳ))
+
+  fusion : ∀ {W X Y Z} {g : X × Y ⇒ Z} {f : W ⇒ X} → curry g ∘ f ≡ curry (g ∘ f ↑)
+  fusion {g = g} {f} = curry-unique (
+    apply ∘ (curry g ∘ f) ↑      ≡⟨ apply ▷ ↑-∘ ⨾ sym assoc ⟩
+    (apply ∘ curry g ↑) ∘ f ↑    ≡⟨ cancel ◁ _ ⟩
+    g ∘ f ↑                      ∎)
+#+end_src
+
+/Exercise!/ Prove that $\mathsf{curry}\,(f ∘ g) = \mathsf{curry}\,(f ∘ \mathsf{apply}) ∘ \mathsf{curry}\, g$. (/Hint!/ Fusion, then cancellation.)
+
+* Was forgetting about functions worth it?
+:PROPERTIES:
+:CUSTOM_ID: was-forgetting-about-functions-worth-it
+:END:
+
+Yes: one proof, many theorems. By way of example, read “$P ⟶ Q$” as “$P$ implies $Q$”. Then pairs are conjunction, exponents are implication,
+~apply~ is /modus ponens/, and our law is one we use without thinking:
+
+$$ (P ∧ Q) ⇒ R \quad≡\quad P ⇒ (Q ⇒ R) $$
+
+“If it's raining and I'm outside, then I'm wet” says the same as “If it's raining, then: if I'm outside, then I'm wet”.
+
+There is also a slicker proof, sans parentheses-shuffling, by the Yoneda lemma: see [[https://mathoverflow.net/a/313765][Tim Campion's answer]] to the same question. We prefer ours
+for showing the translations up front, since those are what we'd run.
