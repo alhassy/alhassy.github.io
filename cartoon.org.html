@@ -8,7 +8,8 @@
     <pre>
 <span style="color: #008ED1; background-color: #EAEAFF;">#+title:</span> <span style="color: #000000; font-size: 180%; font-weight: bold;">Arabic Cartoons
 </span><span style="color: #008ED1; background-color: #EAEAFF;">#+description: A tiny web app for my kids to watch cartoons in Arabic: a random episode of a random show, sans the clutter.</span>
-<span style="color: #008ED1; background-color: #EAEAFF;">#+modified: 2026-12-31</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+date:</span> <span style="color: #484848;">2023-12-25 Mon
+</span><span style="color: #008ED1; background-color: #EAEAFF;">#+modified: 2026-12-31</span>
 <span style="color: #008ED1; background-color: #EAEAFF;">#+author:</span> <span style="color: #484848;">Musa Al-hassy
 </span><span style="color: #008ED1; background-color: #EAEAFF;">#+email:</span> <span style="color: #484848;">alhassy@gmail.com
 </span><span style="color: #008ED1; background-color: #EAEAFF;">#+fileimage: dora-and-boots.jpg 350 300</span>
@@ -34,6 +35,10 @@
   // An absolute URL, so that this works in a local preview too.
   const shows = await (await fetch('https://alhassy.com/shows.json')).json()
 
+  // 'Masha and the Bear &#8776; &#1605;&#1575;&#1588;&#1575; &#1608;&#1575;&#1604;&#1583;&#1576;' &#8594; 'masha-and-the-bear', for ?show=masha-and-the-bear
+  const slug = ({ title }) =&gt; title.split(' &#8776; ')[0].toLowerCase().replaceAll("'", '').replaceAll(' ', '-')
+  const setURL = query =&gt; history.replaceState(null, '', location.pathname + query + location.hash)
+
   const play = () =&gt; player.src = 'https://www.youtube-nocookie.com/embed/' + shows[show.value].episodes[episode.value].id + '?rel=0'
   const pickEpisode = () =&gt; {
     const episodes = shows[show.value].episodes
@@ -43,14 +48,18 @@
   }
   const surprise = () =&gt; {
     show.value = random(shows.length)
+    setURL('') // Else, a refresh would no longer surprise us.
     pickEpisode()
   }
 
   fill(show, shows.map(s =&gt; s.title + (s.little ? ' &#129490;&#127998;' : '')))
-  show.onchange = pickEpisode
+  show.onchange = () =&gt; { setURL('?show=' + slug(shows[show.value])); pickEpisode() }
   episode.onchange = play
   document.getElementById('surprise').onclick = surprise
-  surprise()
+
+  const asked = shows.findIndex(s =&gt; slug(s) === new URLSearchParams(location.search).get('show'))
+  if (asked &lt; 0) surprise()
+  else { show.value = asked; pickEpisode() }
 })()
 &lt;/script&gt;
 <span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_export
@@ -65,6 +74,7 @@ actually, too busy for me as a parent: other shows, comments, ads, and one tap l
 episode, and nothing else.
 
 + Whenever we open this page, or press &#127922;, we get a random episode of a random show, whichever that may be.
++ Choosing a show puts it in the page's address, so we can bookmark a favourite: <span style="color: #006DAF; text-decoration: underline;"><a href="https://alhassy.com/cartoon?show=dora">alhassy.com/cartoon?show=dora</a></span> is a random episode of Dora.
 + The shows marked &#129490;&#127998; are for little ones; SpongeBob and Avatar are for older kids.
 + Everything plays from YouTube, from Arabic channels such as Nick Jr. Arabia and Ahlan Simsim. (We couldn't tell whether that of The Fixies is official.) So YouTube may yet
   show an ad, or suggest a video at the end; it's best to watch along.

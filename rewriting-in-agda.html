@@ -1,0 +1,818 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<!-- 2026-12-31 Thu 22:59 -->
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teaching Agda to Rewrite</title>
+<meta name="author" content="Musa Al-hassy" />
+<meta name="description" content="Agda knows that 0 + x is x, but not that x + 0 is. We look at four ways to live with that: carry the proof around, teach Agda the equation, compare things of different types, or let rewrite do the work." />
+<meta name="generator" content="Org Mode" />
+<style type="text/css">
+  #content { max-width: 60em; margin: auto; }
+  .title  { text-align: center;
+             margin-bottom: .2em; }
+  .subtitle { text-align: center;
+              font-size: medium;
+              font-weight: bold;
+              margin-top:0; }
+  .todo   { font-family: monospace; color: red; }
+  .done   { font-family: monospace; color: green; }
+  .priority { font-family: monospace; color: orange; }
+  .tag    { background-color: #eee; font-family: monospace;
+            padding: 2px; font-size: 80%; font-weight: normal; }
+  .timestamp { color: #bebebe; }
+  .timestamp-kwd { color: #5f9ea0; }
+  .org-right  { margin-left: auto; margin-right: 0px;  text-align: right; }
+  .org-left   { margin-left: 0px;  margin-right: auto; text-align: left; }
+  .org-center { margin-left: auto; margin-right: auto; text-align: center; }
+  .underline { text-decoration: underline; }
+  #postamble p, #preamble p { font-size: 90%; margin: .2em; }
+  p.verse { margin-left: 3%; }
+  pre {
+    border: 1px solid #e6e6e6;
+    border-radius: 3px;
+    background-color: #f2f2f2;
+    padding: 8pt;
+    font-family: monospace;
+    overflow: auto;
+    margin: 1.2em;
+  }
+  pre.src {
+    position: relative;
+    overflow: auto;
+  }
+  pre.src:before {
+    display: none;
+    position: absolute;
+    top: -8px;
+    right: 12px;
+    padding: 3px;
+    color: #555;
+    background-color: #f2f2f299;
+  }
+  pre.src:hover:before { display: inline; margin-top: 14px;}
+  /* Languages per Org manual */
+  pre.src-asymptote:before { content: 'Asymptote'; }
+  pre.src-awk:before { content: 'Awk'; }
+  pre.src-authinfo::before { content: 'Authinfo'; }
+  pre.src-C:before { content: 'C'; }
+  /* pre.src-C++ doesn't work in CSS */
+  pre.src-clojure:before { content: 'Clojure'; }
+  pre.src-css:before { content: 'CSS'; }
+  pre.src-D:before { content: 'D'; }
+  pre.src-ditaa:before { content: 'ditaa'; }
+  pre.src-dot:before { content: 'Graphviz'; }
+  pre.src-calc:before { content: 'Emacs Calc'; }
+  pre.src-emacs-lisp:before { content: 'Emacs Lisp'; }
+  pre.src-fortran:before { content: 'Fortran'; }
+  pre.src-gnuplot:before { content: 'gnuplot'; }
+  pre.src-haskell:before { content: 'Haskell'; }
+  pre.src-hledger:before { content: 'hledger'; }
+  pre.src-java:before { content: 'Java'; }
+  pre.src-js:before { content: 'Javascript'; }
+  pre.src-latex:before { content: 'LaTeX'; }
+  pre.src-ledger:before { content: 'Ledger'; }
+  pre.src-lisp:before { content: 'Lisp'; }
+  pre.src-lilypond:before { content: 'Lilypond'; }
+  pre.src-lua:before { content: 'Lua'; }
+  pre.src-matlab:before { content: 'MATLAB'; }
+  pre.src-mscgen:before { content: 'Mscgen'; }
+  pre.src-ocaml:before { content: 'Objective Caml'; }
+  pre.src-octave:before { content: 'Octave'; }
+  pre.src-org:before { content: 'Org mode'; }
+  pre.src-oz:before { content: 'OZ'; }
+  pre.src-plantuml:before { content: 'Plantuml'; }
+  pre.src-processing:before { content: 'Processing.js'; }
+  pre.src-python:before { content: 'Python'; }
+  pre.src-R:before { content: 'R'; }
+  pre.src-ruby:before { content: 'Ruby'; }
+  pre.src-sass:before { content: 'Sass'; }
+  pre.src-scheme:before { content: 'Scheme'; }
+  pre.src-screen:before { content: 'Gnu Screen'; }
+  pre.src-sed:before { content: 'Sed'; }
+  pre.src-sh:before { content: 'shell'; }
+  pre.src-sql:before { content: 'SQL'; }
+  pre.src-sqlite:before { content: 'SQLite'; }
+  /* additional languages in org.el's org-babel-load-languages alist */
+  pre.src-forth:before { content: 'Forth'; }
+  pre.src-io:before { content: 'IO'; }
+  pre.src-J:before { content: 'J'; }
+  pre.src-makefile:before { content: 'Makefile'; }
+  pre.src-maxima:before { content: 'Maxima'; }
+  pre.src-perl:before { content: 'Perl'; }
+  pre.src-picolisp:before { content: 'Pico Lisp'; }
+  pre.src-scala:before { content: 'Scala'; }
+  pre.src-shell:before { content: 'Shell Script'; }
+  pre.src-ebnf2ps:before { content: 'ebfn2ps'; }
+  /* additional language identifiers per "defun org-babel-execute"
+       in ob-*.el */
+  pre.src-cpp:before  { content: 'C++'; }
+  pre.src-abc:before  { content: 'ABC'; }
+  pre.src-coq:before  { content: 'Coq'; }
+  pre.src-groovy:before  { content: 'Groovy'; }
+  /* additional language identifiers from org-babel-shell-names in
+     ob-shell.el: ob-shell is the only babel language using a lambda to put
+     the execution function name together. */
+  pre.src-bash:before  { content: 'bash'; }
+  pre.src-csh:before  { content: 'csh'; }
+  pre.src-ash:before  { content: 'ash'; }
+  pre.src-dash:before  { content: 'dash'; }
+  pre.src-ksh:before  { content: 'ksh'; }
+  pre.src-mksh:before  { content: 'mksh'; }
+  pre.src-posh:before  { content: 'posh'; }
+  /* Additional Emacs modes also supported by the LaTeX listings package */
+  pre.src-ada:before { content: 'Ada'; }
+  pre.src-asm:before { content: 'Assembler'; }
+  pre.src-caml:before { content: 'Caml'; }
+  pre.src-delphi:before { content: 'Delphi'; }
+  pre.src-html:before { content: 'HTML'; }
+  pre.src-idl:before { content: 'IDL'; }
+  pre.src-mercury:before { content: 'Mercury'; }
+  pre.src-metapost:before { content: 'MetaPost'; }
+  pre.src-modula-2:before { content: 'Modula-2'; }
+  pre.src-pascal:before { content: 'Pascal'; }
+  pre.src-ps:before { content: 'PostScript'; }
+  pre.src-prolog:before { content: 'Prolog'; }
+  pre.src-simula:before { content: 'Simula'; }
+  pre.src-tcl:before { content: 'tcl'; }
+  pre.src-tex:before { content: 'TeX'; }
+  pre.src-plain-tex:before { content: 'Plain TeX'; }
+  pre.src-verilog:before { content: 'Verilog'; }
+  pre.src-vhdl:before { content: 'VHDL'; }
+  pre.src-xml:before { content: 'XML'; }
+  pre.src-nxml:before { content: 'XML'; }
+  /* add a generic configuration mode; LaTeX export needs an additional
+     (add-to-list 'org-latex-listings-langs '(conf " ")) in .emacs */
+  pre.src-conf:before { content: 'Configuration File'; }
+
+  table { border-collapse:collapse; }
+  caption.t-above { caption-side: top; }
+  caption.t-bottom { caption-side: bottom; }
+  td, th { vertical-align:top;  }
+  th.org-right  { text-align: center;  }
+  th.org-left   { text-align: center;   }
+  th.org-center { text-align: center; }
+  td.org-right  { text-align: right;  }
+  td.org-left   { text-align: left;   }
+  td.org-center { text-align: center; }
+  dt { font-weight: bold; }
+  .footpara { display: inline; }
+  .footdef  { margin-bottom: 1em; }
+  .figure { padding: 1em; }
+  .figure p { text-align: center; }
+  .equation-container {
+    display: table;
+    text-align: center;
+    width: 100%;
+  }
+  .equation {
+    vertical-align: middle;
+  }
+  .equation-label {
+    display: table-cell;
+    text-align: right;
+    vertical-align: middle;
+  }
+  .inlinetask {
+    padding: 10px;
+    border: 2px solid gray;
+    margin: 10px;
+    background: #ffffcc;
+  }
+  #org-div-home-and-up
+   { text-align: right; font-size: 70%; white-space: nowrap; }
+  textarea { overflow-x: auto; }
+  .linenr { font-size: smaller }
+  .code-highlighted { background-color: #ffff00; }
+  .org-info-js_info-navigation { border-style: none; }
+  #org-info-js_console-label
+    { font-size: 10px; font-weight: bold; white-space: nowrap; }
+  .org-info-js_search-highlight
+    { background-color: #ffff00; color: #000000; font-weight: bold; }
+  .org-svg { }
+</style>
+
+<meta name="robots" content="noindex">
+
+<style>
+/* tooltips.css ---The look of tooltips.js: tooltipster's Punk theme, a dark box over a pink rule. */
+
+/* A word with a tooltip.  The pointer cursor also makes iOS deliver taps on it, which it otherwise does not. */
+.tooltip { color: red; border-bottom: 1px dotted; text-decoration: none; cursor: pointer; }
+/* In maths, color carries meaning, so a tooltip keeps the color the maths gives it. */
+mjx-container .tooltip { color: inherit; }
+
+.tooltip-box {
+  position: absolute; z-index: 1000;
+  max-width: min(40em, calc(100vw - 16px)); /* A phone's screen, less the margins `place' keeps. */
+  /* Beside a word scrolled far right ---in a graph wider than the screen--- an absolute box would shrink to the
+     sliver of the screen left of its `left'; so it takes its content's width, up to the max-width. */
+  width: max-content;
+  /* A long tip, such as a docstring, scrolls; and at under half the screen, the box fits above its word or below it. */
+  max-height: min(26em, calc(50vh - 3em)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 16px; border-radius: 5px; border-bottom: 3px solid #f71169;
+  background: #2a2a2a; color: #fff; font-size: 0.9em; line-height: 1.4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); overflow-wrap: anywhere;
+  animation: tooltip-grow 0.15s ease-out; transform-origin: center bottom;
+}
+.tooltip-box[hidden] { display: none; }
+.tooltip-box a { color: #ff8ab8; }
+.tooltip-box p { margin: 0.4em 0; }
+/* A docstring keeps its line breaks and indentation, yet wraps rather than overflowing a phone's screen. */
+.tooltip-box pre { margin: 0; white-space: pre-wrap; background: none; color: inherit; border: none; box-shadow: none; }
+
+@keyframes tooltip-grow { from { opacity: 0; transform: scale(0.8); } }
+</style>
+<script>
+// tooltips.js ---Tooltips for org-special-block-extras: hover on a desktop, tap on a phone.
+//
+// By way of example, the exported Org `[[doc:cat]]` becomes
+//
+//     <abbr class="tooltip" tabindex="0">Category Theory<template><p>A theory of composition.</p></template></abbr>
+//
+// and we show the <template>'s HTML in one shared box, positioned beside the word.  The box is ordinary HTML, so its
+// links are clickable, as are its bare URLs: hovering from the word into the box keeps it open.
+//
+// We replace tooltipster ---and the jQuery it needs--- since it opened only on mouseenter, which no phone fires, and
+// fetched its bundle cross-origin per page; see https://github.com/alhassy/org-special-block-extras/issues/53.
+// This file is inlined into each exported page, sans any request.
+//
+// | Action                                   | Effect                    |
+// |------------------------------------------+---------------------------|
+// | Hover a word, with a mouse               | Open, after a beat        |
+// | Leave the word and the box               | Close, after a beat       |
+// | Tap, or click, a word                    | Open; again to close      |
+// | Tap, or click, anywhere else; or Escape  | Close                     |
+// | Tab onto a word                          | Open; Escape to close     |
+// | ↑ or ↓, on a word whose tip is too long  | Scroll the box            |
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.createElement('div');
+  box.className = 'tooltip-box';
+  box.setAttribute('role', 'tooltip');
+  box.hidden = true;
+  document.body.append(box);
+
+  let owner = null; // The .tooltip whose box is open, if any.
+  let timer;        // A pending open or close; the newest intent wins.
+  const later = (action, ms) => { clearTimeout(timer); timer = setTimeout(action, ms); };
+
+  const open = (word) => {
+    clearTimeout(timer);
+    if (owner === word) return;
+    close();
+    owner = word;
+    box.innerHTML = tipOf(word)?.innerHTML ?? '';
+    linkUrls(box);
+    box.hidden = false;
+    box.scrollTop = 0; // The previous word's tip may have been scrolled.
+    place(word);
+  };
+
+  const close = () => { clearTimeout(timer); owner = null; box.hidden = true; };
+
+  // A word's tip is its <template>; else, in maths or a graph's <svg>, which keep no <template> within, the one its
+  // osbe-tip-ID class names, beside them: \class{tooltip osbe-tip-g1}{x} … <template id="osbe-tip-g1">.
+  const tipOf = (word) => word.querySelector(':scope > template')
+    ?? document.getElementById([...word.classList].find((c) => c.startsWith('osbe-tip-')));
+
+  // Makes a link of each URL typed as mere text within the element; e.g., “See www.alhassy.com.”, sans its full stop.
+  // A URL may have balanced parentheses, as Wikipedia's do: https://en.wikipedia.org/wiki/Root_(linguistics)
+  const url = /\b((?:https?:\/\/|www\.)(?:\([^\s()<>]*\)|[^\s()<>"“”])*(?:\([^\s()<>]*\)|[^\s()<>"“”.,;:!?'’\]}]))/;
+  const linkUrls = (element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
+      if (text.parentElement.closest('a') || !url.test(text.data)) continue;
+      // Splitting by a captured group alternates: prose, URL, prose, …
+      text.replaceWith(...text.data.split(url).map((part, i) =>
+        i % 2 ? Object.assign(document.createElement('a'), { href: part.replace(/^www/, 'https://www'), textContent: part }) : part));
+    }
+  };
+
+  // Above the word when there is room, else below; centred on it, yet never past the screen's edges ---a phone's
+  // screen being narrower than most tooltips.
+  const place = (word) => {
+    const at = word.getBoundingClientRect(), gap = 8;
+    const centred = at.left + at.width / 2 - box.offsetWidth / 2;
+    const left = Math.min(Math.max(gap, centred), innerWidth - box.offsetWidth - gap);
+    const above = at.top > box.offsetHeight + gap;
+    box.style.left = `${left + scrollX}px`;
+    box.style.top = `${(above ? at.top - box.offsetHeight - gap : at.bottom + gap) + scrollY}px`;
+  };
+
+  const wordAt = (node) => node instanceof Element ? node.closest('.tooltip') : null;
+
+  // Hover is for mice alone: a phone fires pointerover on each tap, which the click handler below already serves.
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const word = wordAt(e.target);
+    if (word) later(() => open(word), 100);
+    else if (box.contains(e.target)) clearTimeout(timer);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse' || !owner) return;
+    const into = e.relatedTarget;
+    if (!(box.contains(into) || wordAt(into) === owner)) later(close, 300);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (box.contains(e.target)) return; // A link in the box does as links do.
+    const word = wordAt(e.target);
+    if (word && word !== owner) open(word);
+    else close();
+  });
+
+  // A tap focuses the word too; only keyboard focus, which is visible, opens it ---else the tap's click would close it.
+  document.addEventListener('focusin', (e) => {
+    const word = wordAt(e.target);
+    if (word?.matches(':focus-visible')) open(word);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+    const step = { ArrowDown: 40, ArrowUp: -40 }[e.key];
+    if (step && owner && owner === document.activeElement && box.scrollHeight > box.clientHeight) {
+      box.scrollTop += step;
+      e.preventDefault(); // Lest the page scroll too.
+    }
+  });
+  // A phone resizes the page whenever its address bar slides away mid-scroll; so we follow the word, not close.
+  addEventListener('resize', () => owner && place(owner));
+});
+</script>
+</head>
+<body>
+<div id="content" class="content">
+<div class="header">
+  <a href="https://alhassy.com/" class="logo">Life &amp; Computing Science</a>
+  <br/>
+  <a href="https://alhassy.com/topic-emacs">Emacs &amp; Lisp</a>
+  <a href="https://alhassy.com/topic-programming">Programming</a>
+  <a href="https://alhassy.com/topic-arabic">Arabic</a>
+  <a href="https://alhassy.com/topic-life">Life &amp; Faith</a>
+  <br/>
+  <a href="https://alhassy.com/projects">Projects</a>
+  <a href="https://alhassy.com/about">About</a>
+  <a href="https://alhassy.com/resume">Resume</a>
+  <a href="https://alhassy.com/tags">Tags</a>
+</div><meta name="author" content="Musa Al-hassy"> <meta name="referrer" content="no-referrer"><link href="https://alhassy.com/usual-org-front-matter.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/org-notes-style.css" rel="stylesheet" type="text/css" /><style>pre.src-agda:before { content: 'Agda'; } pre.src-ghci:before { content: 'Interactive Haskell Console'; }</style><link href="https://alhassy.com/floating-toc.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/blog-banner.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/blog-tooltips.css" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css?family=Amiri:400,400i,700,700i" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/arabic.css" rel="stylesheet" type="text/css" /><script defer src="https://alhassy.com/blog.js"></script><link rel="icon" href="https://alhassy.com/favicon.png"><center><p style="background:#fff3cd;border:1px dashed #b58900;padding:0.5em;max-width:40em;">🚧 <b>Draft</b> &mdash;unlisted while I think it over; please don't share it just yet.</p></center><header class="masthead">
+<div>
+<h1 class="post-title">Teaching Agda to Rewrite</h1>
+<p class="standfirst">Agda knows that 0 + x is x, but not that x + 0 is. We look at four ways to live with that: carry the proof around, teach Agda the equation, compare things of different types, or let <code>rewrite</code> do the work.</p>
+<p class="article-meta"><time>31 Dec 2026</time> · 6 min read · <a class="tag-link" href="https://alhassy.com/tag-types.html">types</a> <a class="tag-link" href="https://alhassy.com/tag-agda.html">agda</a></p>
+</div>
+<center class="post-image"><a href="https://alhassy.com/emacs-birthday-present.png"><img src="https://alhassy.com/emacs-birthday-present.png" alt="Article image" style="border: 1px solid #ddd;" width="350" height="350" align="top"/></a></center>
+</header>
+<div id="table-of-contents" role="doc-toc">
+<h2> <a href="javascript:window.scrollTo(0,0)" style="color: black !important; border-bottom: none !important;" class="tooltip" title="Go to the top of the page"> Ξ </a> </h2>
+<div id="text-table-of-contents" role="doc-toc">
+<ul>
+<li><a href="#what-agda-does-on-its-own">1. What Agda does on its own</a></li>
+<li><a href="#way-1-carry-the-proof-around">2. Way 1: Carry the proof around</a></li>
+<li><a href="#way-2-teach-agda">3. Way 2: Teach Agda</a>
+<ul>
+<li><a href="#with-great-power">3.1. With great power…</a></li>
+</ul>
+</li>
+<li><a href="#way-3-compare-things-of-different-types">4. Way 3: Compare things of different types</a></li>
+<li><a href="#way-4-the-rewrite-keyword">5. Way 4: The <code>rewrite</code> keyword</a></li>
+<li><a href="#what-did-we-learn">6. What did we learn?</a></li>
+<li><a href="#further-reading">7. Further reading</a></li>
+</ul>
+</div>
+</div>
+<p>
+Agda sees at once that <code>0 + x</code> is <code>x</code>, since that's how addition is defined. That <code>x + 0</code> is <code>x</code>, however, it needs to be <i>told</i>, with a proof. And even then, it only uses the proof when we say so.
+</p>
+
+<p>
+Usually that's a small chore. It becomes a big one when numbers show up in types: a list of length <code>x + 0</code> is not, as far as Agda is concerned, a list of length <code>x</code>. What do we do then?
+</p>
+
+<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
+
+
+<colgroup>
+<col  class="org-left" />
+
+<col  class="org-left" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col" class="org-left">When</th>
+<th scope="col" class="org-left">Do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="org-left">We need the equation once</td>
+<td class="org-left">Use <code>subst</code> to move things across it</td>
+</tr>
+
+<tr>
+<td class="org-left">We need it all over the place</td>
+<td class="org-left">Teach it to Agda, with the <code>REWRITE</code> pragma</td>
+</tr>
+
+<tr>
+<td class="org-left">The equation is somebody's argument</td>
+<td class="org-left">Compare things of different types, with <code><span class="underline">≅</span></code></td>
+</tr>
+
+<tr>
+<td class="org-left">We're in the middle of a proof</td>
+<td class="org-left">Use the <code>rewrite</code> keyword</td>
+</tr>
+</tbody>
+</table>
+
+<details class="code-details" style="padding: 1em; background-color: #fffdf8; border-radius: 15px; color: hsl(157 75% 20%); font-size: 0.9em; box-shadow: 0.05em 0.1em 5px 0.01em #00000057;">
+<summary><strong><font face="Courier" size="3" color="#1a1a1a">Agda preliminaries: Numbers and lists</font></strong></summary>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span style="color: #707183">{</span><span style="color: #BA36A5">-#</span> <span class="agda-Keyword" style="color: #0000FF">OPTIONS</span> <span class="agda-Pragma" style="color: #808080">--rewriting</span> <span class="agda-Pragma" style="color: #808080">--local-confluence-check</span> <span style="color: #BA36A5">#-</span><span style="color: #707183">}</span>
+<span class="agda-Keyword" style="color: #0000FF">module</span> <span class="agda-Module" style="color: #6434A3">Rewriting</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Equality</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Equality.Rewrite</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Nat</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">zero</span><span style="color: #BA36A5">;</span> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span><span style="color: #BA36A5">;</span> <span class="agda-Primitive" style="color: #6434A3">_+_</span><span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">renaming</span> <span style="color: #707183">(</span><span class="agda-Datatype" style="color: #6434A3">Nat</span> to <span class="agda-Datatype" style="color: #6434A3">ℕ</span><span style="color: #707183">)</span>
+
+<span class="agda-Keyword" style="color: #0000FF">private</span> <span class="agda-Keyword" style="color: #0000FF">variable</span>
+  <span style="color: #6434A3">A</span> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+  m n <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span>
+
+<span class="agda-Keyword" style="color: #0000FF">infixr</span> <span class="agda-Number" style="color: #DA3B01">5</span> <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">_∷_</a> <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">_++_</a>
+
+<span class="agda-Comment" style="color: #8D8D84; font-style: italic">-- Lists of length n.</span>
+<span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">)</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span id="agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</span>  <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> <span class="agda-Number" style="color: #DA3B01">0</span>
+  <span id="agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">_∷_</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> n <span style="color: #BA36A5">→</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n<span style="color: #707183">)</span>
+
+<span id="agda-Rewriting-_++_" class="agda-Function" style="color: #006699">_++_</span> <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> m <span style="color: #BA36A5">→</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> n <span style="color: #BA36A5">→</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> <span style="color: #707183">(</span>m <span class="agda-Primitive" style="color: #6434A3">+</span> n<span style="color: #707183">)</span>
+<a href="#agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>       <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> ys <span style="color: #BA36A5">=</span> ys
+<span style="color: #707183">(</span>x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> xs<span style="color: #707183">)</span> <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> ys <span style="color: #BA36A5">=</span> x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> <span style="color: #707183">(</span>xs <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> ys<span style="color: #707183">)</span>
+
+<span id="agda-Rewriting-cong" class="agda-Function" style="color: #006699">cong</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #707183">{</span>x y <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> y <span style="color: #BA36A5">→</span> f x <span class="agda-Datatype" style="color: #6434A3">≡</span> f y
+<a href="#agda-Rewriting-cong" class="agda-Function" style="color: #006699">cong</a> f <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+</details>
+<div id="outline-container-what-agda-does-on-its-own" class="outline-2">
+<h2 id="what-agda-does-on-its-own"><span class="section-number-2">1.</span> <a href="#what-agda-does-on-its-own">What Agda does on its own</a></h2>
+<div class="outline-text-2" id="text-what-agda-does-on-its-own">
+<p>
+Agda defines addition by looking at its first argument:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-text">zero  + n = n
+suc m + n = suc (m + n)
+</pre>
+</div>
+</div>
+
+<p>
+When it checks a proof, it uses these equations, from left to right, as often as it can. So the following needs no thought; both sides are the same once Agda has simplified them.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-0+x" class="agda-Function" style="color: #006699">0+x</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> x <span style="color: #BA36A5">→</span> <span class="agda-Number" style="color: #DA3B01">0</span> <span class="agda-Primitive" style="color: #6434A3">+</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> x
+<a href="#agda-Rewriting-0+x" class="agda-Function" style="color: #006699">0+x</a> x <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+For <code>x + 0</code>, on the other hand, we don't know whether <code>x</code> is a <code>zero</code> or a <code>suc</code>, so neither equation applies: the expression is <i>stuck</i>. We need to look at the two cases ourselves.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-x+0" class="agda-Function" style="color: #006699">x+0</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> x <span style="color: #BA36A5">→</span> x <span class="agda-Primitive" style="color: #6434A3">+</span> <span class="agda-Number" style="color: #DA3B01">0</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> x
+<a href="#agda-Rewriting-x+0" class="agda-Function" style="color: #006699">x+0</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-Rewriting-x+0" class="agda-Function" style="color: #006699">x+0</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> x<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-Rewriting-cong" class="agda-Function" style="color: #006699">cong</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> <span style="color: #707183">(</span><a href="#agda-Rewriting-x+0" class="agda-Function" style="color: #006699">x+0</a> x<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+Now try to say that appending the empty list changes nothing:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-text">++-[] : (xs : Vec A n) &#8594; xs ++ [] &#8801; xs
+</pre>
+</div>
+</div>
+
+<p>
+Agda complains: “<code>n + 0 != n</code>”. We can't even <i>state</i> it! The equality <code><span class="underline">≡</span></code> compares two things of the same type, and here we have a <code>Vec A (n + 0)</code> and a <code>Vec A n</code>.
+</p>
+</div>
+</div>
+<div id="outline-container-way-1-carry-the-proof-around" class="outline-2">
+<h2 id="way-1-carry-the-proof-around"><span class="section-number-2">2.</span> <a href="#way-1-carry-the-proof-around">Way 1: Carry the proof around</a></h2>
+<div class="outline-text-2" id="text-way-1-carry-the-proof-around">
+<p>
+<i>Leibniz's rule</i> says that equals may replace equals: what holds of <code>x</code> holds of whatever equals <code>x</code>.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-subst" class="agda-Function" style="color: #006699">subst</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span><span style="color: #6434A3">P</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">)</span> <span style="color: #707183">{</span>x y <span style="color: #BA36A5">:</span> <span style="color: #6434A3">B</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> y <span style="color: #BA36A5">→</span> <span style="color: #6434A3">P</span> x <span style="color: #BA36A5">→</span> <span style="color: #6434A3">P</span> y
+<a href="#agda-Rewriting-subst" class="agda-Function" style="color: #006699">subst</a> <span style="color: #6434A3">P</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> p <span style="color: #BA36A5">=</span> p
+</pre>
+</div>
+</div>
+
+<p>
+The only proof that <code>x ≡ y</code> is <code>refl</code>, in which case <code>x</code> and <code>y</code> are the same, and so <code>p</code> will do. With this, we may move the longer list to where the shorter one lives:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-move-∷" class="agda-Function" style="color: #006699">move-∷</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>eq <span style="color: #BA36A5">:</span> m <span class="agda-Datatype" style="color: #6434A3">≡</span> n<span style="color: #707183">)</span> <span style="color: #707183">(</span>x <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #707183">(</span>xs <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> m<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-Rewriting-subst" class="agda-Function" style="color: #006699">subst</a> <span style="color: #707183">(</span><a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-Rewriting-cong" class="agda-Function" style="color: #006699">cong</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> eq<span style="color: #707183">)</span> <span style="color: #707183">(</span>x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> xs<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> <a href="#agda-Rewriting-subst" class="agda-Function" style="color: #006699">subst</a> <span style="color: #707183">(</span><a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> eq xs
+<a href="#agda-Rewriting-move-∷" class="agda-Function" style="color: #006699">move-∷</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> x xs <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+
+<span id="agda-Rewriting-++-[]-by-moving" class="agda-Function" style="color: #006699">++-[]-by-moving</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>xs <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> n<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-Rewriting-subst" class="agda-Function" style="color: #006699">subst</a> <span style="color: #707183">(</span><a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-Rewriting-x+0" class="agda-Function" style="color: #006699">x+0</a> n<span style="color: #707183">)</span> <span style="color: #707183">(</span>xs <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> <a href="#agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a><span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> xs
+<a href="#agda-Rewriting-++-[]-by-moving" class="agda-Function" style="color: #006699">++-[]-by-moving</a> <a href="#agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>                   <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-Rewriting-++-[]-by-moving" class="agda-Function" style="color: #006699">++-[]-by-moving</a> <span style="color: #707183">{</span>n <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n<span style="color: #707183">}</span> <span style="color: #707183">(</span>x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> xs<span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">rewrite</span> <a href="#agda-Rewriting-move-∷" class="agda-Function" style="color: #006699">move-∷</a> <span style="color: #707183">(</span><a href="#agda-Rewriting-x+0" class="agda-Function" style="color: #006699">x+0</a> n<span style="color: #707183">)</span> x <span style="color: #707183">(</span>xs <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> <a href="#agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a><span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-Rewriting-cong" class="agda-Function" style="color: #006699">cong</a> <span style="color: #707183">(</span>x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷_</a><span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-Rewriting-++-[]-by-moving" class="agda-Function" style="color: #006699">++-[]-by-moving</a> xs<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+It works, but the statement is ugly, and the proof can't start until <code>move-∷</code> has moved <code>subst</code> out of the way. In bigger proofs, this is most of the work.
+</p>
+</div>
+</div>
+<div id="outline-container-way-2-teach-agda" class="outline-2">
+<h2 id="way-2-teach-agda"><span class="section-number-2">3.</span> <a href="#way-2-teach-agda">Way 2: Teach Agda</a></h2>
+<div class="outline-text-2" id="text-way-2-teach-agda">
+<p>
+Alternatively, we ask Agda to add our equation to those it uses on its own:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span style="color: #707183">{</span><span style="color: #BA36A5">-#</span> <span class="agda-Keyword" style="color: #0000FF">REWRITE</span> <a href="#agda-Rewriting-x+0" class="agda-Function" style="color: #006699">x+0</a> <span style="color: #BA36A5">#-</span><span style="color: #707183">}</span>
+</pre>
+</div>
+</div>
+
+<p>
+From this line on, <code>x + 0</code> <i>is</i> <code>x</code>. The statement that was refused is now fine, and its proof is what we'd have written on paper:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-++-[]" class="agda-Function" style="color: #006699">++-[]</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>xs <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> n<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> xs <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> <a href="#agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a> <span class="agda-Datatype" style="color: #6434A3">≡</span> xs
+<a href="#agda-Rewriting-++-[]" class="agda-Function" style="color: #006699">++-[]</a> <a href="#agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>       <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-Rewriting-++-[]" class="agda-Function" style="color: #006699">++-[]</a> <span style="color: #707183">(</span>x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> xs<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-Rewriting-cong" class="agda-Function" style="color: #006699">cong</a> <span style="color: #707183">(</span>x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷_</a><span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-Rewriting-++-[]" class="agda-Function" style="color: #006699">++-[]</a> xs<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+And both sides of an addition may now be simplified:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">_</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> x <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span class="agda-Number" style="color: #DA3B01">0</span> <span class="agda-Primitive" style="color: #6434A3">+</span> x<span style="color: #707183">)</span> <span class="agda-Primitive" style="color: #6434A3">+</span> <span class="agda-Number" style="color: #DA3B01">0</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> x
+<span style="color: #0000FF">_</span> <span style="color: #BA36A5">=</span> λ x <span style="color: #BA36A5">→</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-with-great-power" class="outline-3">
+<h3 id="with-great-power"><span class="section-number-3">3.1.</span> <a href="#with-great-power">With great power…</a></h3>
+<div class="outline-text-3" id="text-with-great-power">
+<p>
+Agda will believe any rule we give it. So here's a file that gives it a false one, that <code>n + n</code> is <code>n</code>:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span style="color: #707183">{</span><span style="color: #BA36A5">-#</span> <span class="agda-Keyword" style="color: #0000FF">OPTIONS</span> <span class="agda-Pragma" style="color: #808080">--rewriting</span> <span style="color: #BA36A5">#-</span><span style="color: #707183">}</span>
+<span class="agda-Keyword" style="color: #0000FF">module</span> <span class="agda-Module" style="color: #6434A3">BadRule</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Equality</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Equality.Rewrite</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Nat</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-Primitive" style="color: #6434A3">_+_</span><span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">renaming</span> <span style="color: #707183">(</span><span class="agda-Datatype" style="color: #6434A3">Nat</span> to <span class="agda-Datatype" style="color: #6434A3">ℕ</span><span style="color: #707183">)</span>
+
+<span class="agda-Keyword" style="color: #0000FF">postulate</span> <span id="agda-BadRule-bad" class="agda-Postulate" style="color: #B00020">bad</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>n<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> n <span class="agda-Primitive" style="color: #6434A3">+</span> n <span class="agda-Datatype" style="color: #6434A3">≡</span> n
+<span style="color: #707183">{</span><span style="color: #BA36A5">-#</span> <span class="agda-Keyword" style="color: #0000FF">REWRITE</span> <a href="#agda-BadRule-bad" class="agda-Postulate" style="color: #B00020">bad</a> <span style="color: #BA36A5">#-</span><span style="color: #707183">}</span>
+
+<span id="agda-BadRule-three-for-one" class="agda-Function" style="color: #006699">three-for-one</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>n<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> n <span class="agda-Primitive" style="color: #6434A3">+</span> <span style="color: #707183">(</span>n <span class="agda-Primitive" style="color: #6434A3">+</span> n<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> n
+<a href="#agda-BadRule-three-for-one" class="agda-Function" style="color: #006699">three-for-one</a> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+Curiously, the rule doesn't make <code>1 + 1 ≡ 1</code> hold by <code>refl</code>: there, the definition of addition applies first, and once it has been used there's no <code>n + n</code> left. So whether a rule is used depends on what else could be; not a nice
+place to be. The false claim is false all the same, and a contradiction follows once we name <code>bad</code> ourselves:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-BadRule-⊥" class="agda-Datatype" style="color: #6434A3">⊥</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+
+<span id="agda-BadRule-two-isn&#39;t-one" class="agda-Function" style="color: #006699">two-isn&#39;t-one</span> <span style="color: #BA36A5">:</span> <span class="agda-Number" style="color: #DA3B01">1</span> <span class="agda-Primitive" style="color: #6434A3">+</span> <span class="agda-Number" style="color: #DA3B01">1</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> <span class="agda-Number" style="color: #DA3B01">1</span> <span style="color: #BA36A5">→</span> <a href="#agda-BadRule-⊥" class="agda-Datatype" style="color: #6434A3">⊥</a>
+<a href="#agda-BadRule-two-isn&#39;t-one" class="agda-Function" style="color: #006699">two-isn&#39;t-one</a> <span style="color: #707183">()</span>
+
+<span id="agda-BadRule-oops" class="agda-Function" style="color: #006699">oops</span> <span style="color: #BA36A5">:</span> <a href="#agda-BadRule-⊥" class="agda-Datatype" style="color: #6434A3">⊥</a>
+<a href="#agda-BadRule-oops" class="agda-Function" style="color: #006699">oops</a> <span style="color: #BA36A5">=</span> <a href="#agda-BadRule-two-isn&#39;t-one" class="agda-Function" style="color: #006699">two-isn&#39;t-one</a> <span style="color: #707183">(</span><a href="#agda-BadRule-bad" class="agda-Postulate" style="color: #B00020">bad</a> <span style="color: #707183">{</span><span class="agda-Number" style="color: #DA3B01">1</span><span style="color: #707183">})</span>
+</pre>
+</div>
+</div>
+
+<p>
+Hence some advice:
+</p>
+
+<ul class="org-ul">
+<li><b>Prove your rules.</b> We had a proof of <code>x+0</code>; <code>bad</code> was a postulate.</li>
+<li><b>Rules go from left to right, so the left should be the bigger side.</b> Would a rule <code>n ≡ n + n</code> go on forever? Agda won't let us try: a rule's left side must start with something defined, like <code><span class="underline">+</span></code>, not with a variable.</li>
+<li><b>Ask Agda to check that the order of the rules doesn't matter.</b> That's the <code>--local-confluence-check</code> at the top of our first file. With it, <code>bad</code> would be refused: <code>suc n + suc n</code> could become either <code>suc n</code> or <code>suc (n + suc n)</code>.</li>
+</ul>
+</div>
+</div>
+</div>
+<div id="outline-container-way-3-compare-things-of-different-types" class="outline-2">
+<h2 id="way-3-compare-things-of-different-types"><span class="section-number-2">4.</span> <a href="#way-3-compare-things-of-different-types">Way 3: Compare things of different types</a></h2>
+<div class="outline-text-2" id="text-way-3-compare-things-of-different-types">
+<p>
+A pragma is of no help if the equation isn't ours. Suppose that someone hands us an <code>m</code>, an <code>n</code>, and a proof that they're equal. Then a <code>Vec A m</code> and a <code>Vec A n</code> can only be compared by way of <code>subst</code>; or else by an equality that
+doesn't mind the types:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">infix</span> <span class="agda-Number" style="color: #DA3B01">4</span> <a href="#agda-Rewriting-_≅_" class="agda-Datatype" style="color: #6434A3">_≅_</a>
+
+<span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-Rewriting-_≅_" class="agda-Datatype" style="color: #6434A3">_≅_</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>x <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span id="agda-Rewriting-_≅_.refl" class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">:</span> x <a href="#agda-Rewriting-_≅_" class="agda-Datatype" style="color: #6434A3">≅</a> x
+</pre>
+</div>
+</div>
+
+<p>
+We may <i>ask</i> whether any two things are equal, but we may only <i>answer</i> yes when their types turn out to be the same. By way of example, adding an item to equal lists gives equal lists:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-∷-cong" class="agda-Function" style="color: #006699">∷-cong</span> <span style="color: #BA36A5">:</span> m <span class="agda-Datatype" style="color: #6434A3">≡</span> n <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span>x <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #707183">{</span>xs <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> m<span style="color: #707183">}</span> <span style="color: #707183">{</span>ys <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> n<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> xs <a href="#agda-Rewriting-_≅_" class="agda-Datatype" style="color: #6434A3">≅</a> ys <span style="color: #BA36A5">→</span> x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> xs <a href="#agda-Rewriting-_≅_" class="agda-Datatype" style="color: #6434A3">≅</a> x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> ys
+<a href="#agda-Rewriting-∷-cong" class="agda-Function" style="color: #006699">∷-cong</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> x <a href="#agda-Rewriting-_≅_.refl" class="agda-InductiveConstructor" style="color: #007A33">refl</a> <span style="color: #BA36A5">=</span> <a href="#agda-Rewriting-_≅_.refl" class="agda-InductiveConstructor" style="color: #007A33">refl</a>
+</pre>
+</div>
+</div>
+
+<p>
+That's how we'd show that appending is associative, whose two sides have lengths <code>(k + m) + n</code> and <code>k + (m + n)</code>:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-+-assoc" class="agda-Function" style="color: #006699">+-assoc</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> k m n <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span>k <span class="agda-Primitive" style="color: #6434A3">+</span> m<span style="color: #707183">)</span> <span class="agda-Primitive" style="color: #6434A3">+</span> n <span class="agda-Datatype" style="color: #6434A3">≡</span> k <span class="agda-Primitive" style="color: #6434A3">+</span> <span style="color: #707183">(</span>m <span class="agda-Primitive" style="color: #6434A3">+</span> n<span style="color: #707183">)</span>
+<a href="#agda-Rewriting-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    m n <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-Rewriting-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> m n <span style="color: #BA36A5">=</span> <a href="#agda-Rewriting-cong" class="agda-Function" style="color: #006699">cong</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> <span style="color: #707183">(</span><a href="#agda-Rewriting-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> k m n<span style="color: #707183">)</span>
+
+<span id="agda-Rewriting-++-assoc" class="agda-Function" style="color: #006699">++-assoc</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span>k <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>xs <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> k<span style="color: #707183">)</span> <span style="color: #707183">(</span>ys <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> m<span style="color: #707183">)</span> <span style="color: #707183">(</span>zs <span style="color: #BA36A5">:</span> <a href="#agda-Rewriting-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> n<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span>xs <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> ys<span style="color: #707183">)</span> <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> zs <a href="#agda-Rewriting-_≅_" class="agda-Datatype" style="color: #6434A3">≅</a> xs <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> <span style="color: #707183">(</span>ys <a href="#agda-Rewriting-_++_" class="agda-Function" style="color: #006699">++</a> zs<span style="color: #707183">)</span>
+<a href="#agda-Rewriting-++-assoc" class="agda-Function" style="color: #006699">++-assoc</a>                                 <a href="#agda-Rewriting-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>       ys zs <span style="color: #BA36A5">=</span> <a href="#agda-Rewriting-_≅_.refl" class="agda-InductiveConstructor" style="color: #007A33">refl</a>
+<a href="#agda-Rewriting-++-assoc" class="agda-Function" style="color: #006699">++-assoc</a> <span style="color: #707183">{</span>m <span style="color: #BA36A5">=</span> m<span style="color: #707183">}</span> <span style="color: #707183">{</span>n <span style="color: #BA36A5">=</span> n<span style="color: #707183">}</span> <span style="color: #707183">{</span>k <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">}</span> <span style="color: #707183">(</span>x <a href="#agda-Rewriting-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> xs<span style="color: #707183">)</span> ys zs <span style="color: #BA36A5">=</span> <a href="#agda-Rewriting-∷-cong" class="agda-Function" style="color: #006699">∷-cong</a> <span style="color: #707183">(</span><a href="#agda-Rewriting-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> k m n<span style="color: #707183">)</span> x <span style="color: #707183">(</span><a href="#agda-Rewriting-++-assoc" class="agda-Function" style="color: #006699">++-assoc</a> xs ys zs<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+In 2016 we wondered, “when is it a bad idea to use this equality?” Two answers. First, <code>∷-cong</code> had to be told that <code>m ≡ n</code>: from the lists alone, Agda can't tell that their lengths agree. Second, to use such an equality one needs to know that equations have at most one
+proof, which some flavours of type theory, such as homotopy type theory, deny.
+</p>
+</div>
+</div>
+<div id="outline-container-way-4-the-rewrite-keyword" class="outline-2">
+<h2 id="way-4-the-rewrite-keyword"><span class="section-number-2">5.</span> <a href="#way-4-the-rewrite-keyword">Way 4: The <code>rewrite</code> keyword</a></h2>
+<div class="outline-text-2" id="text-way-4-the-rewrite-keyword">
+<p>
+Not to be confused with the <code>REWRITE</code> pragma! The keyword is for use <i>within</i> one proof. Given <code>p : l ≡ r</code>, it replaces each <code>l</code> in what we have to show by <code>r</code>.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-twice" class="agda-Function" style="color: #006699">twice</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #707183">(</span>a <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> f a <span class="agda-Datatype" style="color: #6434A3">≡</span> a <span style="color: #BA36A5">→</span> f <span style="color: #707183">(</span>f a<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> a
+<a href="#agda-Rewriting-twice" class="agda-Function" style="color: #006699">twice</a> f a p <span class="agda-Keyword" style="color: #0000FF">rewrite</span> p <span style="color: #BA36A5">=</span> p
+</pre>
+</div>
+</div>
+
+<p>
+Why not match on <code>refl</code>, as we've done all along? Since then Agda needs to solve <code>f a = a</code> for one of its variables, and it can't. That's what the keyword is for: it first gives <code>f a</code> a name, a fresh variable, and that it <i>can</i> solve for. We may do so by hand, using <code>with</code>:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-Rewriting-transport" class="agda-Function" style="color: #006699">transport</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span><span style="color: #6434A3">F</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #707183">(</span><span style="color: #6434A3">P</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">)</span> <span style="color: #707183">{</span>a b <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">F</span> a <span class="agda-Datatype" style="color: #6434A3">≡</span> <span style="color: #6434A3">F</span> b <span style="color: #BA36A5">→</span> <span style="color: #6434A3">P</span> <span style="color: #707183">(</span><span style="color: #6434A3">F</span> a<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">P</span> <span style="color: #707183">(</span><span style="color: #6434A3">F</span> b<span style="color: #707183">)</span>
+<a href="#agda-Rewriting-transport" class="agda-Function" style="color: #006699">transport</a> <span style="color: #6434A3">F</span> <span style="color: #6434A3">P</span> <span style="color: #707183">{</span>a<span style="color: #707183">}</span> eq p <span class="agda-Keyword" style="color: #0000FF">with</span> <span style="color: #6434A3">F</span> a <span style="color: #BA36A5">|</span> eq
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <span style="color: #0000FF">_</span> <span style="color: #BA36A5">|</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> p
+</pre>
+</div>
+</div>
+
+<p>
+This example has a history. When Agda 2.4.2.5 came out, Aaron Stump reported on the mailing list that the above <code>twice</code> no longer worked: <code>rewrite p</code> would also rewrite <code>p</code> itself, to the useless <code>a ≡ a</code>. Andreas Abel replied with the “Protect Pattern (TM)”,
+which mentions <code>p</code> so that a copy of it survives:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-Rewriting-Protect" class="agda-Datatype" style="color: #6434A3">Protect</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span id="agda-Rewriting-Protect.protect" class="agda-InductiveConstructor" style="color: #007A33">protect</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> x <span style="color: #BA36A5">→</span> <a href="#agda-Rewriting-Protect" class="agda-Datatype" style="color: #6434A3">Protect</a> x
+
+<span id="agda-Rewriting-twice′" class="agda-Function" style="color: #006699">twice′</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #707183">(</span>a <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #707183">(</span>p <span style="color: #BA36A5">:</span> f a <span class="agda-Datatype" style="color: #6434A3">≡</span> a<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> f <span style="color: #707183">(</span>f a<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> a
+<a href="#agda-Rewriting-twice′" class="agda-Function" style="color: #006699">twice′</a> f a p <span class="agda-Keyword" style="color: #0000FF">with</span> <a href="#agda-Rewriting-Protect.protect" class="agda-InductiveConstructor" style="color: #007A33">protect</a> p <span style="color: #BA36A5">|</span> f a <span style="color: #BA36A5">|</span> p
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <span style="color: #0000FF">_</span> <span style="color: #BA36A5">|</span> <span style="color: #0000FF">_</span> <span style="color: #BA36A5">|</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> p
+</pre>
+</div>
+</div>
+
+<p>
+Agda has since been fixed: both versions are checked, as is everything in this article, by a modern Agda.
+</p>
+</div>
+</div>
+<div id="outline-container-what-did-we-learn" class="outline-2">
+<h2 id="what-did-we-learn"><span class="section-number-2">6.</span> <a href="#what-did-we-learn">What did we learn?</a></h2>
+<div class="outline-text-2" id="text-what-did-we-learn">
+<ul class="org-ul">
+<li><b>There are two kinds of “equal”</b>: what Agda sees by simplifying, and what we have to prove.</li>
+<li><b>If a statement is refused, the types may be equal only by proof.</b> Start with <code>subst</code>; once it gets in the way, teach Agda the rule, provided that it's proven.</li>
+<li><b>Often there's a fifth way: change the definitions,</b> so that the equation isn't needed. That's the topic of <a href="joining-paths.html">Joining Paths</a>.</li>
+</ul>
+</div>
+</div>
+<div id="outline-container-further-reading" class="outline-2">
+<h2 id="further-reading"><span class="section-number-2">7.</span> <a href="#further-reading">Further reading</a></h2>
+<div class="outline-text-2" id="text-further-reading">
+<ul class="org-ul">
+<li><a href="https://agda.readthedocs.io/en/latest/language/rewriting.html">Rewriting</a> and <a href="https://agda.readthedocs.io/en/latest/language/with-abstraction.html">With-abstraction</a>, in Agda's manual.</li>
+<li><a href="https://stackoverflow.com/questions/12498428/types-containing-with-rewrite-clauses-in-agda-or-how-to-use-rewrite-instead-of">How to use <code>rewrite</code> instead of <code>with</code>?</a>, on Stack Overflow.</li>
+</ul>
+</div>
+</div>
+<nav class="read-next"><strong>Read next</strong>
+<div class="newspaper">
+<article class="card" data-search="the treasure's in the details simple mathematical theories give rise to common data structures: lists, trees, numbers, and nullables. slides from our five-minute talk at deepspec 2018, in princeton; walked through slowly, with the slips we&apos;ve spotted since. category-theory types agda">
+<div>
+<h2><a href="https://alhassy.com/the-treasures-in-the-details">The Treasure's in the Details</a></h2>
+<p>Simple mathematical theories give rise to common data structures: lists, trees, numbers, and nullables. Slides from our five-minute talk at DeepSpec 2018, in Princeton; walked through slowly, with the slips we've spotted since.</p>
+</div>
+<a href="https://alhassy.com/the-treasures-in-the-details"><img src="https://alhassy.com/treasures-catalogue.png" alt="" loading="lazy"></a>
+</article>
+<article class="card" data-search="graphs are to categories as lists are to monoids a fast-paced introduction to category theory based on the notion of graphs. we motivate the basic concepts, construct a free functor, and arrive at adjunctions; with claims proven in the haskell-like proof assistant agda. everything is an adjunction! category-theory agda types">
+<div>
+<h2><a href="https://alhassy.com/PathCat">Graphs are to categories as lists are to monoids</a></h2>
+<p>A fast-paced introduction to Category Theory based on the notion of graphs. We motivate the basic concepts, construct a free functor, and arrive at adjunctions; with claims proven in the Haskell-like proof assistant Agda. <i>Everything is an adjunction!</i></p>
+</div>
+<a href="https://alhassy.com/PathCat"><img src="https://alhassy.com/PathCat.png" alt="" loading="lazy"></a>
+</article>
+<article class="card" data-search="why dependent types this post discusses why i care about dependent-types. types agda">
+<div>
+<h2><a href="https://alhassy.com/why-dependent-types">Why dependent types</a></h2>
+<p>This post discusses why I care about dependent-types.</p>
+</div>
+</article>
+</div>
+</nav>
+<hr><div class="article-links"><div id="article-tags"><a class="tag-link" href="https://alhassy.com/tag-types.html">types</a> <a class="tag-link" href="https://alhassy.com/tag-agda.html">agda</a></div><a href="rewriting-in-agda.org.html">Org source</a> · <a href="https://github.com/alhassy/alhassy.github.io/commits/master/draft/rewriting-in-agda.org">Edit history</a> · <a href="https://www.buymeacoffee.com/alhassy">Buy me a coffee</a></div>
+<center><strong> <a href="https://alhassy.com/AlBasmala">Generated by Emacs and Org-mode</a> (•̀ᴗ•́)و </strong><center style="font-size: 12px"> <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/"><img alt="Creative Commons Attribution-ShareAlike 3.0 Unported License" style="border-width:0" src="https://alhassy.com/cc-by-sa-3.0-88x31.png"/></a> <br/> <span xmlns:dct="https://purl.org/dc/terms/" href="https://purl.org/dc/dcmitype/Text" property="dct:title" rel="dct:type"><em>Life &amp; Computing Science</em></span> by <a xmlns:cc="https://creativecommons.org/ns#" href="https://alhassy.com/" property="cc:attributionName" rel="cc:attributionURL">Musa Al-hassy</a> is licensed under a <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/">Creative Commons Attribution-ShareAlike 3.0 Unported License</a> </center><div><a id="site-status" hidden></a></div>
+</center></div>
+</body>
+</html>

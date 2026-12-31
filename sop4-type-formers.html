@@ -1,0 +1,969 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<!-- 2026-12-31 Thu 22:59 -->
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoP4: Type Formers, and Summing an Array</title>
+<meta name="author" content="Musa Al-hassy" />
+<meta name="description" content="Our little programming language learns about arrays, and any other type we like. We keep types comparable without asking Agda to “trust me”, then prove that a loop which sums an array does so." />
+<meta name="generator" content="Org Mode" />
+<style type="text/css">
+  #content { max-width: 60em; margin: auto; }
+  .title  { text-align: center;
+             margin-bottom: .2em; }
+  .subtitle { text-align: center;
+              font-size: medium;
+              font-weight: bold;
+              margin-top:0; }
+  .todo   { font-family: monospace; color: red; }
+  .done   { font-family: monospace; color: green; }
+  .priority { font-family: monospace; color: orange; }
+  .tag    { background-color: #eee; font-family: monospace;
+            padding: 2px; font-size: 80%; font-weight: normal; }
+  .timestamp { color: #bebebe; }
+  .timestamp-kwd { color: #5f9ea0; }
+  .org-right  { margin-left: auto; margin-right: 0px;  text-align: right; }
+  .org-left   { margin-left: 0px;  margin-right: auto; text-align: left; }
+  .org-center { margin-left: auto; margin-right: auto; text-align: center; }
+  .underline { text-decoration: underline; }
+  #postamble p, #preamble p { font-size: 90%; margin: .2em; }
+  p.verse { margin-left: 3%; }
+  pre {
+    border: 1px solid #e6e6e6;
+    border-radius: 3px;
+    background-color: #f2f2f2;
+    padding: 8pt;
+    font-family: monospace;
+    overflow: auto;
+    margin: 1.2em;
+  }
+  pre.src {
+    position: relative;
+    overflow: auto;
+  }
+  pre.src:before {
+    display: none;
+    position: absolute;
+    top: -8px;
+    right: 12px;
+    padding: 3px;
+    color: #555;
+    background-color: #f2f2f299;
+  }
+  pre.src:hover:before { display: inline; margin-top: 14px;}
+  /* Languages per Org manual */
+  pre.src-asymptote:before { content: 'Asymptote'; }
+  pre.src-awk:before { content: 'Awk'; }
+  pre.src-authinfo::before { content: 'Authinfo'; }
+  pre.src-C:before { content: 'C'; }
+  /* pre.src-C++ doesn't work in CSS */
+  pre.src-clojure:before { content: 'Clojure'; }
+  pre.src-css:before { content: 'CSS'; }
+  pre.src-D:before { content: 'D'; }
+  pre.src-ditaa:before { content: 'ditaa'; }
+  pre.src-dot:before { content: 'Graphviz'; }
+  pre.src-calc:before { content: 'Emacs Calc'; }
+  pre.src-emacs-lisp:before { content: 'Emacs Lisp'; }
+  pre.src-fortran:before { content: 'Fortran'; }
+  pre.src-gnuplot:before { content: 'gnuplot'; }
+  pre.src-haskell:before { content: 'Haskell'; }
+  pre.src-hledger:before { content: 'hledger'; }
+  pre.src-java:before { content: 'Java'; }
+  pre.src-js:before { content: 'Javascript'; }
+  pre.src-latex:before { content: 'LaTeX'; }
+  pre.src-ledger:before { content: 'Ledger'; }
+  pre.src-lisp:before { content: 'Lisp'; }
+  pre.src-lilypond:before { content: 'Lilypond'; }
+  pre.src-lua:before { content: 'Lua'; }
+  pre.src-matlab:before { content: 'MATLAB'; }
+  pre.src-mscgen:before { content: 'Mscgen'; }
+  pre.src-ocaml:before { content: 'Objective Caml'; }
+  pre.src-octave:before { content: 'Octave'; }
+  pre.src-org:before { content: 'Org mode'; }
+  pre.src-oz:before { content: 'OZ'; }
+  pre.src-plantuml:before { content: 'Plantuml'; }
+  pre.src-processing:before { content: 'Processing.js'; }
+  pre.src-python:before { content: 'Python'; }
+  pre.src-R:before { content: 'R'; }
+  pre.src-ruby:before { content: 'Ruby'; }
+  pre.src-sass:before { content: 'Sass'; }
+  pre.src-scheme:before { content: 'Scheme'; }
+  pre.src-screen:before { content: 'Gnu Screen'; }
+  pre.src-sed:before { content: 'Sed'; }
+  pre.src-sh:before { content: 'shell'; }
+  pre.src-sql:before { content: 'SQL'; }
+  pre.src-sqlite:before { content: 'SQLite'; }
+  /* additional languages in org.el's org-babel-load-languages alist */
+  pre.src-forth:before { content: 'Forth'; }
+  pre.src-io:before { content: 'IO'; }
+  pre.src-J:before { content: 'J'; }
+  pre.src-makefile:before { content: 'Makefile'; }
+  pre.src-maxima:before { content: 'Maxima'; }
+  pre.src-perl:before { content: 'Perl'; }
+  pre.src-picolisp:before { content: 'Pico Lisp'; }
+  pre.src-scala:before { content: 'Scala'; }
+  pre.src-shell:before { content: 'Shell Script'; }
+  pre.src-ebnf2ps:before { content: 'ebfn2ps'; }
+  /* additional language identifiers per "defun org-babel-execute"
+       in ob-*.el */
+  pre.src-cpp:before  { content: 'C++'; }
+  pre.src-abc:before  { content: 'ABC'; }
+  pre.src-coq:before  { content: 'Coq'; }
+  pre.src-groovy:before  { content: 'Groovy'; }
+  /* additional language identifiers from org-babel-shell-names in
+     ob-shell.el: ob-shell is the only babel language using a lambda to put
+     the execution function name together. */
+  pre.src-bash:before  { content: 'bash'; }
+  pre.src-csh:before  { content: 'csh'; }
+  pre.src-ash:before  { content: 'ash'; }
+  pre.src-dash:before  { content: 'dash'; }
+  pre.src-ksh:before  { content: 'ksh'; }
+  pre.src-mksh:before  { content: 'mksh'; }
+  pre.src-posh:before  { content: 'posh'; }
+  /* Additional Emacs modes also supported by the LaTeX listings package */
+  pre.src-ada:before { content: 'Ada'; }
+  pre.src-asm:before { content: 'Assembler'; }
+  pre.src-caml:before { content: 'Caml'; }
+  pre.src-delphi:before { content: 'Delphi'; }
+  pre.src-html:before { content: 'HTML'; }
+  pre.src-idl:before { content: 'IDL'; }
+  pre.src-mercury:before { content: 'Mercury'; }
+  pre.src-metapost:before { content: 'MetaPost'; }
+  pre.src-modula-2:before { content: 'Modula-2'; }
+  pre.src-pascal:before { content: 'Pascal'; }
+  pre.src-ps:before { content: 'PostScript'; }
+  pre.src-prolog:before { content: 'Prolog'; }
+  pre.src-simula:before { content: 'Simula'; }
+  pre.src-tcl:before { content: 'tcl'; }
+  pre.src-tex:before { content: 'TeX'; }
+  pre.src-plain-tex:before { content: 'Plain TeX'; }
+  pre.src-verilog:before { content: 'Verilog'; }
+  pre.src-vhdl:before { content: 'VHDL'; }
+  pre.src-xml:before { content: 'XML'; }
+  pre.src-nxml:before { content: 'XML'; }
+  /* add a generic configuration mode; LaTeX export needs an additional
+     (add-to-list 'org-latex-listings-langs '(conf " ")) in .emacs */
+  pre.src-conf:before { content: 'Configuration File'; }
+
+  table { border-collapse:collapse; }
+  caption.t-above { caption-side: top; }
+  caption.t-bottom { caption-side: bottom; }
+  td, th { vertical-align:top;  }
+  th.org-right  { text-align: center;  }
+  th.org-left   { text-align: center;   }
+  th.org-center { text-align: center; }
+  td.org-right  { text-align: right;  }
+  td.org-left   { text-align: left;   }
+  td.org-center { text-align: center; }
+  dt { font-weight: bold; }
+  .footpara { display: inline; }
+  .footdef  { margin-bottom: 1em; }
+  .figure { padding: 1em; }
+  .figure p { text-align: center; }
+  .equation-container {
+    display: table;
+    text-align: center;
+    width: 100%;
+  }
+  .equation {
+    vertical-align: middle;
+  }
+  .equation-label {
+    display: table-cell;
+    text-align: right;
+    vertical-align: middle;
+  }
+  .inlinetask {
+    padding: 10px;
+    border: 2px solid gray;
+    margin: 10px;
+    background: #ffffcc;
+  }
+  #org-div-home-and-up
+   { text-align: right; font-size: 70%; white-space: nowrap; }
+  textarea { overflow-x: auto; }
+  .linenr { font-size: smaller }
+  .code-highlighted { background-color: #ffff00; }
+  .org-info-js_info-navigation { border-style: none; }
+  #org-info-js_console-label
+    { font-size: 10px; font-weight: bold; white-space: nowrap; }
+  .org-info-js_search-highlight
+    { background-color: #ffff00; color: #000000; font-weight: bold; }
+  .org-svg { }
+</style>
+
+<meta name="robots" content="noindex">
+
+<style>
+/* tooltips.css ---The look of tooltips.js: tooltipster's Punk theme, a dark box over a pink rule. */
+
+/* A word with a tooltip.  The pointer cursor also makes iOS deliver taps on it, which it otherwise does not. */
+.tooltip { color: red; border-bottom: 1px dotted; text-decoration: none; cursor: pointer; }
+/* In maths, color carries meaning, so a tooltip keeps the color the maths gives it. */
+mjx-container .tooltip { color: inherit; }
+
+.tooltip-box {
+  position: absolute; z-index: 1000;
+  max-width: min(40em, calc(100vw - 16px)); /* A phone's screen, less the margins `place' keeps. */
+  /* Beside a word scrolled far right ---in a graph wider than the screen--- an absolute box would shrink to the
+     sliver of the screen left of its `left'; so it takes its content's width, up to the max-width. */
+  width: max-content;
+  /* A long tip, such as a docstring, scrolls; and at under half the screen, the box fits above its word or below it. */
+  max-height: min(26em, calc(50vh - 3em)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 16px; border-radius: 5px; border-bottom: 3px solid #f71169;
+  background: #2a2a2a; color: #fff; font-size: 0.9em; line-height: 1.4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); overflow-wrap: anywhere;
+  animation: tooltip-grow 0.15s ease-out; transform-origin: center bottom;
+}
+.tooltip-box[hidden] { display: none; }
+.tooltip-box a { color: #ff8ab8; }
+.tooltip-box p { margin: 0.4em 0; }
+/* A docstring keeps its line breaks and indentation, yet wraps rather than overflowing a phone's screen. */
+.tooltip-box pre { margin: 0; white-space: pre-wrap; background: none; color: inherit; border: none; box-shadow: none; }
+
+@keyframes tooltip-grow { from { opacity: 0; transform: scale(0.8); } }
+</style>
+<script>
+// tooltips.js ---Tooltips for org-special-block-extras: hover on a desktop, tap on a phone.
+//
+// By way of example, the exported Org `[[doc:cat]]` becomes
+//
+//     <abbr class="tooltip" tabindex="0">Category Theory<template><p>A theory of composition.</p></template></abbr>
+//
+// and we show the <template>'s HTML in one shared box, positioned beside the word.  The box is ordinary HTML, so its
+// links are clickable, as are its bare URLs: hovering from the word into the box keeps it open.
+//
+// We replace tooltipster ---and the jQuery it needs--- since it opened only on mouseenter, which no phone fires, and
+// fetched its bundle cross-origin per page; see https://github.com/alhassy/org-special-block-extras/issues/53.
+// This file is inlined into each exported page, sans any request.
+//
+// | Action                                   | Effect                    |
+// |------------------------------------------+---------------------------|
+// | Hover a word, with a mouse               | Open, after a beat        |
+// | Leave the word and the box               | Close, after a beat       |
+// | Tap, or click, a word                    | Open; again to close      |
+// | Tap, or click, anywhere else; or Escape  | Close                     |
+// | Tab onto a word                          | Open; Escape to close     |
+// | ↑ or ↓, on a word whose tip is too long  | Scroll the box            |
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.createElement('div');
+  box.className = 'tooltip-box';
+  box.setAttribute('role', 'tooltip');
+  box.hidden = true;
+  document.body.append(box);
+
+  let owner = null; // The .tooltip whose box is open, if any.
+  let timer;        // A pending open or close; the newest intent wins.
+  const later = (action, ms) => { clearTimeout(timer); timer = setTimeout(action, ms); };
+
+  const open = (word) => {
+    clearTimeout(timer);
+    if (owner === word) return;
+    close();
+    owner = word;
+    box.innerHTML = tipOf(word)?.innerHTML ?? '';
+    linkUrls(box);
+    box.hidden = false;
+    box.scrollTop = 0; // The previous word's tip may have been scrolled.
+    place(word);
+  };
+
+  const close = () => { clearTimeout(timer); owner = null; box.hidden = true; };
+
+  // A word's tip is its <template>; else, in maths or a graph's <svg>, which keep no <template> within, the one its
+  // osbe-tip-ID class names, beside them: \class{tooltip osbe-tip-g1}{x} … <template id="osbe-tip-g1">.
+  const tipOf = (word) => word.querySelector(':scope > template')
+    ?? document.getElementById([...word.classList].find((c) => c.startsWith('osbe-tip-')));
+
+  // Makes a link of each URL typed as mere text within the element; e.g., “See www.alhassy.com.”, sans its full stop.
+  // A URL may have balanced parentheses, as Wikipedia's do: https://en.wikipedia.org/wiki/Root_(linguistics)
+  const url = /\b((?:https?:\/\/|www\.)(?:\([^\s()<>]*\)|[^\s()<>"“”])*(?:\([^\s()<>]*\)|[^\s()<>"“”.,;:!?'’\]}]))/;
+  const linkUrls = (element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
+      if (text.parentElement.closest('a') || !url.test(text.data)) continue;
+      // Splitting by a captured group alternates: prose, URL, prose, …
+      text.replaceWith(...text.data.split(url).map((part, i) =>
+        i % 2 ? Object.assign(document.createElement('a'), { href: part.replace(/^www/, 'https://www'), textContent: part }) : part));
+    }
+  };
+
+  // Above the word when there is room, else below; centred on it, yet never past the screen's edges ---a phone's
+  // screen being narrower than most tooltips.
+  const place = (word) => {
+    const at = word.getBoundingClientRect(), gap = 8;
+    const centred = at.left + at.width / 2 - box.offsetWidth / 2;
+    const left = Math.min(Math.max(gap, centred), innerWidth - box.offsetWidth - gap);
+    const above = at.top > box.offsetHeight + gap;
+    box.style.left = `${left + scrollX}px`;
+    box.style.top = `${(above ? at.top - box.offsetHeight - gap : at.bottom + gap) + scrollY}px`;
+  };
+
+  const wordAt = (node) => node instanceof Element ? node.closest('.tooltip') : null;
+
+  // Hover is for mice alone: a phone fires pointerover on each tap, which the click handler below already serves.
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const word = wordAt(e.target);
+    if (word) later(() => open(word), 100);
+    else if (box.contains(e.target)) clearTimeout(timer);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse' || !owner) return;
+    const into = e.relatedTarget;
+    if (!(box.contains(into) || wordAt(into) === owner)) later(close, 300);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (box.contains(e.target)) return; // A link in the box does as links do.
+    const word = wordAt(e.target);
+    if (word && word !== owner) open(word);
+    else close();
+  });
+
+  // A tap focuses the word too; only keyboard focus, which is visible, opens it ---else the tap's click would close it.
+  document.addEventListener('focusin', (e) => {
+    const word = wordAt(e.target);
+    if (word?.matches(':focus-visible')) open(word);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+    const step = { ArrowDown: 40, ArrowUp: -40 }[e.key];
+    if (step && owner && owner === document.activeElement && box.scrollHeight > box.clientHeight) {
+      box.scrollTop += step;
+      e.preventDefault(); // Lest the page scroll too.
+    }
+  });
+  // A phone resizes the page whenever its address bar slides away mid-scroll; so we follow the word, not close.
+  addEventListener('resize', () => owner && place(owner));
+});
+</script>
+</head>
+<body>
+<div id="content" class="content">
+<div class="header">
+  <a href="https://alhassy.com/" class="logo">Life &amp; Computing Science</a>
+  <br/>
+  <a href="https://alhassy.com/topic-emacs">Emacs &amp; Lisp</a>
+  <a href="https://alhassy.com/topic-programming">Programming</a>
+  <a href="https://alhassy.com/topic-arabic">Arabic</a>
+  <a href="https://alhassy.com/topic-life">Life &amp; Faith</a>
+  <br/>
+  <a href="https://alhassy.com/projects">Projects</a>
+  <a href="https://alhassy.com/about">About</a>
+  <a href="https://alhassy.com/resume">Resume</a>
+  <a href="https://alhassy.com/tags">Tags</a>
+</div><meta name="author" content="Musa Al-hassy"> <meta name="referrer" content="no-referrer"><link href="https://alhassy.com/usual-org-front-matter.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/org-notes-style.css" rel="stylesheet" type="text/css" /><style>pre.src-agda:before { content: 'Agda'; } pre.src-ghci:before { content: 'Interactive Haskell Console'; }</style><link href="https://alhassy.com/floating-toc.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/blog-banner.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/blog-tooltips.css" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css?family=Amiri:400,400i,700,700i" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/arabic.css" rel="stylesheet" type="text/css" /><script defer src="https://alhassy.com/blog.js"></script><link rel="icon" href="https://alhassy.com/favicon.png"><center><p style="background:#fff3cd;border:1px dashed #b58900;padding:0.5em;max-width:40em;">🚧 <b>Draft</b> &mdash;unlisted while I think it over; please don't share it just yet.</p></center><header class="masthead">
+<div>
+<h1 class="post-title">SoP4: Type Formers, and Summing an Array</h1>
+<p class="standfirst">Our little programming language learns about arrays, and any other type we like. We keep types comparable without asking Agda to “trust me”, then prove that a loop which sums an array does so.</p>
+<p class="article-meta"><time>31 Dec 2026</time> · 5 min read · <a class="tag-link" href="https://alhassy.com/tag-program-proving.html">program-proving</a> <a class="tag-link" href="https://alhassy.com/tag-types.html">types</a> <a class="tag-link" href="https://alhassy.com/tag-agda.html">agda</a></p>
+</div>
+<center class="post-image"><a href="https://alhassy.com/emacs-birthday-present.png"><img src="https://alhassy.com/emacs-birthday-present.png" alt="Article image" style="border: 1px solid #ddd;" width="350" height="350" align="top"/></a></center>
+</header>
+<div id="table-of-contents" role="doc-toc">
+<h2> <a href="javascript:window.scrollTo(0,0)" style="color: black !important; border-bottom: none !important;" class="tooltip" title="Go to the top of the page"> Ξ </a> </h2>
+<div id="text-table-of-contents" role="doc-toc">
+<ul>
+<li><a href="#types">1. Types</a>
+<ul>
+<li><a href="#what-we-tried-first">1.1. What we tried first</a></li>
+<li><a href="#look-up-the-meaning-dont-carry-it">1.2. Look up the meaning, don't carry it</a></li>
+<li><a href="#when-are-two-types-the-same">1.3. When are two types the same?</a></li>
+</ul>
+</li>
+<li><a href="#variables-named-by-strings">2. Variables, named by strings</a></li>
+<li><a href="#states">3. States</a></li>
+<li><a href="#programs">4. Programs</a></li>
+<li><a href="#summing-an-array">5. Summing an array</a></li>
+<li><a href="#what-did-we-learn">6. What did we learn?</a></li>
+</ul>
+</div>
+</div>
+<p>
+The languages of <a href="sop1-assignment.html">SoP1</a> to <a href="sop3-guarded-commands.html">SoP3</a> have numbers and propositions, and that's it. Real programs have arrays: of numbers, of strings, or of arrays. Let's have those too.
+</p>
+
+<p>
+“Array of” isn't a type. It becomes one when given a type; it's a <i>type former</i>. Here's what we need of them, and where it gets interesting:
+</p>
+
+<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
+
+
+<colgroup>
+<col  class="org-left" />
+
+<col  class="org-left" />
+
+<col  class="org-left" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col" class="org-left">We want…</th>
+<th scope="col" class="org-left">since…</th>
+<th scope="col" class="org-left">The catch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="org-left">Any former, not just arrays</td>
+<td class="org-left">We don't want to redo this for pairs</td>
+<td class="org-left">Types that contain types</td>
+</tr>
+
+<tr>
+<td class="org-left">To know if two types are the same</td>
+<td class="org-left">An <code>x</code> that's a number isn't the <code>x</code> that's an array</td>
+<td class="org-left">Can't compare the <i>meanings</i> of types</td>
+</tr>
+
+<tr>
+<td class="org-left">Variables named by strings</td>
+<td class="org-left">Three variables, <code>x</code>, <code>y</code>, <code>z</code>, aren't enough</td>
+<td class="org-left">Agda's strings are opaque</td>
+</tr>
+</tbody>
+</table>
+
+<p>
+In 2016, we got past the first two by turning off two of Agda's safety checks. Below, we need neither. In return we get to finish what we'd planned then: “try this out by a simple program to sum elements of an array”.
+</p>
+
+<p>
+This article is self-contained, so one needn't have read the others.
+</p>
+
+<details class="code-details" style="padding: 1em; background-color: #fffdf8; border-radius: 15px; color: hsl(157 75% 20%); font-size: 0.9em; box-shadow: 0.05em 0.1em 5px 0.01em #00000057;">
+<summary><strong><font face="Courier" size="3" color="#1a1a1a">Agda preliminaries: Equality, decisions, numbers, and lists</font></strong></summary>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span style="color: #707183">{</span><span style="color: #BA36A5">-#</span> <span class="agda-Keyword" style="color: #0000FF">OPTIONS</span> <span class="agda-Pragma" style="color: #808080">--safe</span> <span style="color: #BA36A5">#-</span><span style="color: #707183">}</span>
+<span class="agda-Keyword" style="color: #0000FF">module</span> <span class="agda-Module" style="color: #6434A3">SoP4</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Equality</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Nat</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">zero</span><span style="color: #BA36A5">;</span> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span><span style="color: #BA36A5">;</span> <span class="agda-Primitive" style="color: #6434A3">_+_</span><span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">renaming</span> <span style="color: #707183">(</span><span class="agda-Datatype" style="color: #6434A3">Nat</span> to <span class="agda-Datatype" style="color: #6434A3">ℕ</span><span style="color: #707183">)</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.List</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-Datatype" style="color: #6434A3">List</span><span style="color: #BA36A5">;</span> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span><span style="color: #BA36A5">;</span> <span class="agda-InductiveConstructor" style="color: #007A33">_∷_</span><span style="color: #707183">)</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Char</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-Postulate" style="color: #B00020">Char</span><span style="color: #BA36A5">;</span> <span class="agda-Primitive" style="color: #6434A3">primCharToNat</span><span style="color: #707183">)</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Char.Properties</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-Primitive" style="color: #6434A3">primCharToNatInjective</span><span style="color: #707183">)</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.String</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-Postulate" style="color: #B00020">String</span><span style="color: #BA36A5">;</span> <span class="agda-Primitive" style="color: #6434A3">primStringToList</span><span style="color: #707183">)</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.String.Properties</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-Primitive" style="color: #6434A3">primStringToListInjective</span><span style="color: #707183">)</span>
+
+<span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-SoP4-⊥" class="agda-Datatype" style="color: #6434A3">⊥</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+
+<span id="agda-SoP4-absurd" class="agda-Function" style="color: #006699">absurd</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-⊥" class="agda-Datatype" style="color: #6434A3">⊥</a> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span>
+<a href="#agda-SoP4-absurd" class="agda-Function" style="color: #006699">absurd</a> <span style="color: #707183">()</span>
+
+<span class="agda-Keyword" style="color: #0000FF">infix</span> <span class="agda-Number" style="color: #DA3B01">3</span> <a href="#agda-SoP4-¬_" class="agda-Function" style="color: #006699">¬_</a>
+<span id="agda-SoP4-¬_" class="agda-Function" style="color: #006699">¬_</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<a href="#agda-SoP4-¬_" class="agda-Function" style="color: #006699">¬</a> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">=</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-⊥" class="agda-Datatype" style="color: #6434A3">⊥</a>
+
+<span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">)</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span id="agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #6434A3">A</span>
+  <span id="agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</span>  <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-¬_" class="agda-Function" style="color: #006699">¬</a> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #6434A3">A</span>
+
+<span class="agda-Keyword" style="color: #0000FF">infixr</span> <span class="agda-Number" style="color: #DA3B01">4</span> <a href="#agda-SoP4-_,_" class="agda-InductiveConstructor" style="color: #007A33">_,_</a>
+<span class="agda-Keyword" style="color: #0000FF">record</span> <span id="agda-SoP4-_×_" class="agda-Record" style="color: #6434A3">_×_</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">)</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span class="agda-Keyword" style="color: #0000FF">constructor</span> <span id="agda-SoP4-_,_" class="agda-InductiveConstructor" style="color: #007A33">_,_</span>
+  <span class="agda-Keyword" style="color: #0000FF">field</span>
+    <span id="agda-SoP4-_×_.fst" class="agda-Field" style="color: #BA36A5">fst</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span>
+    <span id="agda-SoP4-_×_.snd" class="agda-Field" style="color: #BA36A5">snd</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">B</span>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <a href="#agda-SoP4-_×_" class="agda-Module" style="color: #6434A3">_×_</a>
+
+<span class="agda-Keyword" style="color: #0000FF">infixr</span> <span class="agda-Number" style="color: #DA3B01">5</span> <a href="#agda-SoP4-Types._∷_" class="agda-InductiveConstructor" style="color: #007A33">_∷_</a>
+<span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-SoP4-Vec" class="agda-Datatype" style="color: #6434A3">Vec</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set₁</span><span style="color: #707183">)</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set₁</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span id="agda-SoP4-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</span>  <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> <span class="agda-Number" style="color: #DA3B01">0</span>
+  <span id="agda-SoP4-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">_∷_</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>n<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> n <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span style="color: #6434A3">A</span> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n<span style="color: #707183">)</span>
+
+<span id="agda-SoP4-sym" class="agda-Function" style="color: #006699">sym</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span>x y <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> y <span style="color: #BA36A5">→</span> y <span class="agda-Datatype" style="color: #6434A3">≡</span> x
+<a href="#agda-SoP4-sym" class="agda-Function" style="color: #006699">sym</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+
+<span id="agda-SoP4-trans" class="agda-Function" style="color: #006699">trans</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span>x y z <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> y <span style="color: #BA36A5">→</span> y <span class="agda-Datatype" style="color: #6434A3">≡</span> z <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> z
+<a href="#agda-SoP4-trans" class="agda-Function" style="color: #006699">trans</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> q <span style="color: #BA36A5">=</span> q
+
+<span id="agda-SoP4-cong" class="agda-Function" style="color: #006699">cong</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #707183">{</span>x y <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> y <span style="color: #BA36A5">→</span> f x <span class="agda-Datatype" style="color: #6434A3">≡</span> f y
+<a href="#agda-SoP4-cong" class="agda-Function" style="color: #006699">cong</a> f <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+
+<span id="agda-SoP4-+-assoc" class="agda-Function" style="color: #006699">+-assoc</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> k m n <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span>k <span class="agda-Primitive" style="color: #6434A3">+</span> m<span style="color: #707183">)</span> <span class="agda-Primitive" style="color: #6434A3">+</span> n <span class="agda-Datatype" style="color: #6434A3">≡</span> k <span class="agda-Primitive" style="color: #6434A3">+</span> <span style="color: #707183">(</span>m <span class="agda-Primitive" style="color: #6434A3">+</span> n<span style="color: #707183">)</span>
+<a href="#agda-SoP4-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    m n <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> m n <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-cong" class="agda-Function" style="color: #006699">cong</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> <span style="color: #707183">(</span><a href="#agda-SoP4-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> k m n<span style="color: #707183">)</span>
+
+<span id="agda-SoP4-+-zero" class="agda-Function" style="color: #006699">+-zero</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> n <span style="color: #BA36A5">→</span> n <span class="agda-Primitive" style="color: #6434A3">+</span> <span class="agda-Number" style="color: #DA3B01">0</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> n
+<a href="#agda-SoP4-+-zero" class="agda-Function" style="color: #006699">+-zero</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-+-zero" class="agda-Function" style="color: #006699">+-zero</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-cong" class="agda-Function" style="color: #006699">cong</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> <span style="color: #707183">(</span><a href="#agda-SoP4-+-zero" class="agda-Function" style="color: #006699">+-zero</a> n<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+</details>
+<div id="outline-container-types" class="outline-2">
+<h2 id="types"><span class="section-number-2">1.</span> <a href="#types">Types</a></h2>
+<div class="outline-text-2" id="text-types">
+<p>
+A type is a former applied to as many types as it needs. For numbers that's none; for arrays, one; for pairs, two.
+</p>
+</div>
+<div id="outline-container-what-we-tried-first" class="outline-3">
+<h3 id="what-we-tried-first"><span class="section-number-3">1.1.</span> <a href="#what-we-tried-first">What we tried first</a></h3>
+<div class="outline-text-3" id="text-what-we-tried-first">
+<p>
+Our first idea was to let each type carry its name and its meaning:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-text">record Type : Set&#8321; where
+  field
+    name       : String
+    arity      : &#8469;
+    parameters : Vec Type arity
+    semantics  : Type &#8594; Type &#8594; &#8943; &#8594; Type &#8594; Set     -- &#8220;arity&#8221; many arguments
+</pre>
+</div>
+</div>
+
+<p>
+Two things are wrong with it:
+</p>
+
+<ol class="org-ol">
+<li><code>Type</code> occurs to the left of an arrow in its own definition. Agda refuses this, and rightly so: with such definitions one can prove anything. We had told it not to check, with <code>--no-positivity-check</code>.</li>
+<li>When are two types the same? Names are easy to compare, but <code>semantics</code> is a function, and those can't be compared. We declared that types with the same name have the same meaning, by a primitive called <code>trustMe</code>. But nothing stops someone from
+making two types named “Array” with different meanings! And from such a pair, together with our declaration, we could again prove anything.</li>
+</ol>
+</div>
+</div>
+<div id="outline-container-look-up-the-meaning-dont-carry-it" class="outline-3">
+<h3 id="look-up-the-meaning-dont-carry-it"><span class="section-number-3">1.2.</span> <a href="#look-up-the-meaning-dont-carry-it">Look up the meaning, don't carry it</a></h3>
+<div class="outline-text-3" id="text-look-up-the-meaning-dont-carry-it">
+<p>
+Both problems have the same cure: a type should only say <i>which</i> former it uses; what the former means is written down once, in one place.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-SoP4-Former" class="agda-Datatype" style="color: #6434A3">Former</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span id="agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</span> <span id="agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</span> <span id="agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Former" class="agda-Datatype" style="color: #6434A3">Former</a>
+
+<span id="agda-SoP4-arity" class="agda-Function" style="color: #006699">arity</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Former" class="agda-Datatype" style="color: #6434A3">Former</a> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span>
+<a href="#agda-SoP4-arity" class="agda-Function" style="color: #006699">arity</a> <a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <span style="color: #BA36A5">=</span> <span class="agda-Number" style="color: #DA3B01">0</span>
+<a href="#agda-SoP4-arity" class="agda-Function" style="color: #006699">arity</a> <a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <span style="color: #BA36A5">=</span> <span class="agda-Number" style="color: #DA3B01">1</span>
+<a href="#agda-SoP4-arity" class="agda-Function" style="color: #006699">arity</a> <a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <span style="color: #BA36A5">=</span> <span class="agda-Number" style="color: #DA3B01">2</span>
+
+<span class="agda-Comment" style="color: #8D8D84; font-style: italic">-- What a former means, given what its parameters mean.</span>
+<span id="agda-SoP4-meaning" class="agda-Function" style="color: #006699">meaning</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Former" class="agda-Datatype" style="color: #6434A3">Former</a><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #707183">(</span><a href="#agda-SoP4-arity" class="agda-Function" style="color: #006699">arity</a> f<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<a href="#agda-SoP4-meaning" class="agda-Function" style="color: #006699">meaning</a> <a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <a href="#agda-SoP4-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>            <span style="color: #BA36A5">=</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span>
+<a href="#agda-SoP4-meaning" class="agda-Function" style="color: #006699">meaning</a> <a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <a href="#agda-SoP4-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> <a href="#agda-SoP4-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a><span style="color: #707183">)</span>      <span style="color: #BA36A5">=</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span style="color: #6434A3">A</span>
+<a href="#agda-SoP4-meaning" class="agda-Function" style="color: #006699">meaning</a> <a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <a href="#agda-SoP4-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> <span style="color: #707183">(</span><span style="color: #6434A3">B</span> <a href="#agda-SoP4-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> <a href="#agda-SoP4-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a><span style="color: #707183">))</span> <span style="color: #BA36A5">=</span> <span style="color: #6434A3">A</span> <a href="#agda-SoP4-_×_" class="agda-Record" style="color: #6434A3">×</a> <span style="color: #6434A3">B</span>
+</pre>
+</div>
+</div>
+
+<p>
+Now two arrays-of-numbers can't disagree on what they mean. Should we ever want another type, we add a line to each of the three. The rest of the article won't notice.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">infix</span> <span class="agda-Number" style="color: #DA3B01">6</span> <a href="#agda-SoP4-Type._of_" class="agda-InductiveConstructor" style="color: #007A33">_of_</a>
+
+<span class="agda-Keyword" style="color: #0000FF">mutual</span>
+  <span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+    <span id="agda-SoP4-Type._of_" class="agda-InductiveConstructor" style="color: #007A33">_of_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Former" class="agda-Datatype" style="color: #6434A3">Former</a><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Types" class="agda-Datatype" style="color: #6434A3">Types</a> <span style="color: #707183">(</span><a href="#agda-SoP4-arity" class="agda-Function" style="color: #006699">arity</a> f<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a>
+
+  <span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-SoP4-Types" class="agda-Datatype" style="color: #6434A3">Types</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+    <span id="agda-SoP4-Types.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</span>  <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Types" class="agda-Datatype" style="color: #6434A3">Types</a> <span class="agda-Number" style="color: #DA3B01">0</span>
+    <span id="agda-SoP4-Types._∷_" class="agda-InductiveConstructor" style="color: #007A33">_∷_</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>n<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Types" class="agda-Datatype" style="color: #6434A3">Types</a> n <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Types" class="agda-Datatype" style="color: #6434A3">Types</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n<span style="color: #707183">)</span>
+
+<span class="agda-Keyword" style="color: #0000FF">mutual</span>
+  <span id="agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦_⟧</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+  <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> f <a href="#agda-SoP4-Type._of_" class="agda-InductiveConstructor" style="color: #007A33">of</a> ts <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-meaning" class="agda-Function" style="color: #006699">meaning</a> f <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟦</a> ts <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟧*</a>
+
+  <span id="agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟦_⟧*</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>n<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Types" class="agda-Datatype" style="color: #6434A3">Types</a> n <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Vec" class="agda-Datatype" style="color: #6434A3">Vec</a> <span class="agda-Primitive" style="color: #6434A3">Set</span> n
+  <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟦</a> <a href="#agda-SoP4-Types.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a> <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟧*</a>     <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Vec.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>
+  <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟦</a> t <a href="#agda-SoP4-Types._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> ts <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟧*</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> t <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a> <a href="#agda-SoP4-Vec._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟦</a> ts <a href="#agda-SoP4-⟦_⟧*" class="agda-Function" style="color: #006699">⟧*</a>
+
+<span id="agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a>
+<a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <a href="#agda-SoP4-Type._of_" class="agda-InductiveConstructor" style="color: #007A33">of</a> <a href="#agda-SoP4-Types.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>
+
+<span id="agda-SoP4-Array" class="agda-Function" style="color: #006699">Array</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a>
+<a href="#agda-SoP4-Array" class="agda-Function" style="color: #006699">Array</a> t <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a> <a href="#agda-SoP4-Type._of_" class="agda-InductiveConstructor" style="color: #007A33">of</a> <span style="color: #707183">(</span>t <a href="#agda-SoP4-Types._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> <a href="#agda-SoP4-Types.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a><span style="color: #707183">)</span>
+
+<span class="agda-Function" style="color: #006699">_</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> <a href="#agda-SoP4-Array" class="agda-Function" style="color: #006699">Array</a> <span style="color: #707183">(</span><a href="#agda-SoP4-Array" class="agda-Function" style="color: #006699">Array</a> <a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a><span style="color: #707183">)</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a> <span class="agda-Datatype" style="color: #6434A3">≡</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span style="color: #707183">(</span><span class="agda-Datatype" style="color: #6434A3">List</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span><span style="color: #707183">)</span>
+<span style="color: #0000FF">_</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-when-are-two-types-the-same" class="outline-3">
+<h3 id="when-are-two-types-the-same"><span class="section-number-3">1.3.</span> <a href="#when-are-two-types-the-same">When are two types the same?</a></h3>
+<div class="outline-text-3" id="text-when-are-two-types-the-same">
+<p>
+When they have the same former, and the same parameters. No trust is needed, as there's nothing in a type that we can't look at.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">_≟ᶠ_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>f g <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Former" class="agda-Datatype" style="color: #6434A3">Former</a><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #707183">(</span>f <span class="agda-Datatype" style="color: #6434A3">≡</span> g<span style="color: #707183">)</span>
+<a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.number" class="agda-InductiveConstructor" style="color: #007A33">number</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<a href="#agda-SoP4-Former.pair" class="agda-InductiveConstructor" style="color: #007A33">pair</a>   <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> <a href="#agda-SoP4-Former.array" class="agda-InductiveConstructor" style="color: #007A33">array</a>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+
+<span class="agda-Keyword" style="color: #0000FF">mutual</span>
+  <span id="agda-SoP4-_≟ᵗ_" class="agda-Function" style="color: #006699">_≟ᵗ_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>s t <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #707183">(</span>s <span class="agda-Datatype" style="color: #6434A3">≡</span> t<span style="color: #707183">)</span>
+  <span style="color: #707183">(</span>f <a href="#agda-SoP4-Type._of_" class="agda-InductiveConstructor" style="color: #007A33">of</a> ss<span style="color: #707183">)</span> <a href="#agda-SoP4-_≟ᵗ_" class="agda-Function" style="color: #006699">≟ᵗ</a> <span style="color: #707183">(</span>g <a href="#agda-SoP4-Type._of_" class="agda-InductiveConstructor" style="color: #007A33">of</a> ts<span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">with</span> f <a href="#agda-SoP4-_≟ᶠ_" class="agda-Function" style="color: #006699">≟ᶠ</a> g
+  <span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  f≢g <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> f≢g <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+  <span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span class="agda-Keyword" style="color: #0000FF">with</span> ss <a href="#agda-SoP4-_≟*_" class="agda-Function" style="color: #006699">≟*</a> ts
+  <span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+  <span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  ss≢ts <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> ss≢ts <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+
+  <span id="agda-SoP4-_≟*_" class="agda-Function" style="color: #006699">_≟*_</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>n<span style="color: #707183">}</span> <span style="color: #707183">(</span>ss ts <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Types" class="agda-Datatype" style="color: #6434A3">Types</a> n<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #707183">(</span>ss <span class="agda-Datatype" style="color: #6434A3">≡</span> ts<span style="color: #707183">)</span>
+  <a href="#agda-SoP4-Types.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>       <a href="#agda-SoP4-_≟*_" class="agda-Function" style="color: #006699">≟*</a> <a href="#agda-SoP4-Types.[]" class="agda-InductiveConstructor" style="color: #007A33">[]</a>       <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+  <span style="color: #707183">(</span>s <a href="#agda-SoP4-Types._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> ss<span style="color: #707183">)</span> <a href="#agda-SoP4-_≟*_" class="agda-Function" style="color: #006699">≟*</a> <span style="color: #707183">(</span>t <a href="#agda-SoP4-Types._∷_" class="agda-InductiveConstructor" style="color: #007A33">∷</a> ts<span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">with</span> s <a href="#agda-SoP4-_≟ᵗ_" class="agda-Function" style="color: #006699">≟ᵗ</a> t
+  <span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  s≢t <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> s≢t <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+  <span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span class="agda-Keyword" style="color: #0000FF">with</span> ss <a href="#agda-SoP4-_≟*_" class="agda-Function" style="color: #006699">≟*</a> ts
+  <span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+  <span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  ss≢ts <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> ss≢ts <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-variables-named-by-strings" class="outline-2">
+<h2 id="variables-named-by-strings"><span class="section-number-2">2.</span> <a href="#variables-named-by-strings">Variables, named by strings</a></h2>
+<div class="outline-text-2" id="text-variables-named-by-strings">
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">record</span> <span id="agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</span> <span style="color: #707183">(</span>t <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a><span style="color: #707183">)</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span class="agda-Keyword" style="color: #0000FF">constructor</span> <span id="agda-SoP4-var" class="agda-InductiveConstructor" style="color: #007A33">var</span>
+  <span class="agda-Keyword" style="color: #0000FF">field</span>
+    <span id="agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</span> <span style="color: #BA36A5">:</span> <span class="agda-Postulate" style="color: #B00020">String</span>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <a href="#agda-SoP4-Variable" class="agda-Module" style="color: #6434A3">Variable</a>
+</pre>
+</div>
+</div>
+
+<p>
+How do we compare strings? To Agda, a string is a black box, but we may open it to get its characters, and from each character its number. Different strings have different characters, which have different numbers; so says Agda's library. Thus, comparing
+numbers is enough.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-_≟ⁿ_" class="agda-Function" style="color: #006699">_≟ⁿ_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>m n <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #707183">(</span>m <span class="agda-Datatype" style="color: #6434A3">≡</span> n<span style="color: #707183">)</span>
+<span class="agda-InductiveConstructor" style="color: #007A33">zero</span>  <a href="#agda-SoP4-_≟ⁿ_" class="agda-Function" style="color: #006699">≟ⁿ</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<span class="agda-InductiveConstructor" style="color: #007A33">zero</span>  <a href="#agda-SoP4-_≟ⁿ_" class="agda-Function" style="color: #006699">≟ⁿ</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<span class="agda-InductiveConstructor" style="color: #007A33">suc</span> m <a href="#agda-SoP4-_≟ⁿ_" class="agda-Function" style="color: #006699">≟ⁿ</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<span class="agda-InductiveConstructor" style="color: #007A33">suc</span> m <a href="#agda-SoP4-_≟ⁿ_" class="agda-Function" style="color: #006699">≟ⁿ</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n <span class="agda-Keyword" style="color: #0000FF">with</span> m <a href="#agda-SoP4-_≟ⁿ_" class="agda-Function" style="color: #006699">≟ⁿ</a> n
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  m≢n  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> m≢n <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+
+<span id="agda-SoP4-_≟ᶜ_" class="agda-Function" style="color: #006699">_≟ᶜ_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>c d <span style="color: #BA36A5">:</span> <span class="agda-Postulate" style="color: #B00020">Char</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #707183">(</span>c <span class="agda-Datatype" style="color: #6434A3">≡</span> d<span style="color: #707183">)</span>
+c <a href="#agda-SoP4-_≟ᶜ_" class="agda-Function" style="color: #006699">≟ᶜ</a> d <span class="agda-Keyword" style="color: #0000FF">with</span> <span class="agda-Primitive" style="color: #6434A3">primCharToNat</span> c <a href="#agda-SoP4-_≟ⁿ_" class="agda-Function" style="color: #006699">≟ⁿ</a> <span class="agda-Primitive" style="color: #6434A3">primCharToNat</span> d
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> same <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span style="color: #707183">(</span><span class="agda-Primitive" style="color: #6434A3">primCharToNatInjective</span> c d same<span style="color: #707183">)</span>
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  diff <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> diff <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+
+<span id="agda-SoP4-_≟ˡ_" class="agda-Function" style="color: #006699">_≟ˡ_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>cs ds <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span class="agda-Postulate" style="color: #B00020">Char</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #707183">(</span>cs <span class="agda-Datatype" style="color: #6434A3">≡</span> ds<span style="color: #707183">)</span>
+<span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <a href="#agda-SoP4-_≟ˡ_" class="agda-Function" style="color: #006699">≟ˡ</a> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <a href="#agda-SoP4-_≟ˡ_" class="agda-Function" style="color: #006699">≟ˡ</a> <span style="color: #707183">(</span><span style="color: #0000FF">_</span> <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> <span style="color: #0000FF">_</span><span style="color: #707183">)</span>  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<span style="color: #707183">(</span><span style="color: #0000FF">_</span> <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> <span style="color: #0000FF">_</span><span style="color: #707183">)</span>  <a href="#agda-SoP4-_≟ˡ_" class="agda-Function" style="color: #006699">≟ˡ</a> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">()</span>
+<span style="color: #707183">(</span>c <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> cs<span style="color: #707183">)</span> <a href="#agda-SoP4-_≟ˡ_" class="agda-Function" style="color: #006699">≟ˡ</a> <span style="color: #707183">(</span>d <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> ds<span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">with</span> c <a href="#agda-SoP4-_≟ᶜ_" class="agda-Function" style="color: #006699">≟ᶜ</a> d <span style="color: #BA36A5">|</span> cs <a href="#agda-SoP4-_≟ˡ_" class="agda-Function" style="color: #006699">≟ˡ</a> ds
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  c≢d  <span style="color: #BA36A5">|</span> <span style="color: #0000FF">_</span>        <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> c≢d <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> yes <span style="color: #0000FF">_</span>    <span style="color: #BA36A5">|</span> no cs≢ds <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> cs≢ds <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+
+<span id="agda-SoP4-_≟ˢ_" class="agda-Function" style="color: #006699">_≟ˢ_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span>s t <span style="color: #BA36A5">:</span> <span class="agda-Postulate" style="color: #B00020">String</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Dec" class="agda-Datatype" style="color: #6434A3">Dec</a> <span style="color: #707183">(</span>s <span class="agda-Datatype" style="color: #6434A3">≡</span> t<span style="color: #707183">)</span>
+s <a href="#agda-SoP4-_≟ˢ_" class="agda-Function" style="color: #006699">≟ˢ</a> t <span class="agda-Keyword" style="color: #0000FF">with</span> <span class="agda-Primitive" style="color: #6434A3">primStringToList</span> s <a href="#agda-SoP4-_≟ˡ_" class="agda-Function" style="color: #006699">≟ˡ</a> <span class="agda-Primitive" style="color: #6434A3">primStringToList</span> t
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> same <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span style="color: #707183">(</span><span class="agda-Primitive" style="color: #6434A3">primStringToListInjective</span> s t same<span style="color: #707183">)</span>
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  diff <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a> λ <span style="color: #707183">{</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">→</span> diff <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #707183">}</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-states" class="outline-2">
+<h2 id="states"><span class="section-number-2">3.</span> <a href="#states">States</a></h2>
+<div class="outline-text-2" id="text-states">
+<p>
+A state says what each variable's value is, where the kind of value depends on the variable's type. We write <code>σ · v</code> for the value of <code>v</code> in state <code>σ</code>.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">record</span> <span id="agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span class="agda-Keyword" style="color: #0000FF">infix</span> <span class="agda-Number" style="color: #DA3B01">8</span> <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">_·_</a>
+  <span class="agda-Keyword" style="color: #0000FF">field</span>
+    <span id="agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">_·_</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> t <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> t <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <a href="#agda-SoP4-State" class="agda-Module" style="color: #6434A3">State</a>
+</pre>
+</div>
+</div>
+
+<p>
+To assign is to change the state at one variable.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">infix</span> <span class="agda-Number" style="color: #DA3B01">9</span> <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">_[_↦_]</a>
+<span id="agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">_[_↦_]</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> t <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> t <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a>
+<a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">_·_</a> <span style="color: #707183">(</span><a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">_[_↦_]</a> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> σ v a<span style="color: #707183">)</span> <span style="color: #707183">{</span>s<span style="color: #707183">}</span> w <span class="agda-Keyword" style="color: #0000FF">with</span> t <a href="#agda-SoP4-_≟ᵗ_" class="agda-Function" style="color: #006699">≟ᵗ</a> s
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  <span style="color: #0000FF">_</span>    <span style="color: #BA36A5">=</span> σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> w
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span class="agda-Keyword" style="color: #0000FF">with</span> <a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> v <a href="#agda-SoP4-_≟ˢ_" class="agda-Function" style="color: #006699">≟ˢ</a> <a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> w
+<span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span style="color: #0000FF">_</span> <span style="color: #BA36A5">=</span> a
+<span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  <span style="color: #0000FF">_</span> <span style="color: #BA36A5">=</span> σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> w
+</pre>
+</div>
+</div>
+
+<p>
+Notice how <code>a</code>, a value of type <code>⟦ t ⟧</code>, may be returned as a <code>⟦ s ⟧</code>: we've just learned that <code>t</code> is <code>s</code>. That's why it's not enough to have an <code><span class="underline">≟ᵗ</span></code> that says “true” or “false”, and why it has to be trustworthy.
+</p>
+
+<p>
+Two laws say all there is to know: we get what we put, and nothing else changes.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-get-put" class="agda-Function" style="color: #006699">get-put</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> <span style="color: #707183">(</span>σ <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a><span style="color: #707183">)</span> <span style="color: #707183">(</span>v <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> t<span style="color: #707183">)</span> <span style="color: #707183">(</span>a <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> t <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> σ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">[</a> v <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">↦</a> a <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">]</a> <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> v <span class="agda-Datatype" style="color: #6434A3">≡</span> a
+<a href="#agda-SoP4-get-put" class="agda-Function" style="color: #006699">get-put</a> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> σ v a <span class="agda-Keyword" style="color: #0000FF">with</span> t <a href="#agda-SoP4-_≟ᵗ_" class="agda-Function" style="color: #006699">≟ᵗ</a> t
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  t≢t  <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-absurd" class="agda-Function" style="color: #006699">absurd</a> <span style="color: #707183">(</span>t≢t <span class="agda-InductiveConstructor" style="color: #007A33">refl</span><span style="color: #707183">)</span>
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span class="agda-Keyword" style="color: #0000FF">with</span> <a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> v <a href="#agda-SoP4-_≟ˢ_" class="agda-Function" style="color: #006699">≟ˢ</a> <a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> v
+<span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span style="color: #0000FF">_</span>    <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  v≢v <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-absurd" class="agda-Function" style="color: #006699">absurd</a> <span style="color: #707183">(</span>v≢v <span class="agda-InductiveConstructor" style="color: #007A33">refl</span><span style="color: #707183">)</span>
+
+<span id="agda-SoP4-get-other" class="agda-Function" style="color: #006699">get-other</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> <span style="color: #707183">(</span>σ <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a><span style="color: #707183">)</span> <span style="color: #707183">(</span>v w <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> t<span style="color: #707183">)</span> <span style="color: #707183">(</span>a <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> t <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-¬_" class="agda-Function" style="color: #006699">¬</a> <span style="color: #707183">(</span><a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> v <span class="agda-Datatype" style="color: #6434A3">≡</span> <a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> w<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> σ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">[</a> v <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">↦</a> a <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">]</a> <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> w <span class="agda-Datatype" style="color: #6434A3">≡</span> σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> w
+<a href="#agda-SoP4-get-other" class="agda-Function" style="color: #006699">get-other</a> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> σ v w a v≢w <span class="agda-Keyword" style="color: #0000FF">with</span> t <a href="#agda-SoP4-_≟ᵗ_" class="agda-Function" style="color: #006699">≟ᵗ</a> t
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  <span style="color: #0000FF">_</span>    <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<span style="color: #BA36A5">...</span> <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span class="agda-Keyword" style="color: #0000FF">with</span> <a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> v <a href="#agda-SoP4-_≟ˢ_" class="agda-Function" style="color: #006699">≟ˢ</a> <a href="#agda-SoP4-Variable.name" class="agda-Field" style="color: #BA36A5">name</a> w
+<span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.yes" class="agda-InductiveConstructor" style="color: #007A33">yes</a> v≡w <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-absurd" class="agda-Function" style="color: #006699">absurd</a> <span style="color: #707183">(</span>v≢w v≡w<span style="color: #707183">)</span>
+<span style="color: #BA36A5">...</span>   <span style="color: #BA36A5">|</span> <a href="#agda-SoP4-Dec.no" class="agda-InductiveConstructor" style="color: #007A33">no</a>  <span style="color: #0000FF">_</span>   <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-programs" class="outline-2">
+<h2 id="programs"><span class="section-number-2">4.</span> <a href="#programs">Programs</a></h2>
+<div class="outline-text-2" id="text-programs">
+<p>
+An expression is anything that has a value in each state. A program assigns, does one thing after another, or repeats something a given number of times.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-Expr" class="agda-Function" style="color: #006699">Expr</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Type" class="agda-Datatype" style="color: #6434A3">Type</a> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<a href="#agda-SoP4-Expr" class="agda-Function" style="color: #006699">Expr</a> t <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟦</a> t <a href="#agda-SoP4-⟦_⟧" class="agda-Function" style="color: #006699">⟧</a>
+
+<span class="agda-Keyword" style="color: #0000FF">infix</span>  <span class="agda-Number" style="color: #DA3B01">7</span> <a href="#agda-SoP4-Program._≔_" class="agda-InductiveConstructor" style="color: #007A33">_≔_</a>
+<span class="agda-Keyword" style="color: #0000FF">infixr</span> <span class="agda-Number" style="color: #DA3B01">5</span> <a href="#agda-SoP4-Program._⨾_" class="agda-InductiveConstructor" style="color: #007A33">_⨾_</a>
+<span class="agda-Keyword" style="color: #0000FF">infix</span>  <span class="agda-Number" style="color: #DA3B01">6</span> <a href="#agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_</a>
+
+<span class="agda-Keyword" style="color: #0000FF">data</span> <span id="agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span id="agda-SoP4-Program._≔_" class="agda-InductiveConstructor" style="color: #007A33">_≔_</span>           <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span>t<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> t <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Expr" class="agda-Function" style="color: #006699">Expr</a> t <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a>
+  <span id="agda-SoP4-Program._⨾_" class="agda-InductiveConstructor" style="color: #007A33">_⨾_</span>           <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a>
+  <span id="agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> <a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Expr" class="agda-Function" style="color: #006699">Expr</a> <a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a>
+</pre>
+</div>
+</div>
+
+<p>
+How often to repeat is decided once, before the loop starts. So each loop ends, and to <i>run</i> a program is an ordinary function:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-run" class="agda-Function" style="color: #006699">run</span>    <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a>
+<span id="agda-SoP4-repeat" class="agda-Function" style="color: #006699">repeat</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> <a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a>
+
+<a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> <span style="color: #707183">(</span>v <a href="#agda-SoP4-Program._≔_" class="agda-InductiveConstructor" style="color: #007A33">≔</a> e<span style="color: #707183">)</span>              σ <span style="color: #BA36A5">=</span> σ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">[</a> v <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">↦</a> e σ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">]</a>
+<a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> <span style="color: #707183">(</span>p <a href="#agda-SoP4-Program._⨾_" class="agda-InductiveConstructor" style="color: #007A33">⨾</a> q<span style="color: #707183">)</span>              σ <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> q <span style="color: #707183">(</span><a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> p σ<span style="color: #707183">)</span>
+<a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> <span style="color: #707183">(</span><a href="#agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐟𝐨𝐫</a> i <a href="#agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐛𝐞𝐥𝐨𝐰</a> n <a href="#agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐝𝐨</a> p<span style="color: #707183">)</span> σ <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-repeat" class="agda-Function" style="color: #006699">repeat</a> i p <span style="color: #707183">(</span>n σ<span style="color: #707183">)</span> σ
+
+<a href="#agda-SoP4-repeat" class="agda-Function" style="color: #006699">repeat</a> i p <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    σ <span style="color: #BA36A5">=</span> σ
+<a href="#agda-SoP4-repeat" class="agda-Function" style="color: #006699">repeat</a> i p <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> σ <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> p <span style="color: #707183">(</span><a href="#agda-SoP4-repeat" class="agda-Function" style="color: #006699">repeat</a> i p k σ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">[</a> i <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">↦</a> k <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">]</a><span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+To prove something about a loop, we find an <i>invariant</i>: what's true after <code>k</code> rounds, for each <code>k</code>. If it holds after no rounds, and each round takes us from <code>k</code> to <code>suc k</code>, then it holds when we're done.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-loop-rule" class="agda-Function" style="color: #006699">loop-rule</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">(</span><span style="color: #6434A3">Inv</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">)</span> <span style="color: #707183">(</span>i <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> <a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a><span style="color: #707183">)</span> <span style="color: #707183">(</span>p <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a><span style="color: #707183">)</span>
+          <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span style="color: #0000FF">∀</span> k σ <span style="color: #BA36A5">→</span> <span style="color: #6434A3">Inv</span> k σ <span style="color: #BA36A5">→</span> <span style="color: #6434A3">Inv</span> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> p <span style="color: #707183">(</span>σ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">[</a> i <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">↦</a> k <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">]</a><span style="color: #707183">)))</span>
+          <span style="color: #BA36A5">→</span> <span style="color: #0000FF">∀</span> n σ <span style="color: #BA36A5">→</span> <span style="color: #6434A3">Inv</span> <span class="agda-Number" style="color: #DA3B01">0</span> σ <span style="color: #BA36A5">→</span> <span style="color: #6434A3">Inv</span> n <span style="color: #707183">(</span><a href="#agda-SoP4-repeat" class="agda-Function" style="color: #006699">repeat</a> i p n σ<span style="color: #707183">)</span>
+<a href="#agda-SoP4-loop-rule" class="agda-Function" style="color: #006699">loop-rule</a> <span style="color: #6434A3">Inv</span> i p round <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    σ start <span style="color: #BA36A5">=</span> start
+<a href="#agda-SoP4-loop-rule" class="agda-Function" style="color: #006699">loop-rule</a> <span style="color: #6434A3">Inv</span> i p round <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> n<span style="color: #707183">)</span> σ start <span style="color: #BA36A5">=</span> round n <span style="color: #707183">(</span><a href="#agda-SoP4-repeat" class="agda-Function" style="color: #006699">repeat</a> i p n σ<span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-SoP4-loop-rule" class="agda-Function" style="color: #006699">loop-rule</a> <span style="color: #6434A3">Inv</span> i p round n σ start<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-summing-an-array" class="outline-2">
+<h2 id="summing-an-array"><span class="section-number-2">5.</span> <a href="#summing-an-array">Summing an array</a></h2>
+<div class="outline-text-2" id="text-summing-an-array">
+<p>
+Here's the program, at last.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Comment" style="color: #8D8D84; font-style: italic">-- The array&#39;s item at the given place, or 0 when there&#39;s none.</span>
+<span id="agda-SoP4-_!_" class="agda-Function" style="color: #006699">_!_</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span>
+<span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> i     <span style="color: #BA36A5">=</span> <span class="agda-Number" style="color: #DA3B01">0</span>
+<span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>  <span style="color: #BA36A5">=</span> a
+<span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> i <span style="color: #BA36A5">=</span> as <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> i
+
+<span id="agda-SoP4-length" class="agda-Function" style="color: #006699">length</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span>
+<a href="#agda-SoP4-length" class="agda-Function" style="color: #006699">length</a> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <span class="agda-Number" style="color: #DA3B01">0</span>
+<a href="#agda-SoP4-length" class="agda-Function" style="color: #006699">length</a> <span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">suc</span> <span style="color: #707183">(</span><a href="#agda-SoP4-length" class="agda-Function" style="color: #006699">length</a> as<span style="color: #707183">)</span>
+
+<span id="agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> <span style="color: #707183">(</span><a href="#agda-SoP4-Array" class="agda-Function" style="color: #006699">Array</a> <a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a><span style="color: #707183">)</span>
+<a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-var" class="agda-InductiveConstructor" style="color: #007A33">var</a> <span class="agda-String" style="color: #007A33">&quot;xs&quot;</span>
+
+<span id="agda-SoP4-i" class="agda-Function" style="color: #006699">i</span> <span id="agda-SoP4-total" class="agda-Function" style="color: #006699">total</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Variable" class="agda-Record" style="color: #6434A3">Variable</a> <a href="#agda-SoP4-Num" class="agda-Function" style="color: #006699">Num</a>
+<a href="#agda-SoP4-i" class="agda-Function" style="color: #006699">i</a>     <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-var" class="agda-InductiveConstructor" style="color: #007A33">var</a> <span class="agda-String" style="color: #007A33">&quot;i&quot;</span>
+<a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-var" class="agda-InductiveConstructor" style="color: #007A33">var</a> <span class="agda-String" style="color: #007A33">&quot;total&quot;</span>
+
+<span id="agda-SoP4-sum-array" class="agda-Function" style="color: #006699">sum-array</span> <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-Program" class="agda-Datatype" style="color: #6434A3">Program</a>
+<a href="#agda-SoP4-sum-array" class="agda-Function" style="color: #006699">sum-array</a> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <a href="#agda-SoP4-Program._≔_" class="agda-InductiveConstructor" style="color: #007A33">≔</a> (λ σ <span style="color: #BA36A5">→</span> <span class="agda-Number" style="color: #DA3B01">0</span><span style="color: #707183">)</span>
+          <a href="#agda-SoP4-Program._⨾_" class="agda-InductiveConstructor" style="color: #007A33">⨾</a> <a href="#agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐟𝐨𝐫</a> <a href="#agda-SoP4-i" class="agda-Function" style="color: #006699">i</a> <a href="#agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐛𝐞𝐥𝐨𝐰</a> (λ σ <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-length" class="agda-Function" style="color: #006699">length</a> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">))</span> <a href="#agda-SoP4-Program.𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_" class="agda-InductiveConstructor" style="color: #007A33">𝐝𝐨</a>
+              <a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <a href="#agda-SoP4-Program._≔_" class="agda-InductiveConstructor" style="color: #007A33">≔</a> (λ σ <span style="color: #BA36A5">→</span> σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <span class="agda-Primitive" style="color: #6434A3">+</span> <span style="color: #707183">((</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">)</span> <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-i" class="agda-Function" style="color: #006699">i</a><span style="color: #707183">)))</span>
+</pre>
+</div>
+</div>
+
+<p>
+What should it do? Set <code>total</code> to the sum of <code>xs</code>, where by “sum” we mean:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span>
+<a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <span class="agda-Number" style="color: #DA3B01">0</span>
+<a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> a <span class="agda-Primitive" style="color: #6434A3">+</span> <a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> as
+</pre>
+</div>
+</div>
+
+<p>
+After <code>k</code> rounds, <code>total</code> is the sum of the first <code>k</code> items; and <code>xs</code> is still what it was, which is worth saying, as a program could cheat by emptying the array.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-take" class="agda-Function" style="color: #006699">take</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <span class="agda-Datatype" style="color: #6434A3">List</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span>
+<a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    as       <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>
+<a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>
+<a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> <span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> <a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> k as
+
+<span id="agda-SoP4-one-more" class="agda-Function" style="color: #006699">one-more</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> k as <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span style="color: #707183">(</span><a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> k as<span style="color: #707183">)</span> <span class="agda-Primitive" style="color: #6434A3">+</span> <span style="color: #707183">(</span>as <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> k<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> <a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span style="color: #707183">(</span><a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> as<span style="color: #707183">)</span>
+<a href="#agda-SoP4-one-more" class="agda-Function" style="color: #006699">one-more</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-one-more" class="agda-Function" style="color: #006699">one-more</a> <span class="agda-InductiveConstructor" style="color: #007A33">zero</span>    <span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-sym" class="agda-Function" style="color: #006699">sym</a> <span style="color: #707183">(</span><a href="#agda-SoP4-+-zero" class="agda-Function" style="color: #006699">+-zero</a> a<span style="color: #707183">)</span>
+<a href="#agda-SoP4-one-more" class="agda-Function" style="color: #006699">one-more</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-one-more" class="agda-Function" style="color: #006699">one-more</a> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> <span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-trans" class="agda-Function" style="color: #006699">trans</a> <span style="color: #707183">(</span><a href="#agda-SoP4-+-assoc" class="agda-Function" style="color: #006699">+-assoc</a> a <span style="color: #707183">(</span><a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span style="color: #707183">(</span><a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> k as<span style="color: #707183">))</span> <span style="color: #707183">(</span>as <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> k<span style="color: #707183">))</span> <span style="color: #707183">(</span><a href="#agda-SoP4-cong" class="agda-Function" style="color: #006699">cong</a> <span style="color: #707183">(</span>a <span class="agda-Primitive" style="color: #6434A3">+_</span><span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-SoP4-one-more" class="agda-Function" style="color: #006699">one-more</a> k as<span style="color: #707183">))</span>
+
+<span id="agda-SoP4-take-all" class="agda-Function" style="color: #006699">take-all</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> as <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> <span style="color: #707183">(</span><a href="#agda-SoP4-length" class="agda-Function" style="color: #006699">length</a> as<span style="color: #707183">)</span> as <span class="agda-Datatype" style="color: #6434A3">≡</span> as
+<a href="#agda-SoP4-take-all" class="agda-Function" style="color: #006699">take-all</a> <span class="agda-InductiveConstructor" style="color: #007A33">[]</span>       <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+<a href="#agda-SoP4-take-all" class="agda-Function" style="color: #006699">take-all</a> <span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷</span> as<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-cong" class="agda-Function" style="color: #006699">cong</a> <span style="color: #707183">(</span>a <span class="agda-InductiveConstructor" style="color: #007A33">∷_</span><span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-SoP4-take-all" class="agda-Function" style="color: #006699">take-all</a> as<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+Those two are facts about lists. The proof about the program itself is short, since Agda works out by itself that <code>total</code>, <code>xs</code>, and <code>i</code> are three different variables: it runs our comparison of types and strings.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span id="agda-SoP4-sum-array-sums" class="agda-Function" style="color: #006699">sum-array-sums</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">(</span>σ <span style="color: #BA36A5">:</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> <a href="#agda-SoP4-sum-array" class="agda-Function" style="color: #006699">sum-array</a> σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <span class="agda-Datatype" style="color: #6434A3">≡</span> <a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">)</span>
+<a href="#agda-SoP4-sum-array-sums" class="agda-Function" style="color: #006699">sum-array-sums</a> σ <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-trans" class="agda-Function" style="color: #006699">trans</a> <span style="color: #707183">(</span><a href="#agda-SoP4-_×_.snd" class="agda-Field" style="color: #BA36A5">snd</a> <span class="agda-Function" style="color: #006699">at-the-end</span><span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-SoP4-cong" class="agda-Function" style="color: #006699">cong</a> <a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span style="color: #707183">(</span><a href="#agda-SoP4-take-all" class="agda-Function" style="color: #006699">take-all</a> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">)))</span>
+  <span class="agda-Keyword" style="color: #0000FF">where</span>
+    <span class="agda-Function" style="color: #006699">Inv</span> <span style="color: #BA36A5">:</span> <span class="agda-Datatype" style="color: #6434A3">ℕ</span> <span style="color: #BA36A5">→</span> <a href="#agda-SoP4-State" class="agda-Record" style="color: #6434A3">State</a> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+    <span class="agda-Function" style="color: #006699">Inv</span> k τ <span style="color: #BA36A5">=</span> <span style="color: #707183">(</span>τ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a> <span class="agda-Datatype" style="color: #6434A3">≡</span> σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">)</span> <a href="#agda-SoP4-_×_" class="agda-Record" style="color: #6434A3">×</a> <span style="color: #707183">(</span>τ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <span class="agda-Datatype" style="color: #6434A3">≡</span> <a href="#agda-SoP4-sum" class="agda-Function" style="color: #006699">sum</a> <span style="color: #707183">(</span><a href="#agda-SoP4-take" class="agda-Function" style="color: #006699">take</a> k <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">)))</span>
+
+    <span class="agda-Function" style="color: #006699">round</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> k τ <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">Inv</span> k τ <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">Inv</span> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">suc</span> k<span style="color: #707183">)</span> <span style="color: #707183">(</span><a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> <span style="color: #707183">(</span><a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <a href="#agda-SoP4-Program._≔_" class="agda-InductiveConstructor" style="color: #007A33">≔</a> (λ σ <span style="color: #BA36A5">→</span> σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <span class="agda-Primitive" style="color: #6434A3">+</span> <span style="color: #707183">((</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">)</span> <a href="#agda-SoP4-_!_" class="agda-Function" style="color: #006699">!</a> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-i" class="agda-Function" style="color: #006699">i</a><span style="color: #707183">))))</span> <span style="color: #707183">(</span>τ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">[</a> <a href="#agda-SoP4-i" class="agda-Function" style="color: #006699">i</a> <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">↦</a> k <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">]</a><span style="color: #707183">))</span>
+    <span class="agda-Function" style="color: #006699">round</span> k τ <span style="color: #707183">(</span>same-xs <a href="#agda-SoP4-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> total-so-far<span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">rewrite</span> same-xs <span style="color: #BA36A5">|</span> total-so-far <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <a href="#agda-SoP4-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> <a href="#agda-SoP4-one-more" class="agda-Function" style="color: #006699">one-more</a> k <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">)</span>
+
+    <span class="agda-Function" style="color: #006699">at-the-end</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Inv</span> <span style="color: #707183">(</span><a href="#agda-SoP4-length" class="agda-Function" style="color: #006699">length</a> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">))</span> <span style="color: #707183">(</span><a href="#agda-SoP4-run" class="agda-Function" style="color: #006699">run</a> <a href="#agda-SoP4-sum-array" class="agda-Function" style="color: #006699">sum-array</a> σ<span style="color: #707183">)</span>
+    <span class="agda-Function" style="color: #006699">at-the-end</span> <span style="color: #BA36A5">=</span> <a href="#agda-SoP4-loop-rule" class="agda-Function" style="color: #006699">loop-rule</a> <span class="agda-Function" style="color: #006699">Inv</span> <a href="#agda-SoP4-i" class="agda-Function" style="color: #006699">i</a> <span style="color: #0000FF">_</span> <span class="agda-Function" style="color: #006699">round</span> <span style="color: #707183">(</span><a href="#agda-SoP4-length" class="agda-Function" style="color: #006699">length</a> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-State._·_" class="agda-Field" style="color: #BA36A5">·</a> <a href="#agda-SoP4-xs" class="agda-Function" style="color: #006699">xs</a><span style="color: #707183">))</span> <span style="color: #707183">(</span>σ <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">[</a> <a href="#agda-SoP4-total" class="agda-Function" style="color: #006699">total</a> <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">↦</a> <span class="agda-Number" style="color: #DA3B01">0</span> <a href="#agda-SoP4-_[_↦_]" class="agda-Function" style="color: #006699">]</a><span style="color: #707183">)</span> <span style="color: #707183">(</span><span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <a href="#agda-SoP4-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span><span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-what-did-we-learn" class="outline-2">
+<h2 id="what-did-we-learn"><span class="section-number-2">6.</span> <a href="#what-did-we-learn">What did we learn?</a></h2>
+<div class="outline-text-2" id="text-what-did-we-learn">
+<ul class="org-ul">
+<li><b>If things need comparing, compare names, and look up the rest.</b> The same goes for databases, where it's called a foreign key.</li>
+<li><b>When Agda says no, there's usually a better design.</b> Of the two checks that we'd turned off, each was guarding against a real contradiction.</li>
+<li><b>A loop needs an invariant, and an invariant should say what doesn't change.</b></li>
+</ul>
+</div>
+</div>
+<nav class="read-next"><strong>Read next</strong>
+<div class="newspaper">
+<article class="card" data-search="typed lisp, a primer exploring lisp&apos;s fine-grained type hierarchy: you&apos;ve been bamboozled, types have always been there! after a shallow comparison to haskell and a somewhat humorous account of history, we define polymorphic types like pair and maybe in lisp, since macros permit typing. types lisp program-proving emacs">
+<div>
+<h2><a href="https://alhassy.com/TypedLisp">Typed Lisp, A Primer</a></h2>
+<p>Exploring Lisp's fine-grained type hierarchy: You've been bamboozled, types have always been there! After a shallow comparison to Haskell and a somewhat humorous account of history, we define polymorphic types like <code>Pair</code> and <code>Maybe</code> in Lisp, since <i>macros permit typing</i>.</p>
+</div>
+</article>
+<article class="card" data-search="the treasure's in the details simple mathematical theories give rise to common data structures: lists, trees, numbers, and nullables. slides from our five-minute talk at deepspec 2018, in princeton; walked through slowly, with the slips we&apos;ve spotted since. category-theory types agda">
+<div>
+<h2><a href="https://alhassy.com/the-treasures-in-the-details">The Treasure's in the Details</a></h2>
+<p>Simple mathematical theories give rise to common data structures: lists, trees, numbers, and nullables. Slides from our five-minute talk at DeepSpec 2018, in Princeton; walked through slowly, with the slips we've spotted since.</p>
+</div>
+<a href="https://alhassy.com/the-treasures-in-the-details"><img src="https://alhassy.com/treasures-catalogue.png" alt="" loading="lazy"></a>
+</article>
+<article class="card" data-search="graphs are to categories as lists are to monoids a fast-paced introduction to category theory based on the notion of graphs. we motivate the basic concepts, construct a free functor, and arrive at adjunctions; with claims proven in the haskell-like proof assistant agda. everything is an adjunction! category-theory agda types">
+<div>
+<h2><a href="https://alhassy.com/PathCat">Graphs are to categories as lists are to monoids</a></h2>
+<p>A fast-paced introduction to Category Theory based on the notion of graphs. We motivate the basic concepts, construct a free functor, and arrive at adjunctions; with claims proven in the Haskell-like proof assistant Agda. <i>Everything is an adjunction!</i></p>
+</div>
+<a href="https://alhassy.com/PathCat"><img src="https://alhassy.com/PathCat.png" alt="" loading="lazy"></a>
+</article>
+</div>
+</nav>
+<hr><div class="article-links"><div id="article-tags"><a class="tag-link" href="https://alhassy.com/tag-program-proving.html">program-proving</a> <a class="tag-link" href="https://alhassy.com/tag-types.html">types</a> <a class="tag-link" href="https://alhassy.com/tag-agda.html">agda</a></div><a href="sop4-type-formers.org.html">Org source</a> · <a href="https://github.com/alhassy/alhassy.github.io/commits/master/draft/sop4-type-formers.org">Edit history</a> · <a href="https://www.buymeacoffee.com/alhassy">Buy me a coffee</a></div>
+<center><strong> <a href="https://alhassy.com/AlBasmala">Generated by Emacs and Org-mode</a> (•̀ᴗ•́)و </strong><center style="font-size: 12px"> <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/"><img alt="Creative Commons Attribution-ShareAlike 3.0 Unported License" style="border-width:0" src="https://alhassy.com/cc-by-sa-3.0-88x31.png"/></a> <br/> <span xmlns:dct="https://purl.org/dc/terms/" href="https://purl.org/dc/dcmitype/Text" property="dct:title" rel="dct:type"><em>Life &amp; Computing Science</em></span> by <a xmlns:cc="https://creativecommons.org/ns#" href="https://alhassy.com/" property="cc:attributionName" rel="cc:attributionURL">Musa Al-hassy</a> is licensed under a <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/">Creative Commons Attribution-ShareAlike 3.0 Unported License</a> </center><div><a id="site-status" hidden></a></div>
+</center></div>
+</body>
+</html>

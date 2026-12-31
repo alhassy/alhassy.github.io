@@ -1,0 +1,801 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<!-- 2026-12-31 Thu 22:59 -->
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Reader Monad Falls Out of an Adjunction</title>
+<meta name="author" content="Musa Al-hassy" />
+<meta name="description" content="Reading from an environment, and carrying an environment along, are two sides of one construction. We build it in Agda, where the part we once called “the most difficult”, and so left to the reader, turns out to be refl." />
+<meta name="generator" content="Org Mode" />
+<style type="text/css">
+  #content { max-width: 60em; margin: auto; }
+  .title  { text-align: center;
+             margin-bottom: .2em; }
+  .subtitle { text-align: center;
+              font-size: medium;
+              font-weight: bold;
+              margin-top:0; }
+  .todo   { font-family: monospace; color: red; }
+  .done   { font-family: monospace; color: green; }
+  .priority { font-family: monospace; color: orange; }
+  .tag    { background-color: #eee; font-family: monospace;
+            padding: 2px; font-size: 80%; font-weight: normal; }
+  .timestamp { color: #bebebe; }
+  .timestamp-kwd { color: #5f9ea0; }
+  .org-right  { margin-left: auto; margin-right: 0px;  text-align: right; }
+  .org-left   { margin-left: 0px;  margin-right: auto; text-align: left; }
+  .org-center { margin-left: auto; margin-right: auto; text-align: center; }
+  .underline { text-decoration: underline; }
+  #postamble p, #preamble p { font-size: 90%; margin: .2em; }
+  p.verse { margin-left: 3%; }
+  pre {
+    border: 1px solid #e6e6e6;
+    border-radius: 3px;
+    background-color: #f2f2f2;
+    padding: 8pt;
+    font-family: monospace;
+    overflow: auto;
+    margin: 1.2em;
+  }
+  pre.src {
+    position: relative;
+    overflow: auto;
+  }
+  pre.src:before {
+    display: none;
+    position: absolute;
+    top: -8px;
+    right: 12px;
+    padding: 3px;
+    color: #555;
+    background-color: #f2f2f299;
+  }
+  pre.src:hover:before { display: inline; margin-top: 14px;}
+  /* Languages per Org manual */
+  pre.src-asymptote:before { content: 'Asymptote'; }
+  pre.src-awk:before { content: 'Awk'; }
+  pre.src-authinfo::before { content: 'Authinfo'; }
+  pre.src-C:before { content: 'C'; }
+  /* pre.src-C++ doesn't work in CSS */
+  pre.src-clojure:before { content: 'Clojure'; }
+  pre.src-css:before { content: 'CSS'; }
+  pre.src-D:before { content: 'D'; }
+  pre.src-ditaa:before { content: 'ditaa'; }
+  pre.src-dot:before { content: 'Graphviz'; }
+  pre.src-calc:before { content: 'Emacs Calc'; }
+  pre.src-emacs-lisp:before { content: 'Emacs Lisp'; }
+  pre.src-fortran:before { content: 'Fortran'; }
+  pre.src-gnuplot:before { content: 'gnuplot'; }
+  pre.src-haskell:before { content: 'Haskell'; }
+  pre.src-hledger:before { content: 'hledger'; }
+  pre.src-java:before { content: 'Java'; }
+  pre.src-js:before { content: 'Javascript'; }
+  pre.src-latex:before { content: 'LaTeX'; }
+  pre.src-ledger:before { content: 'Ledger'; }
+  pre.src-lisp:before { content: 'Lisp'; }
+  pre.src-lilypond:before { content: 'Lilypond'; }
+  pre.src-lua:before { content: 'Lua'; }
+  pre.src-matlab:before { content: 'MATLAB'; }
+  pre.src-mscgen:before { content: 'Mscgen'; }
+  pre.src-ocaml:before { content: 'Objective Caml'; }
+  pre.src-octave:before { content: 'Octave'; }
+  pre.src-org:before { content: 'Org mode'; }
+  pre.src-oz:before { content: 'OZ'; }
+  pre.src-plantuml:before { content: 'Plantuml'; }
+  pre.src-processing:before { content: 'Processing.js'; }
+  pre.src-python:before { content: 'Python'; }
+  pre.src-R:before { content: 'R'; }
+  pre.src-ruby:before { content: 'Ruby'; }
+  pre.src-sass:before { content: 'Sass'; }
+  pre.src-scheme:before { content: 'Scheme'; }
+  pre.src-screen:before { content: 'Gnu Screen'; }
+  pre.src-sed:before { content: 'Sed'; }
+  pre.src-sh:before { content: 'shell'; }
+  pre.src-sql:before { content: 'SQL'; }
+  pre.src-sqlite:before { content: 'SQLite'; }
+  /* additional languages in org.el's org-babel-load-languages alist */
+  pre.src-forth:before { content: 'Forth'; }
+  pre.src-io:before { content: 'IO'; }
+  pre.src-J:before { content: 'J'; }
+  pre.src-makefile:before { content: 'Makefile'; }
+  pre.src-maxima:before { content: 'Maxima'; }
+  pre.src-perl:before { content: 'Perl'; }
+  pre.src-picolisp:before { content: 'Pico Lisp'; }
+  pre.src-scala:before { content: 'Scala'; }
+  pre.src-shell:before { content: 'Shell Script'; }
+  pre.src-ebnf2ps:before { content: 'ebfn2ps'; }
+  /* additional language identifiers per "defun org-babel-execute"
+       in ob-*.el */
+  pre.src-cpp:before  { content: 'C++'; }
+  pre.src-abc:before  { content: 'ABC'; }
+  pre.src-coq:before  { content: 'Coq'; }
+  pre.src-groovy:before  { content: 'Groovy'; }
+  /* additional language identifiers from org-babel-shell-names in
+     ob-shell.el: ob-shell is the only babel language using a lambda to put
+     the execution function name together. */
+  pre.src-bash:before  { content: 'bash'; }
+  pre.src-csh:before  { content: 'csh'; }
+  pre.src-ash:before  { content: 'ash'; }
+  pre.src-dash:before  { content: 'dash'; }
+  pre.src-ksh:before  { content: 'ksh'; }
+  pre.src-mksh:before  { content: 'mksh'; }
+  pre.src-posh:before  { content: 'posh'; }
+  /* Additional Emacs modes also supported by the LaTeX listings package */
+  pre.src-ada:before { content: 'Ada'; }
+  pre.src-asm:before { content: 'Assembler'; }
+  pre.src-caml:before { content: 'Caml'; }
+  pre.src-delphi:before { content: 'Delphi'; }
+  pre.src-html:before { content: 'HTML'; }
+  pre.src-idl:before { content: 'IDL'; }
+  pre.src-mercury:before { content: 'Mercury'; }
+  pre.src-metapost:before { content: 'MetaPost'; }
+  pre.src-modula-2:before { content: 'Modula-2'; }
+  pre.src-pascal:before { content: 'Pascal'; }
+  pre.src-ps:before { content: 'PostScript'; }
+  pre.src-prolog:before { content: 'Prolog'; }
+  pre.src-simula:before { content: 'Simula'; }
+  pre.src-tcl:before { content: 'tcl'; }
+  pre.src-tex:before { content: 'TeX'; }
+  pre.src-plain-tex:before { content: 'Plain TeX'; }
+  pre.src-verilog:before { content: 'Verilog'; }
+  pre.src-vhdl:before { content: 'VHDL'; }
+  pre.src-xml:before { content: 'XML'; }
+  pre.src-nxml:before { content: 'XML'; }
+  /* add a generic configuration mode; LaTeX export needs an additional
+     (add-to-list 'org-latex-listings-langs '(conf " ")) in .emacs */
+  pre.src-conf:before { content: 'Configuration File'; }
+
+  table { border-collapse:collapse; }
+  caption.t-above { caption-side: top; }
+  caption.t-bottom { caption-side: bottom; }
+  td, th { vertical-align:top;  }
+  th.org-right  { text-align: center;  }
+  th.org-left   { text-align: center;   }
+  th.org-center { text-align: center; }
+  td.org-right  { text-align: right;  }
+  td.org-left   { text-align: left;   }
+  td.org-center { text-align: center; }
+  dt { font-weight: bold; }
+  .footpara { display: inline; }
+  .footdef  { margin-bottom: 1em; }
+  .figure { padding: 1em; }
+  .figure p { text-align: center; }
+  .equation-container {
+    display: table;
+    text-align: center;
+    width: 100%;
+  }
+  .equation {
+    vertical-align: middle;
+  }
+  .equation-label {
+    display: table-cell;
+    text-align: right;
+    vertical-align: middle;
+  }
+  .inlinetask {
+    padding: 10px;
+    border: 2px solid gray;
+    margin: 10px;
+    background: #ffffcc;
+  }
+  #org-div-home-and-up
+   { text-align: right; font-size: 70%; white-space: nowrap; }
+  textarea { overflow-x: auto; }
+  .linenr { font-size: smaller }
+  .code-highlighted { background-color: #ffff00; }
+  .org-info-js_info-navigation { border-style: none; }
+  #org-info-js_console-label
+    { font-size: 10px; font-weight: bold; white-space: nowrap; }
+  .org-info-js_search-highlight
+    { background-color: #ffff00; color: #000000; font-weight: bold; }
+  .org-svg { }
+</style>
+
+<meta name="robots" content="noindex">
+<script>
+  window.MathJax = {
+    tex: {
+      ams: {
+        multlineWidth: '85%'
+      },
+      tags: 'ams',
+      tagSide: 'right',
+      tagIndent: '.8em'
+    },
+    chtml: {
+      scale: 1.0,
+      displayAlign: 'center',
+      displayIndent: '0em'
+    },
+    svg: {
+      scale: 1.0,
+      displayAlign: 'center',
+      displayIndent: '0em'
+    },
+    output: {
+      font: 'mathjax-modern',
+      displayOverflow: 'overflow'
+    }
+  };
+</script>
+
+<script
+  id="MathJax-script"
+  async
+  src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
+</script>
+
+<style>
+/* tooltips.css ---The look of tooltips.js: tooltipster's Punk theme, a dark box over a pink rule. */
+
+/* A word with a tooltip.  The pointer cursor also makes iOS deliver taps on it, which it otherwise does not. */
+.tooltip { color: red; border-bottom: 1px dotted; text-decoration: none; cursor: pointer; }
+/* In maths, color carries meaning, so a tooltip keeps the color the maths gives it. */
+mjx-container .tooltip { color: inherit; }
+
+.tooltip-box {
+  position: absolute; z-index: 1000;
+  max-width: min(40em, calc(100vw - 16px)); /* A phone's screen, less the margins `place' keeps. */
+  /* Beside a word scrolled far right ---in a graph wider than the screen--- an absolute box would shrink to the
+     sliver of the screen left of its `left'; so it takes its content's width, up to the max-width. */
+  width: max-content;
+  /* A long tip, such as a docstring, scrolls; and at under half the screen, the box fits above its word or below it. */
+  max-height: min(26em, calc(50vh - 3em)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 16px; border-radius: 5px; border-bottom: 3px solid #f71169;
+  background: #2a2a2a; color: #fff; font-size: 0.9em; line-height: 1.4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); overflow-wrap: anywhere;
+  animation: tooltip-grow 0.15s ease-out; transform-origin: center bottom;
+}
+.tooltip-box[hidden] { display: none; }
+.tooltip-box a { color: #ff8ab8; }
+.tooltip-box p { margin: 0.4em 0; }
+/* A docstring keeps its line breaks and indentation, yet wraps rather than overflowing a phone's screen. */
+.tooltip-box pre { margin: 0; white-space: pre-wrap; background: none; color: inherit; border: none; box-shadow: none; }
+
+@keyframes tooltip-grow { from { opacity: 0; transform: scale(0.8); } }
+</style>
+<script>
+// tooltips.js ---Tooltips for org-special-block-extras: hover on a desktop, tap on a phone.
+//
+// By way of example, the exported Org `[[doc:cat]]` becomes
+//
+//     <abbr class="tooltip" tabindex="0">Category Theory<template><p>A theory of composition.</p></template></abbr>
+//
+// and we show the <template>'s HTML in one shared box, positioned beside the word.  The box is ordinary HTML, so its
+// links are clickable, as are its bare URLs: hovering from the word into the box keeps it open.
+//
+// We replace tooltipster ---and the jQuery it needs--- since it opened only on mouseenter, which no phone fires, and
+// fetched its bundle cross-origin per page; see https://github.com/alhassy/org-special-block-extras/issues/53.
+// This file is inlined into each exported page, sans any request.
+//
+// | Action                                   | Effect                    |
+// |------------------------------------------+---------------------------|
+// | Hover a word, with a mouse               | Open, after a beat        |
+// | Leave the word and the box               | Close, after a beat       |
+// | Tap, or click, a word                    | Open; again to close      |
+// | Tap, or click, anywhere else; or Escape  | Close                     |
+// | Tab onto a word                          | Open; Escape to close     |
+// | ↑ or ↓, on a word whose tip is too long  | Scroll the box            |
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.createElement('div');
+  box.className = 'tooltip-box';
+  box.setAttribute('role', 'tooltip');
+  box.hidden = true;
+  document.body.append(box);
+
+  let owner = null; // The .tooltip whose box is open, if any.
+  let timer;        // A pending open or close; the newest intent wins.
+  const later = (action, ms) => { clearTimeout(timer); timer = setTimeout(action, ms); };
+
+  const open = (word) => {
+    clearTimeout(timer);
+    if (owner === word) return;
+    close();
+    owner = word;
+    box.innerHTML = tipOf(word)?.innerHTML ?? '';
+    linkUrls(box);
+    box.hidden = false;
+    box.scrollTop = 0; // The previous word's tip may have been scrolled.
+    place(word);
+  };
+
+  const close = () => { clearTimeout(timer); owner = null; box.hidden = true; };
+
+  // A word's tip is its <template>; else, in maths or a graph's <svg>, which keep no <template> within, the one its
+  // osbe-tip-ID class names, beside them: \class{tooltip osbe-tip-g1}{x} … <template id="osbe-tip-g1">.
+  const tipOf = (word) => word.querySelector(':scope > template')
+    ?? document.getElementById([...word.classList].find((c) => c.startsWith('osbe-tip-')));
+
+  // Makes a link of each URL typed as mere text within the element; e.g., “See www.alhassy.com.”, sans its full stop.
+  // A URL may have balanced parentheses, as Wikipedia's do: https://en.wikipedia.org/wiki/Root_(linguistics)
+  const url = /\b((?:https?:\/\/|www\.)(?:\([^\s()<>]*\)|[^\s()<>"“”])*(?:\([^\s()<>]*\)|[^\s()<>"“”.,;:!?'’\]}]))/;
+  const linkUrls = (element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
+      if (text.parentElement.closest('a') || !url.test(text.data)) continue;
+      // Splitting by a captured group alternates: prose, URL, prose, …
+      text.replaceWith(...text.data.split(url).map((part, i) =>
+        i % 2 ? Object.assign(document.createElement('a'), { href: part.replace(/^www/, 'https://www'), textContent: part }) : part));
+    }
+  };
+
+  // Above the word when there is room, else below; centred on it, yet never past the screen's edges ---a phone's
+  // screen being narrower than most tooltips.
+  const place = (word) => {
+    const at = word.getBoundingClientRect(), gap = 8;
+    const centred = at.left + at.width / 2 - box.offsetWidth / 2;
+    const left = Math.min(Math.max(gap, centred), innerWidth - box.offsetWidth - gap);
+    const above = at.top > box.offsetHeight + gap;
+    box.style.left = `${left + scrollX}px`;
+    box.style.top = `${(above ? at.top - box.offsetHeight - gap : at.bottom + gap) + scrollY}px`;
+  };
+
+  const wordAt = (node) => node instanceof Element ? node.closest('.tooltip') : null;
+
+  // Hover is for mice alone: a phone fires pointerover on each tap, which the click handler below already serves.
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const word = wordAt(e.target);
+    if (word) later(() => open(word), 100);
+    else if (box.contains(e.target)) clearTimeout(timer);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse' || !owner) return;
+    const into = e.relatedTarget;
+    if (!(box.contains(into) || wordAt(into) === owner)) later(close, 300);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (box.contains(e.target)) return; // A link in the box does as links do.
+    const word = wordAt(e.target);
+    if (word && word !== owner) open(word);
+    else close();
+  });
+
+  // A tap focuses the word too; only keyboard focus, which is visible, opens it ---else the tap's click would close it.
+  document.addEventListener('focusin', (e) => {
+    const word = wordAt(e.target);
+    if (word?.matches(':focus-visible')) open(word);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+    const step = { ArrowDown: 40, ArrowUp: -40 }[e.key];
+    if (step && owner && owner === document.activeElement && box.scrollHeight > box.clientHeight) {
+      box.scrollTop += step;
+      e.preventDefault(); // Lest the page scroll too.
+    }
+  });
+  // A phone resizes the page whenever its address bar slides away mid-scroll; so we follow the word, not close.
+  addEventListener('resize', () => owner && place(owner));
+});
+</script>
+<style>
+  /* Inline maths stands apart from its prose; see org-math-inline-padding. */
+  mjx-container:not([display="true"]) { padding: 0 0.2778em; }
+</style></head>
+<body>
+<div id="content" class="content">
+<div class="header">
+  <a href="https://alhassy.com/" class="logo">Life &amp; Computing Science</a>
+  <br/>
+  <a href="https://alhassy.com/topic-emacs">Emacs &amp; Lisp</a>
+  <a href="https://alhassy.com/topic-programming">Programming</a>
+  <a href="https://alhassy.com/topic-arabic">Arabic</a>
+  <a href="https://alhassy.com/topic-life">Life &amp; Faith</a>
+  <br/>
+  <a href="https://alhassy.com/projects">Projects</a>
+  <a href="https://alhassy.com/about">About</a>
+  <a href="https://alhassy.com/resume">Resume</a>
+  <a href="https://alhassy.com/tags">Tags</a>
+</div><meta name="author" content="Musa Al-hassy"> <meta name="referrer" content="no-referrer"><link href="https://alhassy.com/usual-org-front-matter.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/org-notes-style.css" rel="stylesheet" type="text/css" /><style>pre.src-agda:before { content: 'Agda'; } pre.src-ghci:before { content: 'Interactive Haskell Console'; }</style><link href="https://alhassy.com/floating-toc.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/blog-banner.css" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/blog-tooltips.css" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" type="text/css" /><link href="https://fonts.googleapis.com/css?family=Amiri:400,400i,700,700i" rel="stylesheet" type="text/css" /><link href="https://alhassy.com/arabic.css" rel="stylesheet" type="text/css" /><script defer src="https://alhassy.com/blog.js"></script><link rel="icon" href="https://alhassy.com/favicon.png"><center><p style="background:#fff3cd;border:1px dashed #b58900;padding:0.5em;max-width:40em;">🚧 <b>Draft</b> &mdash;unlisted while I think it over; please don't share it just yet.</p></center><header class="masthead">
+<div>
+<h1 class="post-title">The Reader Monad Falls Out of an Adjunction</h1>
+<p class="standfirst">Reading from an environment, and carrying an environment along, are two sides of one construction. We build it in Agda, where the part we once called “the most difficult”, and so left to the reader, turns out to be <code>refl</code>.</p>
+<p class="article-meta"><time>31 Dec 2026</time> · 4 min read · <a class="tag-link" href="https://alhassy.com/tag-category-theory.html">category-theory</a> <span class="tag-link">monads</span> <a class="tag-link" href="https://alhassy.com/tag-agda.html">agda</a></p>
+</div>
+<center class="post-image"><a href="https://alhassy.com/emacs-birthday-present.png"><img src="https://alhassy.com/emacs-birthday-present.png" alt="Article image" style="border: 1px solid #ddd;" width="350" height="350" align="top"/></a></center>
+</header>
+<div id="table-of-contents" role="doc-toc">
+<h2> <a href="javascript:window.scrollTo(0,0)" style="color: black !important; border-bottom: none !important;" class="tooltip" title="Go to the top of the page"> Ξ </a> </h2>
+<div id="text-table-of-contents" role="doc-toc">
+<ul>
+<li><a href="#sets-over-r">1. Sets over <code>R</code></a></li>
+<li><a href="#there-and-back-again">2. There and back again</a></li>
+<li><a href="#the-adjunction">3. The adjunction</a></li>
+<li><a href="#the-reader-monad">4. The reader monad</a></li>
+<li><a href="#the-coreader-comonad">5. The coreader comonad</a></li>
+<li><a href="#what-did-we-learn">6. What did we learn?</a></li>
+</ul>
+</div>
+</div>
+<p>
+A function <code>R → A</code> is an <code>A</code> that may read from an environment <code>R</code>: say, a price that depends on the user's settings. A pair <code>R × A</code> is an <code>A</code> that
+carries its environment along. The former is the <i>reader</i> monad, the latter the <i>coreader</i> comonad.
+</p>
+
+<p>
+Neither needs to be invented. Both fall out of asking one question about functions into <code>R</code>:
+</p>
+
+<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
+
+
+<colgroup>
+<col  class="org-left" />
+
+<col  class="org-left" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col" class="org-left">Question</th>
+<th scope="col" class="org-left">Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="org-left">What's the simplest way to turn a set into one “over” <code>R</code>?</td>
+<td class="org-left"><code>R* A</code>, the pairs <code>R × A</code></td>
+</tr>
+
+<tr>
+<td class="org-left">How do we best undo that, on the right?</td>
+<td class="org-left"><code>∏R</code>, the sections</td>
+</tr>
+
+<tr>
+<td class="org-left">Doing one and then the other?</td>
+<td class="org-left">The reader monad</td>
+</tr>
+
+<tr>
+<td class="org-left">How do we best undo it on the left?</td>
+<td class="org-left">Forget about <code>R</code></td>
+</tr>
+
+<tr>
+<td class="org-left">Doing one and then the other?</td>
+<td class="org-left">The coreader comonad</td>
+</tr>
+</tbody>
+</table>
+
+<details class="code-details" style="padding: 1em; background-color: #fffdf8; border-radius: 15px; color: hsl(157 75% 20%); font-size: 0.9em; box-shadow: 0.05em 0.1em 5px 0.01em #00000057;">
+<summary><strong><font face="Courier" size="3" color="#1a1a1a">Agda preliminaries: Dependent pairs, and equality</font></strong></summary>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span style="color: #707183">{</span><span style="color: #BA36A5">-#</span> <span class="agda-Keyword" style="color: #0000FF">OPTIONS</span> <span class="agda-Pragma" style="color: #808080">--safe</span> <span style="color: #BA36A5">#-</span><span style="color: #707183">}</span>
+<span class="agda-Keyword" style="color: #0000FF">module</span> <span class="agda-Module" style="color: #6434A3">ReaderAdjunction</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Primitive</span> <span class="agda-Keyword" style="color: #0000FF">using</span> <span style="color: #707183">(</span><span class="agda-Primitive" style="color: #6434A3">_⊔_</span><span style="color: #707183">)</span>
+<span class="agda-Keyword" style="color: #0000FF">open</span> <span class="agda-Keyword" style="color: #0000FF">import</span> <span class="agda-Module" style="color: #6434A3">Agda.Builtin.Equality</span>
+
+<span class="agda-Keyword" style="color: #0000FF">infixr</span> <span class="agda-Number" style="color: #DA3B01">4</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">_,_</a>
+
+<span class="agda-Keyword" style="color: #0000FF">record</span> <span id="agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">Pairs</span> <span style="color: #707183">{</span>a b<span style="color: #707183">}</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> a<span style="color: #707183">)</span> <span style="color: #707183">(</span><span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> b<span style="color: #707183">)</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #707183">(</span>a <span class="agda-Primitive" style="color: #6434A3">⊔</span> b<span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+  <span class="agda-Keyword" style="color: #0000FF">constructor</span> <span id="agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">_,_</span>
+  <span class="agda-Keyword" style="color: #0000FF">field</span>
+    <span id="agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span>
+    <span id="agda-ReaderAdjunction-Pairs.snd" class="agda-Field" style="color: #BA36A5">snd</span> <span style="color: #BA36A5">:</span> <span style="color: #6434A3">B</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a>
+
+<span class="agda-Keyword" style="color: #0000FF">open</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Module" style="color: #6434A3">Pairs</a>
+
+<span class="agda-Comment" style="color: #8D8D84; font-style: italic">-- Pairs whose second item&#39;s type depends on the first item.</span>
+<span class="agda-Keyword" style="color: #0000FF">infix</span> <span class="agda-Number" style="color: #DA3B01">1</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">Pairs</a>
+<span class="agda-Keyword" style="color: #0000FF">syntax</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">Pairs</a> <span style="color: #6434A3">A</span> (λ x <span style="color: #BA36A5">→</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <span class="agda-Record" style="color: #6434A3">Σ</span> x <span class="agda-Record" style="color: #6434A3">∶</span> <span style="color: #6434A3">A</span> <span class="agda-Record" style="color: #6434A3">•</span> <span style="color: #6434A3">B</span>
+
+<span id="agda-ReaderAdjunction-_×_" class="agda-Function" style="color: #006699">_×_</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<span style="color: #6434A3">A</span> <a href="#agda-ReaderAdjunction-_×_" class="agda-Function" style="color: #006699">×</a> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">Σ</a> <span style="color: #0000FF">_</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">∶</a> <span style="color: #6434A3">A</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">•</a> <span style="color: #6434A3">B</span>
+
+<span id="agda-ReaderAdjunction-trans" class="agda-Function" style="color: #006699">trans</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span>x y z <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> y <span style="color: #BA36A5">→</span> y <span class="agda-Datatype" style="color: #6434A3">≡</span> z <span style="color: #BA36A5">→</span> x <span class="agda-Datatype" style="color: #6434A3">≡</span> z
+<a href="#agda-ReaderAdjunction-trans" class="agda-Function" style="color: #006699">trans</a> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> q <span style="color: #BA36A5">=</span> q
+
+<span id="agda-ReaderAdjunction-id" class="agda-Function" style="color: #006699">id</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span>
+<a href="#agda-ReaderAdjunction-id" class="agda-Function" style="color: #006699">id</a> x <span style="color: #BA36A5">=</span> x
+</pre>
+</div>
+</div>
+
+</details>
+<div id="outline-container-sets-over-r" class="outline-2">
+<h2 id="sets-over-r"><span class="section-number-2">1.</span> <a href="#sets-over-r">Sets over <code>R</code></a></h2>
+<div class="outline-text-2" id="text-sets-over-r">
+<p>
+Let's fix the set <code>R</code> of environments. A <i>set over</i> <code>R</code> is a set each of whose members points at an environment. By way of example, the orders of a shop are a
+set over its customers.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">module</span> <span class="agda-Module" style="color: #6434A3">_</span> <span style="color: #707183">(</span><span style="color: #6434A3">R</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">)</span> <span class="agda-Keyword" style="color: #0000FF">where</span>
+
+  <span class="agda-Function" style="color: #006699">Set/R</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set₁</span>
+  <span class="agda-Function" style="color: #006699">Set/R</span> <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">Σ</a> <span style="color: #6434A3">A</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">∶</a> <span class="agda-Primitive" style="color: #6434A3">Set</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">•</a> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">R</span><span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+A map between two such sets has to respect the pointing: send each <code>A</code> to a <code>B</code> that points at the same environment. Categorically, the triangle commutes.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Keyword" style="color: #0000FF">infix</span> <span class="agda-Number" style="color: #DA3B01">1</span> <span class="agda-Function" style="color: #006699">_⟶_</span>
+<span class="agda-Function" style="color: #006699">_⟶_</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">Set/R</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<span style="color: #707183">(</span><span style="color: #6434A3">A</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> p<span style="color: #707183">)</span> <span class="agda-Function" style="color: #006699">⟶</span> <span style="color: #707183">(</span><span style="color: #6434A3">B</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> q<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">Σ</a> f <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">∶</a> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">•</a> <span style="color: #707183">(</span><span style="color: #0000FF">∀</span> a <span style="color: #BA36A5">→</span> q <span style="color: #707183">(</span>f a<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> p a<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-there-and-back-again" class="outline-2">
+<h2 id="there-and-back-again"><span class="section-number-2">2.</span> <a href="#there-and-back-again">There and back again</a></h2>
+<div class="outline-text-2" id="text-there-and-back-again">
+<p>
+How do we turn a plain set <code>A</code> into one over <code>R</code>? We've no idea which environment an <code>a</code> should point at, so we allow all of them:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">Set/R</span>
+<span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">=</span> <span style="color: #707183">(</span><span style="color: #6434A3">R</span> <a href="#agda-ReaderAdjunction-_×_" class="agda-Function" style="color: #006699">×</a> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a>
+</pre>
+</div>
+</div>
+
+<p>
+And how do we turn a set over <code>R</code> into a plain one? One way is to consider its <i>sections</i>: the ways of choosing, for each environment, a member that points at it.
+In our shop, a section picks an order for each customer.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> q<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">Σ</a> f <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">∶</a> <span style="color: #707183">(</span><span style="color: #6434A3">R</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <a href="#agda-ReaderAdjunction-Pairs" class="agda-Record" style="color: #6434A3">•</a> <span style="color: #707183">(</span><span style="color: #0000FF">∀</span> r <span style="color: #BA36A5">→</span> q <span style="color: #707183">(</span>f r<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> r<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-the-adjunction" class="outline-2">
+<h2 id="the-adjunction"><span class="section-number-2">3.</span> <a href="#the-adjunction">The adjunction</a></h2>
+<div class="outline-text-2" id="text-the-adjunction">
+<p>
+These two are <i>adjoint</i>: maps out of <code>R* A</code> are the same thing as maps into <code>∏R B</code>.
+</p>
+
+<p>
+\[ (R^* A ⟶ B) \quad≅\quad (A → ∏R\, B) \]
+</p>
+
+<p>
+From left to right, we have a function of a pair, and wait for the environment. In other words, we curry.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">curryᴿ</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span> <span class="agda-Function" style="color: #006699">⟶</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">curryᴿ</span> <span style="color: #707183">(</span>f <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> tri<span style="color: #707183">)</span> a <span style="color: #BA36A5">=</span> (λ r <span style="color: #BA36A5">→</span> f <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> a<span style="color: #707183">))</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> (λ r <span style="color: #BA36A5">→</span> tri <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> a<span style="color: #707183">))</span>
+</pre>
+</div>
+</div>
+
+<p>
+From right to left, we uncurry.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">uncurryᴿ</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span> <span class="agda-Function" style="color: #006699">⟶</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">uncurryᴿ</span> g <span style="color: #BA36A5">=</span> (λ <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> a<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> <span style="color: #707183">(</span>g a<span style="color: #707183">)</span> r<span style="color: #707183">)</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> (λ <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> a<span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <a href="#agda-ReaderAdjunction-Pairs.snd" class="agda-Field" style="color: #BA36A5">snd</a> <span style="color: #707183">(</span>g a<span style="color: #707183">)</span> r<span style="color: #707183">)</span>
+</pre>
+</div>
+</div>
+
+<p>
+Our notes from 2015 end here, with “the fact that these two form a bijection, the most difficult part, is left to the reader ;)”. So, dear reader:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">curry-uncurry</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>g <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">curryᴿ</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span><span style="color: #707183">}</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">uncurryᴿ</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span><span style="color: #707183">}</span> g<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> g
+<span class="agda-Function" style="color: #006699">curry-uncurry</span> g <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+
+<span class="agda-Function" style="color: #006699">uncurry-curry</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span> <span class="agda-Function" style="color: #006699">⟶</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">uncurryᴿ</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span><span style="color: #707183">}</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">curryᴿ</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span><span style="color: #707183">}</span> f<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> f
+<span class="agda-Function" style="color: #006699">uncurry-curry</span> f <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+There's nothing to it! Agda knows that a pair <i>is</i> its two parts, and that a function <i>is</i> what it does to its argument. After that, both sides are the same term.
+</p>
+</div>
+</div>
+<div id="outline-container-the-reader-monad" class="outline-2">
+<h2 id="the-reader-monad"><span class="section-number-2">4.</span> <a href="#the-reader-monad">The reader monad</a></h2>
+<div class="outline-text-2" id="text-the-reader-monad">
+<p>
+Going there and back again takes <code>A</code> to <code>∏R (R* A)</code>: for each environment <code>r</code>, choose a pair whose first part is <code>r</code>. There's no choice in that first part, so what
+remains is a function <code>R → A</code>, a reader.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">Reader</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<span class="agda-Function" style="color: #006699">Reader</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">=</span> <span style="color: #6434A3">R</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span>
+
+<span class="agda-Function" style="color: #006699">to</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">Reader</span> <span style="color: #6434A3">A</span>
+<span class="agda-Function" style="color: #006699">to</span> <span style="color: #707183">(</span>s <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> <span style="color: #0000FF">_</span><span style="color: #707183">)</span> r <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs.snd" class="agda-Field" style="color: #BA36A5">snd</a> <span style="color: #707183">(</span>s r<span style="color: #707183">)</span>
+
+<span class="agda-Function" style="color: #006699">from</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">Reader</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">from</span> g <span style="color: #BA36A5">=</span> (λ r <span style="color: #BA36A5">→</span> r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> g r<span style="color: #707183">)</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> (λ r <span style="color: #BA36A5">→</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span><span style="color: #707183">)</span>
+
+<span class="agda-Function" style="color: #006699">to-from</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>g <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Reader</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">to</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">from</span> g<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> g
+<span class="agda-Function" style="color: #006699">to-from</span> g <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+
+<span class="agda-Function" style="color: #006699">from-to</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>s <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">))</span> <span style="color: #BA36A5">→</span> <span style="color: #0000FF">∀</span> r <span style="color: #BA36A5">→</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">from</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">to</span> s<span style="color: #707183">))</span> r <span class="agda-Datatype" style="color: #6434A3">≡</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> s r
+<span class="agda-Function" style="color: #006699">from-to</span> <span style="color: #707183">(</span>s <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> sec<span style="color: #707183">)</span> r <span style="color: #BA36A5">=</span> <span class="agda-Function" style="color: #006699">pair</span> <span style="color: #707183">(</span>sec r<span style="color: #707183">)</span>
+  <span class="agda-Keyword" style="color: #0000FF">where</span> <span class="agda-Function" style="color: #006699">pair</span> <span style="color: #BA36A5">:</span> <span style="color: #0000FF">∀</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">{</span>x <span style="color: #BA36A5">:</span> <span style="color: #6434A3">R</span> <a href="#agda-ReaderAdjunction-_×_" class="agda-Function" style="color: #006699">×</a> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">{</span>r<span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> x <span class="agda-Datatype" style="color: #6434A3">≡</span> r <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> <a href="#agda-ReaderAdjunction-Pairs.snd" class="agda-Field" style="color: #BA36A5">snd</a> x<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> x
+        <span class="agda-Function" style="color: #006699">pair</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+Every adjunction gives a monad, by feeding it the identity. Out comes the unit, “ignore the environment”:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">unit</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">unit</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">=</span> <span class="agda-Function" style="color: #006699">curryᴿ</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">(</span><a href="#agda-ReaderAdjunction-id" class="agda-Function" style="color: #006699">id</a> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> (λ <span style="color: #0000FF">_</span> <span style="color: #BA36A5">→</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span><span style="color: #707183">))</span>
+
+<span class="agda-Function" style="color: #006699">unit-ignores-the-environment</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>a <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">to</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">unit</span> a<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> (λ r <span style="color: #BA36A5">→</span> a<span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">unit-ignores-the-environment</span> a <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+From the other side comes the <i>counit</i>, which looks a section up at an environment. It lets us flatten a reader of readers, once we know how <code>∏R</code> acts on maps:
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">counit</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">R*</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span class="agda-Function" style="color: #006699">⟶</span> <span style="color: #6434A3">B</span>
+<span class="agda-Function" style="color: #006699">counit</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span><span style="color: #707183">}</span> <span style="color: #BA36A5">=</span> <span class="agda-Function" style="color: #006699">uncurryᴿ</span> <span style="color: #707183">{</span><span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #6434A3">B</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">B</span><span style="color: #707183">}</span> <a href="#agda-ReaderAdjunction-id" class="agda-Function" style="color: #006699">id</a>
+
+<span class="agda-Function" style="color: #006699">∏-map</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #6434A3">B</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span style="color: #6434A3">A</span> <span class="agda-Function" style="color: #006699">⟶</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #6434A3">B</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">∏-map</span> <span style="color: #707183">(</span>f <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> tri<span style="color: #707183">)</span> <span style="color: #707183">(</span>s <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> sec<span style="color: #707183">)</span> <span style="color: #BA36A5">=</span> (λ r <span style="color: #BA36A5">→</span> f <span style="color: #707183">(</span>s r<span style="color: #707183">))</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> (λ r <span style="color: #BA36A5">→</span> <a href="#agda-ReaderAdjunction-trans" class="agda-Function" style="color: #006699">trans</a> <span style="color: #707183">(</span>tri <span style="color: #707183">(</span>s r<span style="color: #707183">))</span> <span style="color: #707183">(</span>sec r<span style="color: #707183">))</span>
+
+<span class="agda-Function" style="color: #006699">join</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">)))</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">join</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">=</span> <span class="agda-Function" style="color: #006699">∏-map</span> <span style="color: #707183">{</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">∏R</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">))}</span> <span style="color: #707183">{</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">counit</span> <span style="color: #707183">{</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">})</span>
+
+<span class="agda-Function" style="color: #006699">join-shares-the-environment</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>m <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Reader</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">Reader</span> <span style="color: #6434A3">A</span><span style="color: #707183">))</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">to</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">join</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">from</span> (λ r <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">from</span> <span style="color: #707183">(</span>m r<span style="color: #707183">))))</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> (λ r <span style="color: #BA36A5">→</span> m r r<span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">join-shares-the-environment</span> m <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+That is the <code>join</code> of the reader monad found in any Haskell textbook: give both layers the <i>same</i> environment. We never chose to; the adjunction did.
+</p>
+</div>
+</div>
+<div id="outline-container-the-coreader-comonad" class="outline-2">
+<h2 id="the-coreader-comonad"><span class="section-number-2">5.</span> <a href="#the-coreader-comonad">The coreader comonad</a></h2>
+<div class="outline-text-2" id="text-the-coreader-comonad">
+<p>
+There's another way to turn a set over <code>R</code> into a plain one: forget where its members point. This, too, is adjoint to <code>R*</code>, but on the <i>other</i> side.
+</p>
+
+<p>
+\[ (A → C) \quad≅\quad ((A , p) ⟶ R^* C) \]
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">remember</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">X</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">C</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> <span style="color: #6434A3">X</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">C</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span style="color: #6434A3">X</span> <span class="agda-Function" style="color: #006699">⟶</span> <span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">C</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">remember</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> p<span style="color: #707183">}</span> f <span style="color: #BA36A5">=</span> (λ a <span style="color: #BA36A5">→</span> p a <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> f a<span style="color: #707183">)</span> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> (λ a <span style="color: #BA36A5">→</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span><span style="color: #707183">)</span>
+
+<span class="agda-Function" style="color: #006699">forget</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">X</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">C</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><span style="color: #6434A3">X</span> <span class="agda-Function" style="color: #006699">⟶</span> <span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">C</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span style="color: #707183">(</span><a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> <span style="color: #6434A3">X</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">C</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">forget</span> <span style="color: #707183">(</span>g <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> <span style="color: #0000FF">_</span><span style="color: #707183">)</span> a <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs.snd" class="agda-Field" style="color: #BA36A5">snd</a> <span style="color: #707183">(</span>g a<span style="color: #707183">)</span>
+
+<span class="agda-Function" style="color: #006699">forget-remember</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">X</span> <span style="color: #BA36A5">:</span> <span class="agda-Function" style="color: #006699">Set/R</span><span style="color: #707183">}</span> <span style="color: #707183">{</span><span style="color: #6434A3">C</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">(</span>f <span style="color: #BA36A5">:</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> <span style="color: #6434A3">X</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">C</span><span style="color: #707183">)</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">forget</span> <span style="color: #707183">{</span><span style="color: #6434A3">X</span><span style="color: #707183">}</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">remember</span> <span style="color: #707183">{</span><span style="color: #6434A3">X</span><span style="color: #707183">}</span> f<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> f
+<span class="agda-Function" style="color: #006699">forget-remember</span> f <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+This time, there and back again takes <code>A</code> to <code>R × A</code>; and feeding the identity to each side gives us the comonad's operations.
+</p>
+
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-agda"><span class="agda-Function" style="color: #006699">CoReader</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span> <span style="color: #BA36A5">→</span> <span class="agda-Primitive" style="color: #6434A3">Set</span>
+<span class="agda-Function" style="color: #006699">CoReader</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span>
+
+<span class="agda-Function" style="color: #006699">extract</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">CoReader</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span style="color: #6434A3">A</span>
+<span class="agda-Function" style="color: #006699">extract</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">=</span> <span class="agda-Function" style="color: #006699">forget</span> <span style="color: #707183">{</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #707183">(</span><a href="#agda-ReaderAdjunction-id" class="agda-Function" style="color: #006699">id</a> <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> (λ <span style="color: #0000FF">_</span> <span style="color: #BA36A5">→</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span><span style="color: #707183">))</span>
+
+<span class="agda-Function" style="color: #006699">duplicate</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">CoReader</span> <span style="color: #6434A3">A</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">CoReader</span> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">CoReader</span> <span style="color: #6434A3">A</span><span style="color: #707183">)</span>
+<span class="agda-Function" style="color: #006699">duplicate</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">=</span> <a href="#agda-ReaderAdjunction-Pairs.fst" class="agda-Field" style="color: #BA36A5">fst</a> <span style="color: #707183">(</span><span class="agda-Function" style="color: #006699">remember</span> <span style="color: #707183">{</span><span class="agda-Function" style="color: #006699">R*</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <a href="#agda-ReaderAdjunction-id" class="agda-Function" style="color: #006699">id</a><span style="color: #707183">)</span>
+
+<span class="agda-Function" style="color: #006699">_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">extract</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> <a href="#agda-ReaderAdjunction-Pairs.snd" class="agda-Field" style="color: #BA36A5">snd</a>
+<span style="color: #0000FF">_</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+
+<span class="agda-Function" style="color: #006699">_</span> <span style="color: #BA36A5">:</span> <span style="color: #707183">{</span><span style="color: #6434A3">A</span> <span style="color: #BA36A5">:</span> <span class="agda-Primitive" style="color: #6434A3">Set</span><span style="color: #707183">}</span> <span style="color: #707183">{</span>r <span style="color: #BA36A5">:</span> <span style="color: #6434A3">R</span><span style="color: #707183">}</span> <span style="color: #707183">{</span>a <span style="color: #BA36A5">:</span> <span style="color: #6434A3">A</span><span style="color: #707183">}</span> <span style="color: #BA36A5">→</span> <span class="agda-Function" style="color: #006699">duplicate</span> <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> a<span style="color: #707183">)</span> <span class="agda-Datatype" style="color: #6434A3">≡</span> <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> <span style="color: #707183">(</span>r <a href="#agda-ReaderAdjunction-_,_" class="agda-InductiveConstructor" style="color: #007A33">,</a> a<span style="color: #707183">))</span>
+<span style="color: #0000FF">_</span> <span style="color: #BA36A5">=</span> <span class="agda-InductiveConstructor" style="color: #007A33">refl</span>
+</pre>
+</div>
+</div>
+
+<p>
+So <code>R*</code> sits in the middle of a chain: <code>forget ⊣ R* ⊣ ∏R</code>. Its left neighbour gives us the coreader, and its right neighbour the reader.
+</p>
+</div>
+</div>
+<div id="outline-container-what-did-we-learn" class="outline-2">
+<h2 id="what-did-we-learn"><span class="section-number-2">6.</span> <a href="#what-did-we-learn">What did we learn?</a></h2>
+<div class="outline-text-2" id="text-what-did-we-learn">
+<ul class="org-ul">
+<li><b>The reader and coreader are neighbours.</b> Both come from the one construction <code>R*</code>, by undoing it on either side.</li>
+<li><b>Currying is an adjunction.</b> Replace <code>R</code> by a one-element set, and <code>∏R</code> and <code>R*</code> change nothing; the interesting part is keeping track of <code>R</code>. For more on currying, see <a href="currying.html">Currying is an Exponent Law</a>.</li>
+<li><b>Try</b> <code>refl</code> <b>before you leave it to the reader.</b></li>
+</ul>
+
+<p>
+For what sets over <code>R</code> are good for, see <a href="fibrations.html">our notes on fibrations</a>.
+</p>
+</div>
+</div>
+<nav class="read-next"><strong>Read next</strong>
+<div class="newspaper">
+<article class="card" data-search="the treasure's in the details simple mathematical theories give rise to common data structures: lists, trees, numbers, and nullables. slides from our five-minute talk at deepspec 2018, in princeton; walked through slowly, with the slips we&apos;ve spotted since. category-theory types agda">
+<div>
+<h2><a href="https://alhassy.com/the-treasures-in-the-details">The Treasure's in the Details</a></h2>
+<p>Simple mathematical theories give rise to common data structures: lists, trees, numbers, and nullables. Slides from our five-minute talk at DeepSpec 2018, in Princeton; walked through slowly, with the slips we've spotted since.</p>
+</div>
+<a href="https://alhassy.com/the-treasures-in-the-details"><img src="https://alhassy.com/treasures-catalogue.png" alt="" loading="lazy"></a>
+</article>
+<article class="card" data-search="graphs are to categories as lists are to monoids a fast-paced introduction to category theory based on the notion of graphs. we motivate the basic concepts, construct a free functor, and arrive at adjunctions; with claims proven in the haskell-like proof assistant agda. everything is an adjunction! category-theory agda types">
+<div>
+<h2><a href="https://alhassy.com/PathCat">Graphs are to categories as lists are to monoids</a></h2>
+<p>A fast-paced introduction to Category Theory based on the notion of graphs. We motivate the basic concepts, construct a free functor, and arrive at adjunctions; with claims proven in the Haskell-like proof assistant Agda. <i>Everything is an adjunction!</i></p>
+</div>
+<a href="https://alhassy.com/PathCat"><img src="https://alhassy.com/PathCat.png" alt="" loading="lazy"></a>
+</article>
+<article class="card" data-search="discovering heyting algebra how do friends communicate secretly using non-invertible operations such as minimum? we meet heyting algebra through such ‘inverse problems’: its pseudo-complement is the “best approximate inverse” to minima and intersections, and is exactly implication for the booleans. order-theory category-theory">
+<div>
+<h2><a href="https://alhassy.com/HeytingAlgebra">Discovering Heyting Algebra</a></h2>
+<p>How do friends communicate secretly using non-invertible operations such as minimum? We meet Heyting Algebra through such ‘inverse problems’: its pseudo-complement is the “best approximate inverse” to minima and intersections, and is <i>exactly</i> implication for the Booleans.</p>
+</div>
+<a href="https://alhassy.com/HeytingAlgebra"><img src="https://alhassy.com/HeytingAlgebra.png" alt="" loading="lazy"></a>
+</article>
+</div>
+</nav>
+<hr><div class="article-links"><div id="article-tags"><a class="tag-link" href="https://alhassy.com/tag-category-theory.html">category-theory</a> <span class="tag-link">monads</span> <a class="tag-link" href="https://alhassy.com/tag-agda.html">agda</a></div><a href="reader-adjunction.org.html">Org source</a> · <a href="https://github.com/alhassy/alhassy.github.io/commits/master/draft/reader-adjunction.org">Edit history</a> · <a href="https://www.buymeacoffee.com/alhassy">Buy me a coffee</a></div>
+<center><strong> <a href="https://alhassy.com/AlBasmala">Generated by Emacs and Org-mode</a> (•̀ᴗ•́)و </strong><center style="font-size: 12px"> <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/"><img alt="Creative Commons Attribution-ShareAlike 3.0 Unported License" style="border-width:0" src="https://alhassy.com/cc-by-sa-3.0-88x31.png"/></a> <br/> <span xmlns:dct="https://purl.org/dc/terms/" href="https://purl.org/dc/dcmitype/Text" property="dct:title" rel="dct:type"><em>Life &amp; Computing Science</em></span> by <a xmlns:cc="https://creativecommons.org/ns#" href="https://alhassy.com/" property="cc:attributionName" rel="cc:attributionURL">Musa Al-hassy</a> is licensed under a <a rel="license" href="https://creativecommons.org/licenses/by-sa/3.0/">Creative Commons Attribution-ShareAlike 3.0 Unported License</a> </center><div><a id="site-status" hidden></a></div>
+</center></div>
+</body>
+</html>

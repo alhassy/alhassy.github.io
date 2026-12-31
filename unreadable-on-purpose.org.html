@@ -1,0 +1,142 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN">
+<!-- Created by htmlize-1.59 in inline-css mode. -->
+<html>
+  <head>
+    <title>unreadable-on-purpose.org</title>
+  </head>
+  <body style="color: #333333; background-color: #FFFFFF;">
+    <pre>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+title:</span> <span style="color: #000000; font-size: 180%; font-weight: bold;">A Program that's Unreadable on Purpose
+</span><span style="color: #008ED1; background-color: #EAEAFF;">#+author:</span> <span style="color: #484848;">Musa Al-hassy
+</span><span style="color: #008ED1; background-color: #EAEAFF;">#+date:</span> <span style="color: #484848;">March 2016
+</span><span style="color: #008ED1; background-color: #EAEAFF;">#+modified: 2026-12-31</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+filetags: program-proving agda</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+agda: checked</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+description: A program by Eric Hehner sets variables to 7, 5, and 3 for no reason, and calls itself in the middle. It's correct nonetheless,</span>
+<span style="color: #008ED1; background-color: #EAEAFF;">#+description: and the proof is a line. Reading a program and proving it are different things!</span>
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* Abstract                                                           </span><span style="color: #9A9FA4; background-color: #ffffff; font-size: 130%; font-weight: bold; font-style: italic; text-decoration: overline;">:ignore:</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">abstract</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+What does this program do? It's from Eric Hehner's <span style="color: #006DAF; text-decoration: underline;"><a href="http://www.cs.toronto.edu/~hehner/aPToP/">A Practical Theory of Programming</a></span>, and it's meant to be hard to read. Call it <span style="color: #006400; background-color: #F4FFF4;">~A~</span>:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src text
+</span><span style="color: #000088; background-color: #FFFFE0;">A:  if x = 0
+    then x, y := 3, 1
+    else x, y := x - 1, 7;
+         A;
+         x, y := 5, 2 &#215; y
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Why 3, 7, and 5? No reason at all! They're noise. When it's done, <span style="color: #006400; background-color: #F4FFF4;">~y~</span> is $2^x$, for the <span style="color: #006400; background-color: #F4FFF4;">~x~</span> that we started with.
+
+Tracing it by hand is a pain, as <span style="color: #006400; background-color: #F4FFF4;">~A~</span> is in the midst of <span style="color: #006400; background-color: #F4FFF4;">~A~</span>, and <span style="color: #006400; background-color: #F4FFF4;">~x~</span> keeps changing. An old note of mine reads: &#8220;prove Hehner's purposely unreadable program, after rendering it in an imperative style&#8230; hmmm, maybe I cannot&#8230;&#8221;. We can. It takes one line.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_details Agda preliminaries: Equality, and pairs
+</span>#+begin_src agda
+{-# OPTIONS --safe #-}
+module Unreadable where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat using (zero; suc; <span style="text-decoration: underline;">_*_</span>) renaming (Nat to &#8469;)
+
+cong : {A B : Set} (f : A &#8594; B) {a b : A} &#8594; a &#8801; b &#8594; f a &#8801; f b
+cong f refl = refl
+
+<span style="text-decoration: underline;">_^_</span> : &#8469; &#8594; &#8469; &#8594; &#8469;
+b ^ zero  = 1
+b ^ suc n = b * (b ^ n)
+#+end_src
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_details
+</span>
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* The program</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">the-program</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+The state is the values of <span style="color: #006400; background-color: #F4FFF4;">~x~</span> and <span style="color: #006400; background-color: #F4FFF4;">~y~</span>. The program takes the old ones, and returns the new ones.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src agda
+</span><span style="color: #0000FF; background-color: #FFFFE0;">record</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">Set</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">where</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #0000FF; background-color: #FFFFE0;">constructor</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&#10216;</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #0000FF; background-color: #FFFFE0;">_</span><span style="color: #000088; background-color: #FFFFE0;">,y</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #0000FF; background-color: #FFFFE0;">_</span><span style="color: #707183; background-color: #FFFFE0;">&#10217;</span><span style="color: #000088; background-color: #FFFFE0;">
+  </span><span style="color: #0000FF; background-color: #FFFFE0;">field</span><span style="color: #000088; background-color: #FFFFE0;">
+    x y </span><span style="color: #6434A3; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">&#8469;</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #0000FF; background-color: #FFFFE0;">open</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;">
+
+finish </span><span style="color: #006699; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #006699; background-color: #FFFFE0;">finish</span><span style="color: #000088; background-color: #FFFFE0;"> &#963; </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&#10216;</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">5</span><span style="color: #000088; background-color: #FFFFE0;"> ,y</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">*</span><span style="color: #000088; background-color: #FFFFE0;"> y &#963; </span><span style="color: #707183; background-color: #FFFFE0;">&#10217;</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">x y </span><span style="color: #6434A3; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">&#8469;</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #000088; background-color: #FFFFE0;"> zero    y </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&#10216;</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;"> ,y</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&#10217;</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">suc x</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> finish </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #000088; background-color: #FFFFE0;"> x </span><span style="color: #DA3B01; background-color: #FFFFE0;">7</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+
+</span><span style="color: #0000FF; background-color: #FFFFE0;">_</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #006699; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">10</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">99</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8801;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&#10216;</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">5</span><span style="color: #000088; background-color: #FFFFE0;"> ,y</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1024</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&#10217;</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #0000FF; background-color: #FFFFE0;">_</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> refl
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+By accepting this, Agda has told us that the program ends: each call has a smaller <span style="color: #006400; background-color: #F4FFF4;">~x~</span>.
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* The proof</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">the-proof</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+<span style="color: #000000; font-weight: bold;">*Whatever </span><span style="color: #006400; background-color: #F4FFF4; font-weight: bold;">~y~</span><span style="color: #000000; font-weight: bold;"> was, </span><span style="color: #006400; background-color: #F4FFF4; font-weight: bold;">~A~</span><span style="color: #000000; font-weight: bold;"> sets it to $2^x$.*</span> For <span style="color: #006400; background-color: #F4FFF4;">~x = 0~</span>, that's 1. Otherwise, we <span style="color: #999999; font-style: italic;">/trust/</span> that the inner <span style="color: #006400; background-color: #F4FFF4;">~A~</span> does its job, and see that doubling gives us ours.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src agda
+</span><span style="color: #000088; background-color: #FFFFE0;">correct </span><span style="color: #006699; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">&#8704;</span><span style="color: #000088; background-color: #FFFFE0;"> x&#8320; y&#8320; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> y </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #000088; background-color: #FFFFE0;"> x&#8320; y&#8320;</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8801;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">^</span><span style="color: #000088; background-color: #FFFFE0;"> x&#8320;
+</span><span style="color: #006699; background-color: #FFFFE0;">correct</span><span style="color: #000088; background-color: #FFFFE0;"> zero     y&#8320; </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> refl
+</span><span style="color: #006699; background-color: #FFFFE0;">correct</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">suc x&#8320;</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> y&#8320; </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> cong </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #DA3B01; background-color: #FFFFE0;">2</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">*</span><span style="color: #0000FF; background-color: #FFFFE0;">_</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">correct x&#8320; </span><span style="color: #DA3B01; background-color: #FFFFE0;">7</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+We never asked what <span style="color: #006400; background-color: #F4FFF4;">~A~</span> does to <span style="color: #006400; background-color: #F4FFF4;">~x~</span>, nor followed a call within a call. The 3 and the 5 aren't mentioned, and the 7 only since Agda wants to know which <span style="color: #006400; background-color: #F4FFF4;">~y~</span> the inner call began with.
+
+This is Hehner's point: to use a program, we need its <span style="color: #999999; font-style: italic;">/specification/</span>, &#8220;it sets <span style="color: #006400; background-color: #F4FFF4;">~y~</span> to $2^x$&#8221;, and not its text.
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* As a loop</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">as-a-loop</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
+Can we do it without <span style="color: #006400; background-color: #F4FFF4;">~A~</span> calling itself? The old note attempted <span style="color: #006400; background-color: #F4FFF4;">~while x &#8800; 0~</span>, but kept <span style="color: #006400; background-color: #F4FFF4;">~A~</span> within the loop, so it was no loop at all.
+
+The trouble is that there's something left to do <span style="color: #999999; font-style: italic;">/after/</span> the inner <span style="color: #006400; background-color: #F4FFF4;">~A~</span>, namely to <span style="color: #006400; background-color: #F4FFF4;">~finish~</span>, and we need to know how often. That's <span style="color: #006400; background-color: #F4FFF4;">~x~</span> many times. So: start with what <span style="color: #006400; background-color: #F4FFF4;">~A~</span> does for zero, then <span style="color: #006400; background-color: #F4FFF4;">~finish~</span> that many times.
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src agda
+</span><span style="color: #000088; background-color: #FFFFE0;">repeat </span><span style="color: #006699; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">&#8469;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">State</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #006699; background-color: #FFFFE0;">repeat</span><span style="color: #000088; background-color: #FFFFE0;"> zero    f &#963; </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> &#963;
+</span><span style="color: #006699; background-color: #FFFFE0;">repeat</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">suc n</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> f &#963; </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> f </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">repeat n f &#963;</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+
+as</span><span style="color: #006699; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">a</span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">loop </span><span style="color: #6434A3; background-color: #FFFFE0;">:</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #0000FF; background-color: #FFFFE0;">&#8704;</span><span style="color: #000088; background-color: #FFFFE0;"> x&#8320; y&#8320; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8594;</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #6434A3; background-color: #FFFFE0;">A</span><span style="color: #000088; background-color: #FFFFE0;"> x&#8320; y&#8320; </span><span style="color: #BA36A5; background-color: #FFFFE0;">&#8801;</span><span style="color: #000088; background-color: #FFFFE0;"> repeat x&#8320; finish </span><span style="color: #707183; background-color: #FFFFE0;">&#10216;</span><span style="color: #000088; background-color: #FFFFE0;">x</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">3</span><span style="color: #000088; background-color: #FFFFE0;"> ,y</span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #DA3B01; background-color: #FFFFE0;">1</span><span style="color: #000088; background-color: #FFFFE0;"> </span><span style="color: #707183; background-color: #FFFFE0;">&#10217;</span><span style="color: #000088; background-color: #FFFFE0;">
+as</span><span style="color: #006699; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">a</span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">loop zero     y&#8320; </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> refl
+as</span><span style="color: #006699; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">a</span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">loop </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">suc x&#8320;</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;"> y&#8320; </span><span style="color: #BA36A5; background-color: #FFFFE0;">=</span><span style="color: #000088; background-color: #FFFFE0;"> cong finish </span><span style="color: #707183; background-color: #FFFFE0;">(</span><span style="color: #000088; background-color: #FFFFE0;">as</span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">a</span><span style="color: #BA36A5; background-color: #FFFFE0;">-</span><span style="color: #000088; background-color: #FFFFE0;">loop x&#8320; </span><span style="color: #DA3B01; background-color: #FFFFE0;">7</span><span style="color: #707183; background-color: #FFFFE0;">)</span><span style="color: #000088; background-color: #FFFFE0;">
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Since <span style="color: #006400; background-color: #F4FFF4;">~finish~</span> sets <span style="color: #006400; background-color: #F4FFF4;">~x~</span> to 5, a real loop needs a third variable to count with:
+
+<span style="color: #555555; background-color: #E2E1D5; text-decoration: underline;">#+begin_src text
+</span><span style="color: #000088; background-color: #FFFFE0;">n := x;
+x, y := 3, 1;
+while n &#8800; 0
+  n := n - 1;
+  x, y := 5, 2 &#215; y
+</span><span style="color: #555555; background-color: #E2E1D5; text-decoration: overline;">#+end_src
+</span>
+Sans the noise, that's how we'd have written it to begin with: start with 1, and double it <span style="color: #006400; background-color: #F4FFF4;">~x~</span> many times.
+
+<span style="color: #3C3C3C; background-color: #F0F0F0; font-size: 130%; font-weight: bold; text-decoration: overline;">* What did we learn?</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:PROPERTIES:</span>
+<span style="color: #4682B4; background-color: #EEFFEE; font-weight: bold;">:CUSTOM_ID:</span> <span style="color: #00A000;">what-did-we-learn</span>
+<span style="color: #6B8E23; background-color: #EEFFEE; font-weight: bold;">:END:</span>
+
++ <span style="color: #000000; font-weight: bold;">*To understand a recursive program, trust its inner calls.*</span> Tracing them is for computers.
++ <span style="color: #000000; font-weight: bold;">*Correct isn't the same as readable.*</span> A proof doesn't mind the noise, yet your colleagues do.
++ <span style="color: #000000; font-weight: bold;">*If there's work to do after the inner call, a loop needs to count it.*</span>
+
+In similar spirit, see <span style="color: #006DAF; text-decoration: underline;">Correct by Construction</span>.
+</pre>
+  </body>
+</html>
