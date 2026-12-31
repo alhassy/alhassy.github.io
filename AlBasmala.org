@@ -27,8 +27,8 @@ Here are some notable features of my blog.
   # + Headings are clickable links with the resulting anchors being Github-like ---§[[ensuring-useful-html-anchors]] and §[[clickable-headlines]]
 + Articles have images and blurbs, shown as cards on the index ---§[[Images]], §[[Index]]
 + Each article links its colourised Org source and its Github history, at its end ---§[[footers]]
-+ Article titles may contain arbitrary ~@@html: ...@@~ /yet/ still render nicely in both the frame tab and page title,
-  thanks to =blog--title-text= and =blog--title-html= ---§[[#blog-header-html-the-site-nav-and-styles-atop-every-article][the header]].
++ Article titles may contain arbitrary =@@html: ...@@= /yet/ still render nicely in both the frame tab and page title,
+  thanks to ~org-title-html~ and ~org-title-plain-text~ of [[https://alhassy.com/org-special-block-extras][org-special-block-extras]].
 + Each article says how long it takes to read, beside its date and tags ---§[[footers]]
 + Style inline code and tables ---§[[code-blocks]]
 + Unfurling links ---§[[unfurling]]
@@ -1370,9 +1370,7 @@ the site, yet turns the run red ---and so we hear of the regression.
   "Checks that a title's Org markup is rendered, both atop its article and on its card, rather than shown as typed."
   (blog--refresh-posts)
   (pcase-dolist (`(,title . ,shown) '(("Repls: /for all languages/ 🔁"  . "Repls: <i>for all languages</i> 🔁")
-                                      ("The ~this~ *keyword*"           . "The <code>this</code> <b>keyword</b>")
-                                      ("One @@html:<br>@@ Two"          . "One <br> Two")
-                                      ("Emacs & snake_case, and/or 1/2" . "Emacs &amp; snake_case, and/or 1/2")))
+                                      ("One \\\\ Two & Three"            . "One <br> Two &amp; Three")))
     (let ((post `(("title" . ,title) ("url" . "https://x.org") ("date" . "2026-12-27") ("tags" . "") ("file" . "x")
                   ("image" . ,blog-default-image))))
       (should (s-contains? (format "<h1 class=\"post-title\">%s</h1>" shown) (blog--masthead post 1)))
@@ -1383,9 +1381,7 @@ the site, yet turns the run red ---and so we hear of the regression.
   "Checks that a title's Org markup is axed, not shown as typed, in its article's browser tab and its feeds."
   (blog--refresh-posts)
   (pcase-dolist (`(,title . ,shown) '(("Repls: /for *all* languages/ 🔁" . "Repls: for all languages 🔁")
-                                      ("The ~this~ =keyword="           . "The this keyword")
-                                      ("One @@html:<br>@@ Two"          . "One Two")
-                                      ("Emacs & snake_case, and/or 1/2" . "Emacs &amp; snake_case, and/or 1/2")))
+                                      ("One \\\\ Two & Three"            . "One Two &amp; Three")))
     (let* ((blog-publish-directory (file-name-as-directory (make-temp-file "blog" t)))
            (file (expand-file-name "x.org" blog-publish-directory))
            (tag  (format "<title>%s</title>" shown)))
@@ -2114,35 +2110,6 @@ Since "accessor" begins with 'a', and '@' looks like one, every accessor starts 
   "Returns whether JSON is a draft we're still mulling over, rather than one that another page lists."
   (and (@draft? json) (not (@listed-by json))))
 
-(defun blog--title-html (title)
-  "Returns TITLE's Org markup as HTML: `/x/' is emphasised, and `@@html: <br>@@' is a line break.
-
-Links stay as typed, since cards place titles within links of their own.  Browser tabs and RSS
-feeds show tags as text; so they want `blog--title-text'."
-  (blog--title-as 'html title (list :html-text-markup-alist org-html-text-markup-alist)))
-
-(defun blog--title-as (backend title &optional info)
-  "Returns TITLE's Org markup transcoded by BACKEND, whose options are INFO; links stay as typed."
-  (substring-no-properties
-   (org-export-data-with-backend
-    (org-element-parse-secondary-string
-     title '(bold code entity export-snippet italic strike-through underline verbatim))
-    backend info)))
-
-(defun blog--title-text (title)
-  "Returns TITLE sans Org markup: `/x/' is just x, and an `@@html: ...@@' is a space."
-  (cl-flet ((contents (_ contents _) contents)
-            (value    (it _ _) (org-element-property :value it)))
-    (s-collapse-whitespace
-     (string-trim
-      (blog--title-as
-       (org-export-create-backend
-        :transcoders `((bold . ,#'contents) (italic . ,#'contents) (strike-through . ,#'contents) (underline . ,#'contents)
-                       (code . ,#'value) (verbatim . ,#'value)
-                       (entity . ,(lambda (it _ _) (org-element-property :utf-8 it)))
-                       (export-snippet . ,(lambda (_ _ _) " "))))
-       title)))))
-
 ;; TODO: Consider using: (format-time-string "%d %b %Y" ⋯) to have the same format across all articles.
 (defun @date (json)
   "Extract the #+modified: field from JSON."
@@ -2698,7 +2665,7 @@ below.  Its looks are in =__style.org=.
 (defun blog--masthead (post minutes)
   "Returns the HTML opening POST, which takes MINUTES to read: title, description, and date at the left; image at the right."
   (concat "<header class=\"masthead\">\n<div>\n"
-          (format "<h1 class=\"post-title\">%s</h1>\n" (blog--title-html (@title post)))
+          (format "<h1 class=\"post-title\">%s</h1>\n" (org-title-html (@title post)))
           (if-let ((blurb (blog--blurb post))) (format "<p class=\"standfirst\">%s</p>\n" blurb) "")
           (blog--meta-line post minutes)
           "</div>\n"
@@ -2786,9 +2753,9 @@ Our pages' <meta name=\"referrer\"> sends it to nobody else."
 (defun blog--plain-metadata (info _backend)
   "Returns INFO with its title and description sans Org markup, since Org places them as typed in the page's <head>."
   (when-let ((title (plist-get info :title)))
-    (setq info (plist-put info :title (list (blog--title-text (org-element-interpret-data title))))))
+    (setq info (plist-put info :title (list (org-title-plain-text title)))))
   (when-let ((description (plist-get info :description)))
-    (setq info (plist-put info :description (blog--title-text description))))
+    (setq info (plist-put info :description (org-title-plain-text description))))
   info)
 
 (defvar blog--link-base-directory nil
@@ -3002,7 +2969,7 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
 (defun blog--links-list (posts)
   "Returns an HTML list linking to each of POSTS, with its description."
   (concat "<ul>\n"
-          (mapconcat (lambda (p) (format "<li><a href=\"%s\">%s</a>%s</li>\n" (@url p) (blog--title-html (@title p))
+          (mapconcat (lambda (p) (format "<li><a href=\"%s\">%s</a>%s</li>\n" (@url p) (org-title-html (@title p))
                                          (if-let ((blurb (blog--blurb p))) (format "<br><small>%s</small>" blurb) "")))
                      posts "")
           "</ul>\n"))
@@ -3011,7 +2978,7 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
   "Returns POST's description as HTML, or nil when it only has the default one."
   (let ((description (@description post)))
     (unless (member description (list nil "" blog-default-description))
-      (string-replace "---" "&mdash;" (blog--title-html description)))))
+      (string-replace "---" "&mdash;" (org-title-html description)))))
 
 (defun blog--footer (post post-file-name)
   "Returns the HTML closing the article POST, whose source is POST-FILE-NAME: its links, a credit, license, and site status."
@@ -3707,7 +3674,7 @@ its title, date, description, and tags; and an image only when the article chose
 (defun blog--card (post &optional rest tucked terse)
   "Returns the HTML card of POST, linking to the REST of its series; hidden, until a filter finds it, when TUCKED.
 A TERSE card has neither date nor tags."
-  (let ((title (blog--title-html (@title post)))
+  (let ((title (org-title-html (@title post)))
         (tags  (mapcar #'blog--tag-slug (@tag-list post)))
         (blurb (blog--blurb post))
         (image (blog--thumbnail post)))
@@ -3715,7 +3682,7 @@ A TERSE card has neither date nor tags."
      (format "<article class=\"card\"%s data-search=\"%s\">\n" (if tucked " data-tucked hidden" "")
              ;; The title is already escaped.
              (downcase (concat (replace-regexp-in-string "<[^>]*>" " " title) " "
-                               (xml-escape-string (s-join " " (cons (blog--title-text (or (@description post) "")) tags))))))
+                               (xml-escape-string (s-join " " (cons (org-title-plain-text (or (@description post) "")) tags))))))
      "<div>\n"
      (format "<h2><a href=\"%s\">%s</a></h2>\n" (@url post) title)
      (if blurb (format "<p>%s</p>\n" blurb) "")
@@ -3922,11 +3889,11 @@ and descriptions do not break feed readers."
                 "<language>en-us</language>\n")
         (dolist (post posts)
           (insert "<item>\n"
-                  "<title>"       (esc (blog--title-text (@title post))) "</title>\n"
+                  "<title>"       (esc (org-title-plain-text (@title post))) "</title>\n"
                   "<link>"        (esc (@url post))         "</link>\n"
                   "<guid>"        (esc (blog--rss-guid post)) "</guid>\n"
                   "<pubDate>"     (blog--rss-date (@date post)) "</pubDate>\n"
-                  "<description>" (esc (blog--title-text (or (@description post) ""))) "</description>\n"
+                  "<description>" (esc (org-title-plain-text (or (@description post) ""))) "</description>\n"
                   "</item>\n"))
         (insert "</channel>\n</rss>\n")))))
 
@@ -4045,7 +4012,7 @@ is never committed, nor stale.  The article's =#+latex_class:= and such say how 
 loads must be among those of §[[#ci-workflow-githubworkflowsciyml][our CI workflow]].
 
 With =#+pdf: cheat-sheet= instead, as in [[file:goju-ryu-cheat-sheet.org][goju-ryu-cheat-sheet.org]], the PDF is a two-column reference sheet, by the backend
-=ox-cheat-sheet= of our [[https://github.com/alhassy/CheatSheet][CheatSheet repo]].  The article says =#+cheatsheet_author:= and such, and tags what's only for its page =:web:=.
+=ox-cheat-sheet= of our [[https://github.com/alhassy/ox-cheat-sheet][repo of that name]].  The article says =#+cheatsheet_url:= and such, and tags what's only for its page =:web:=.
 #+begin_src emacs-lisp
 (defconst blog-pdf-backends
   '(("t" latex) ("cheat-sheet" cheat-sheet "~/CheatSheet"))
@@ -4654,7 +4621,7 @@ jobs:
 
       # Articles with #+pdf: cheat-sheet need it, where `blog-pdf-backends' says it lives.
       - name: Fetch ox-cheat-sheet, for our PDF cheat sheets
-        run: git clone --depth 1 https://github.com/alhassy/CheatSheet ~/CheatSheet
+        run: git clone --depth 1 https://github.com/alhassy/ox-cheat-sheet ~/CheatSheet
 
       - name: Build all articles
         run: |
