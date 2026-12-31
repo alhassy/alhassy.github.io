@@ -1,0 +1,298 @@
+#+title: C# for Those Who Like Types
+#+author: Musa Al-hassy
+#+date: August 2015
+#+modified: 2026-12-31
+#+filetags: csharp types
+#+description: Coming to C# from mathematics or Haskell? You know more of it than you'd think: delegates are function types, LINQ is set
+#+description: notation, an expression is syntax, and compiling it is semantics. We also look at what's not so familiar.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+In 2015, I went from writing proofs to writing C#. These are my notes from back then, tidied up. The gist is that a lot of C# is familiar, under another name:
+
+| In C#…                              | …is known elsewhere as                                    |
+|-------------------------------------+-----------------------------------------------------------|
+| ~Func<A, B>~                          | The functions from ~A~ to ~B~                                 |
+| ~Func<A>~                             | A lazy ~A~                                                  |
+| ~xs.Where(p).Select(f)~               | $\{\, f\,x \;\mid\; x \in xs \,\land\, p\,x \,\}$         |
+| ~Expression<Func<A, B>>~              | The /text/ of a function; ~Compile~ gives its meaning         |
+| ~dynamic~                             | The union of all types                                    |
+| ~a.Equals(b)~, and ~==~                 | Two notions of equality                                   |
+| A visitor                           | A [[file:draft/the-visitor-pattern-is-a-fold.org][fold]]                                                    |
+
+In what follows, ~e; // ⇒ v~ means that ~e~ has the value ~v~.
+
+* Delegates are function types
+:PROPERTIES:
+:CUSTOM_ID: delegates-are-function-types
+:END:
+
+A method isn't a value, but a ~delegate~ makes a type whose values are methods.
+
+#+begin_src csharp
+delegate int Unary(int x);
+
+static int Next(int x) { return x + 1; }
+
+static Unary Twice(Unary f) { return x => f(f(x)); }
+#+end_src
+
+#+begin_src csharp
+Twice(Next)(5);  // ⇒ 7
+#+end_src
+
+We needn't invent a name each time, as there are three for everyday use:
+
+| Name             | Is                          | As in                        |
+|------------------+-----------------------------+------------------------------|
+| ~Func<A, B>~       | ~delegate B Func(A a)~        | ~xs.Select(x => x + 1)~        |
+| ~Action<A>~        | ~delegate void Action(A a)~   | ~list.ForEach(x => Print(x))~  |
+| ~Predicate<A>~     | ~delegate bool Predicate(A a)~ | ~list.FindAll(x => x > 3)~     |
+
+A delegate is much like an interface with a single method, for which ~f(x)~ is short for ~f.Invoke(x)~. So if you've an interface with one method, consider a delegate.
+
+What's /not/ like mathematics is that delegates can be added. ~f + g~ runs ~f~, throws away its result, and then runs ~g~:
+
+#+begin_src csharp
+static string Greetings() {
+  var log = new List<string>();
+  Action<string> greet = name => log.Add("Hello, " + name);
+  greet += name => log.Add("Bye, " + name);
+  greet("Ada");
+  return string.Join("; ", log);
+}
+#+end_src
+
+#+begin_src csharp
+Greetings();  // ⇒ Hello, Ada; Bye, Ada
+#+end_src
+
+This is what an ~event~ is made of: others may ~+=~ to be told when something happens, but only its owner can make it happen.
+
+Finally, now that methods are values, we can put them in a table. A long ~if … else if … else if …~ is often a dictionary in disguise:
+
+#+begin_src csharp
+static readonly Dictionary<string, Func<int, int, int>> Operations = new Dictionary<string, Func<int, int, int>> {
+  ["+"] = (x, y) => x + y,
+  ["-"] = (x, y) => x - y,
+  ["×"] = (x, y) => x * y,
+};
+#+end_src
+
+#+begin_src csharp
+Operations["×"](6, 7);  // ⇒ 42
+#+end_src
+
+* Being lazy
+:PROPERTIES:
+:CUSTOM_ID: being-lazy
+:END:
+
+C# works out a function's arguments before calling it, even those that aren't used. If one of them takes ten years, or fails, tough luck. To be lazy, don't ask for a ~T~; ask for a way to get one, ~Func<T>~:
+
+#+begin_src csharp
+static int First(int x, int y) { return x; }
+
+static int LazyFirst(Func<int> x, Func<int> y) { return x(); }
+
+static int TenYears() { throw new Exception("I gave up after nine."); }
+#+end_src
+
+#+begin_src csharp
+LazyFirst(() => 1, () => TenYears());  // ⇒ 1
+#+end_src
+
+Whereas ~First(1, TenYears())~ fails.
+
+By way of example, Haskell defines recursion itself by ~fix f = f (fix f)~. In C#, that'd go on forever, computing the argument of the argument of the argument… With a lazy argument, it's fine:
+
+#+begin_src csharp
+static A Fix<A>(Func<Func<A>, A> f) { return f(() => Fix(f)); }
+
+static readonly Func<int, int> Factorial = Fix<Func<int, int>>(self => n => n == 0 ? 1 : n * self()(n - 1));
+#+end_src
+
+#+begin_src csharp
+Factorial(5);  // ⇒ 120
+#+end_src
+
+* LINQ is set notation
+:PROPERTIES:
+:CUSTOM_ID: linq-is-set-notation
+:END:
+
+These four say the same thing:
+
+| Mathematics      | $\{\, x^2 \;\mid\; x \in xs \,\land\, x > 2 \,\}$ |
+| Haskell          | ~[x * x ∣ x <- xs, x > 2]~                            |
+| C#, as a query   | ~from x in xs where x > 2 select x * x~              |
+| C#, as methods   | ~xs.Where(x => x > 2).Select(x => x * x)~            |
+
+#+begin_src csharp
+static readonly int[] Numbers = { 1, 2, 3, 4 };
+
+static readonly IEnumerable<int> Squares = from x in Numbers where x > 2 select x * x;
+#+end_src
+
+#+begin_src csharp
+string.Join(" ", Squares);                                        // ⇒ 9 16
+Squares.SequenceEqual(Numbers.Where(x => x > 2).Select(x => x * x));  // ⇒ True
+#+end_src
+
+* Expressions: Syntax and semantics
+:PROPERTIES:
+:CUSTOM_ID: expressions-syntax-and-semantics
+:END:
+
+A ~Func~ can only be run. An ~Expression~ can be /looked at/: it's a tree, with operations at its nodes, and variables and numbers at its leaves.
+
+#+begin_src csharp
+static readonly Expression<Func<int, int>> Successor = x => x + 1;
+#+end_src
+
+#+begin_src csharp
+Successor.Body;           // ⇒ (x + 1)
+Successor.Body.NodeType;  // ⇒ Add
+Successor.Compile()(5);   // ⇒ 6
+#+end_src
+
+So ~Successor~ is /syntax/, and ~Compile~ is its /semantics/. In our [[file:sop1-assignment.org][program-proving articles]], we write the latter as ~⟦_⟧~.
+
+What good is that? Ask a database for everyone over 40, and it needs to see the /condition/ “over 40”, to turn it into SQL. From a mere function, all that it could do is hand over every row, and have us run the function on each.
+
+* Which method gets called?
+:PROPERTIES:
+:CUSTOM_ID: which-method-gets-called
+:END:
+
+Suppose that a variable is /declared/ to be an ~Animal~, but at the moment it's a ~Cat~. Whose method is run?
+
+#+begin_src csharp
+class Animal         { public virtual  string Speak() { return "…"; } }
+class Cat   : Animal { public override string Speak() { return "Meow"; } }
+
+static string Describe(Animal a) { return "An animal"; }
+static string Describe(Cat c)    { return "A cat"; }
+
+static readonly Animal Pet = new Cat();
+#+end_src
+
+#+begin_src csharp
+Pet.Speak();             // ⇒ Meow
+Describe(Pet);           // ⇒ An animal
+Describe((dynamic)Pet);  // ⇒ A cat
+#+end_src
+
++ An *overridden* method goes by what the object /is/, when the program runs.
++ An *overloaded* one goes by what its argument was /declared/ to be, when the program is compiled.
++ With *dynamic*, we ask that overloads, too, be chosen when the program runs.
+
+That middle one is why visitors exist: they get the effect of the last one, with the compiler still checking our work. See [[file:draft/the-visitor-pattern-is-a-fold.org][The Visitor Pattern is a Fold]].
+
+A ~dynamic~ variable may hold anything, and we may ask anything of it. Should it not know how to answer, the program fails when it gets there. Don't confuse it with ~var~, which has the compiler work out the type, once and for all.
+
+#+begin_src csharp
+static string Shout(dynamic v) { return v is int ? (v + 2).ToString() : v.ToUpper(); }
+#+end_src
+
+#+begin_src csharp
+Shout(1) + Shout("b");  // ⇒ 3B
+#+end_src
+
+* Is it a cat?
+:PROPERTIES:
+:CUSTOM_ID: is-it-a-cat
+:END:
+
+There are three ways to go from ~Animal~ to ~Cat~, by how sure we are:
+
+| Code         | We're saying                          | If it isn't a cat   |
+|--------------+---------------------------------------+---------------------|
+| ~(Cat) pet~    | “It's a cat, or else I've a bug!”     | The program fails   |
+| ~pet as Cat~   | “It may be a cat.”                    | We get ~null~         |
+| ~pet is Cat~   | “Is it a cat?”                        | We get ~false~        |
+
+Since ~as~ may give ~null~, it only works for types that have a ~null~. So ~x as int~ is refused, and ~x as int?~ isn't.
+
+If you find yourself writing ~if (a is B) … else if (a is C) … else throw …~, then the types say that you handle every animal, while the last line says that you don't. That's a sign that ~Animal~ is missing a method.
+
+* Interfaces, and abstract classes
+:PROPERTIES:
+:CUSTOM_ID: interfaces-and-abstract-classes
+:END:
+
+Both say which methods there ought to be, and leave it to others to write them.
+
++ *An abstract class says what a thing /is/.* A thing is one thing, so a class can only inherit from one other. It may hold data, and write some of the methods itself.
++ *An interface says what a thing /can do/.* A thing can do many things, so a class may implement many interfaces.
+
+An interface can also be about /types/. Haskell's type classes, or an algebra textbook's structures, look like so:
+
+#+begin_src csharp
+interface Monoid<T> { T Zero { get; } T Plus(T x, T y); }
+
+class Addition : Monoid<int>    { public int    Zero { get { return 0; } }  public int    Plus(int x, int y)       { return x + y; } }
+class Joining  : Monoid<string> { public string Zero { get { return ""; } } public string Plus(string x, string y) { return x + y; } }
+
+static T Total<T>(Monoid<T> m, IEnumerable<T> xs) { return xs.Aggregate(m.Zero, m.Plus); }
+#+end_src
+
+#+begin_src csharp
+Total(new Addition(), new[] { 1, 2, 3 });      // ⇒ 6
+Total(new Joining(), new[] { "a", "b", "c" });  // ⇒ abc
+#+end_src
+
+The difference to Haskell is that we've to pass the ~Monoid~ along ourselves.
+
+As to which methods may be changed by those who inherit from us, there's a word for each:
+
+| Word        | Those who inherit from us…                       |
+|-------------+--------------------------------------------------|
+| ~abstract~    | /Must/ write this method                           |
+| ~virtual~     | /May/ replace this method                          |
+| ~sealed~      | May not: it ends here                            |
+
+* Two notions of equality
+:PROPERTIES:
+:CUSTOM_ID: two-notions-of-equality
+:END:
+
+Are two shopping lists equal when they've the same items, or when they're the same piece of paper? For classes, ~==~ asks for the same piece of paper, unless the class says otherwise; ~string~ does. ~Equals~ is meant to be about the contents, but that too is up to the class: lists don't bother, and so we've got ~SequenceEqual~.
+
+#+begin_src csharp
+static readonly List<int> Mine  = new List<int> { 1, 2 };
+static readonly List<int> Yours = new List<int> { 1, 2 };
+#+end_src
+
+#+begin_src csharp
+Mine == Yours;              // ⇒ False
+Mine.Equals(Yours);         // ⇒ False
+Mine.SequenceEqual(Yours);  // ⇒ True
+"ab" == "a" + "b";          // ⇒ True
+#+end_src
+
+And ~==~ is an overloaded method, so it goes by the /declared/ types. Two equal strings, declared as ~object~, are compared as pieces of paper!
+
+#+begin_src csharp
+static readonly object A = "ab";
+static readonly object B = new string(new[] { 'a', 'b' });
+#+end_src
+
+#+begin_src csharp
+A == B;       // ⇒ False
+A.Equals(B);  // ⇒ True
+#+end_src
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *Look for what you know.* Functions, sets, syntax, and semantics are all there, with longer names.
++ *Ask who decides, and when.* A good deal of C# is about whether the compiler decides, or the running program.
++ *Not everything is a function.* Delegates can be added, and equality depends on whom you ask.
+
+The other half of my notes was on what ~return~, ~yield~, and ~await~ have in common: [[file:return-is-a-continuation.org][“Return” is a Continuation]].

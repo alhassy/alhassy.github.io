@@ -1,0 +1,293 @@
+#+title: “Return” is a Continuation
+#+author: Musa Al-hassy
+#+date: August 2015
+#+modified: 2026-12-31
+#+filetags: csharp types agda
+#+agda: checked
+#+description: Every function has a hidden argument: what to do next. We make it visible in C#, and out come early exits, loops that can't
+#+description: overflow the stack, “yield”, and “await”; and in Agda, a famous lemma of category theory.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+When a function says ~return x~, where does ~x~ go? To whoever called, to be used in whatever comes next. That “whatever comes next” is called a *continuation*, and ~return~ hands it our result.
+
+Usually, the continuation is hidden. Here we write it down, as an argument. It's a small change, and it explains a surprising amount:
+
+| In C#…                         | …is a continuation that                              |
+|--------------------------------+------------------------------------------------------|
+| ~return x~                       | We must call, last of all                            |
+| ~throw e~                        | We may call instead                                  |
+| ~yield return x~                 | We keep, so as to carry on when asked for more       |
+| ~await t~                        | We hand to a task, which calls it once it's done     |
+
+These began as notes that I took in 2015, when learning C#. In what follows, ~e; // ⇒ v~ means that ~e~ has the value ~v~.
+
+* Making it visible
+:PROPERTIES:
+:CUSTOM_ID: making-it-visible
+:END:
+
+Here's a function, and the same function with its continuation as an argument, ~next~:
+
+#+begin_src csharp
+static int Square(int x) { return x * x; }
+
+static R Square<R>(int x, Func<int, R> next) { return next(x * x); }
+#+end_src
+
+The first is used by wrapping something around it; the second, by saying what comes next.
+
+#+begin_src csharp
+Square(3) + 1;          // ⇒ 10
+Square(3, y => y + 1);  // ⇒ 10
+#+end_src
+
+The second reads in the order that things happen: square, /then/ add one. This is known as *continuation-passing style*, or CPS. To get the first from the second, let nothing come next: ~Square(3, y => y)~.
+
+* One after the other
+:PROPERTIES:
+:CUSTOM_ID: one-after-the-other
+:END:
+
+What if a function calls others? Then each call's continuation is the rest of the function.
+
+#+begin_src csharp
+static int SumOfSquares(int x, int y) {
+  var a = Square(x);
+  var b = Square(y);
+  return a + b;
+}
+
+static R SumOfSquares<R>(int x, int y, Func<int, R> next) {
+  return Square(x, a =>
+         Square(y, b =>
+         next(a + b)));
+}
+#+end_src
+
+#+begin_src csharp
+SumOfSquares(3, 4);                 // ⇒ 25
+SumOfSquares(3, 4, s => "It's " + s);  // ⇒ It's 25
+#+end_src
+
+Line by line, they're the same: ~var a = f(x); …~ became ~f(x, a => …)~. Keep an eye on this; it comes back [[#await-the-rest-of-the-method][at the end]].
+
+A function that calls itself is no different. Each of the two calls gets told what's left to do:
+
+#+begin_src csharp
+static R Fib<R>(int n, Func<int, R> next) {
+  if (n < 2) return next(n);
+  return Fib(n - 1, a =>
+         Fib(n - 2, b =>
+         next(a + b)));
+}
+#+end_src
+
+#+begin_src csharp
+Fib(10, x => x);  // ⇒ 55
+#+end_src
+
+* More than one “next”
+:PROPERTIES:
+:CUSTOM_ID: more-than-one-next
+:END:
+
+A function can only ~return~ to one place. But nothing stops us from passing in two continuations, say one for when things go well, and one for when they don't:
+
+#+begin_src csharp
+static R Divide<R>(int x, int y, Func<int, R> next, Func<string, R> oops) {
+  return y == 0 ? oops("Can't divide by zero!") : next(x / y);
+}
+#+end_src
+
+#+begin_src csharp
+Divide(7, 2, q => "It's " + q, e => e);  // ⇒ It's 3
+Divide(7, 0, q => "It's " + q, e => e);  // ⇒ Can't divide by zero!
+#+end_src
+
+That's ~throw~ and ~catch~, without ~throw~ and ~catch~. And should we call neither, or one of them twice, then we've got yet other kinds of control flow. That's why it's said that /continuations are control flow, made into a value/.
+
+By way of example, C# has no “implies”. We make our own. It ought to be /lazy/, as ~&&~ and ~||~ are: if ~p~ is false, then ~q~ doesn't matter, and shouldn't be run. So we ask not for ~q~, but for a way to get it.
+
+#+begin_src csharp
+static bool Implies(this bool p, Func<bool> q) { return !p || q(); }
+#+end_src
+
+#+begin_src csharp
+false.Implies(() => 1 / int.Parse("0") == 1);  // ⇒ True
+#+end_src
+
+* A stack, or no stack
+:PROPERTIES:
+:CUSTOM_ID: a-stack-or-no-stack
+:END:
+
+When we call a function, the computer notes where we were, so that it can come back. These notes are piled up on the /stack/, and with too many of them, the program dies of a “stack overflow”.
+
+In continuation-passing style, calling the next function is always the /last/ thing that we do. There's nothing to come back to, and so no need for a note! My 2015 notes thus said that “theoretically, we cannot have stack overflow errors in this style”. /Theoretically/ is right: C# leaves the note regardless.
+
+We can help it. Instead of calling what's next, we /return/ it, and have a loop do the calling. Then the stack never has more than a call or two on it. This is called a *trampoline*, as we keep bouncing back to the loop.
+
+#+begin_src csharp
+delegate Step Step();  // A step does some work, and returns the next step, or null when we're done.
+
+static void Run(Step step) { while (step != null) step = step(); }
+
+// 1 + 2 + ⋯ + n, a step at a time.
+static Step SumUpTo(int n, Func<long, Step> next) {
+  if (n == 0) return () => next(0);
+  return () => SumUpTo(n - 1, sum => () => next(n + sum));
+}
+
+static long SumUpTo(int n) {
+  long result = 0;
+  Run(SumUpTo(n, sum => { result = sum; return null; }));
+  return result;
+}
+#+end_src
+
+A million calls deep, and no overflow:
+
+#+begin_src csharp
+SumUpTo(1000000);  // ⇒ 500000500000
+#+end_src
+
+Where did the notes go? Into the continuations: each ~sum => …~ remembers its ~n~. We've moved the stack to the heap, where there's far more room.
+
+* ~yield~: Carry on when asked
+:PROPERTIES:
+:CUSTOM_ID: yield-carry-on-when-asked
+:END:
+
+The Fibonacci numbers go on forever, yet this method returns them all:
+
+#+begin_src csharp
+static IEnumerable<long> Fibs() {
+  long i = 0, j = 1;
+  while (true) {
+    yield return i;
+    (i, j) = (j, i + j);
+  }
+}
+#+end_src
+
+#+begin_src csharp
+string.Join(" ", Fibs().Take(10));  // ⇒ 0 1 1 2 3 5 8 13 21 34
+#+end_src
+
+At ~yield return~, the method stops, and its continuation ---the rest of the loop, along with ~i~ and ~j~--- is put aside until someone wants another number. We can do so by hand, with a function that remembers:
+
+#+begin_src csharp
+static Func<long> FibsByHand() {
+  long i = 0, j = 1;
+  return () => { var now = i; (i, j) = (j, i + j); return now; };
+}
+#+end_src
+
+Such a function, along with the variables that it holds on to, is known as a *closure*.
+
+* ~await~: The rest of the method
+:PROPERTIES:
+:CUSTOM_ID: await-the-rest-of-the-method
+:END:
+
+Some things take a while, such as fetching a web page. Rather than wait, we say what to do once it's there. That's a continuation, and tasks have a method for it:
+
+#+begin_src csharp
+static Task<int> Fetch(int x) { return Task.Delay(10).ContinueWith(_ => x); }  // Pretend it's from afar.
+
+static Task<int> Sum() {
+  return Fetch(3).ContinueWith(a =>
+         Fetch(4).ContinueWith(b =>
+         a.Result + b.Result)).Unwrap();
+}
+#+end_src
+
+We've seen this shape before, and we know what it looks like when it's not inside out:
+
+#+begin_src csharp
+static async Task<int> SumAsync() {
+  var a = await Fetch(3);
+  var b = await Fetch(4);
+  return a + b;
+}
+#+end_src
+
+#+begin_src csharp
+Sum().Result;       // ⇒ 7
+SumAsync().Result;  // ⇒ 7
+#+end_src
+
+So ~await~ says: “take the rest of this method, and call it when you're done.” The compiler turns the method inside out, so that we don't have to. Haskell's ~do~ is the same trick, for anything with a ~ContinueWith~ of its own; see [[file:draft/monads-through-comprehensions.org][Monads, Through Comprehensions]].
+
+One thing to watch out for. Above, the second ~Fetch~ only begins once the first is done. If they don't need each other, start both, /then/ wait:
+
+#+begin_src csharp
+static async Task<int> SumTogetherAsync() {
+  var a = Fetch(3);
+  var b = Fetch(4);
+  return await a + await b;
+}
+#+end_src
+
+#+begin_src csharp
+SumTogetherAsync().Result;  // ⇒ 7
+#+end_src
+
+* Nothing is lost: Yoneda
+:PROPERTIES:
+:CUSTOM_ID: nothing-is-lost-yoneda
+:END:
+
+Can /every/ function be written with its continuation as an argument, and can we always go back? Yes, and in Agda we can prove it.
+
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module Continuations where
+
+open import Agda.Builtin.Equality
+
+-- “Tell me what to do with a B, and I'll tell you what to do with an A.”
+CPS : Set → Set → Set₁
+CPS A B = ∀ {R : Set} → (B → R) → (A → R)
+
+to-cps : ∀ {A B} → (A → B) → CPS A B
+to-cps f next a = next (f a)
+
+from-cps : ∀ {A B} → CPS A B → (A → B)
+from-cps g = g (λ b → b)
+
+there-and-back : ∀ {A B} (f : A → B) → from-cps (to-cps f) ≡ f
+there-and-back f = refl
+#+end_src
+
+What about starting with a ~g~ in continuation-passing style? It may do nothing with ~next~ but call it, as it knows nothing about ~R~. Hence it doesn't matter whether we do some more work ~h~ within ~next~, or afterwards:
+
+#+begin_src agda
+Honest : ∀ {A B} → CPS A B → Set₁
+Honest {A} {B} g = ∀ {R S : Set} (h : R → S) (next : B → R) (a : A) → g (λ b → h (next b)) a ≡ h (g next a)
+
+back-and-there : ∀ {A B} (g : CPS A B) → Honest g → ∀ {R : Set} (next : B → R) (a : A) → to-cps (from-cps g) next a ≡ g next a
+back-and-there g honest next a = sym (honest next (λ b → b) a)
+  where sym : ∀ {X : Set} {x y : X} → x ≡ y → y ≡ x
+        sym refl = refl
+#+end_src
+
+Category theorists know this as (a case of) the *Yoneda lemma*: to know a thing, it's enough to know how it's used.
+
+Logicians know it, too. Read ~→~ as “implies”, and let ~R~ be “false”; so ~B → R~ says “not ~B~”. Then ~CPS~ takes “~A~ implies ~B~” to “not ~B~ implies not ~A~”. It's the contrapositive!
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *A function's result goes somewhere; that somewhere can be an argument.*
++ *Control flow needn't be built into a language.* Whoever has functions as arguments can make their own.
++ *~await~ and ~yield~ aren't magic.* They're the rest of the method, given to someone else to call.
+
+When continuations are taken as /the/ way to have effects, one gets a monad; and an attempt to turn those into comprehensions leaves us with a hole that we can't fill: see
+[[file:draft/continuations-as-comprehensions.org][Continuations as Comprehensions]].
