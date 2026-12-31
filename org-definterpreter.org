@@ -1,0 +1,1059 @@
+#+title: Org-aware functions, without regular expressions
+#+description: We want our Org notes in Slack, and regular expressions mangle them. So we let Org do the reading, and only say what each piece means: ten lines, and not one regexp.
+#+author: [[https://www.alhassy.com][Musa Al-hassy]]
+#+email: alhassy@gmail.com
+#+filetags: emacs lisp org
+#+draft: t
+#+property: header-args:emacs-lisp :results value verbatim :exports both :lexical t
+#+modified: 2026-12-31
+
+* The itch: our notes are in Org, our colleagues are in Slack
+:PROPERTIES:
+:CUSTOM_ID: the-itch
+:END:
+
+Every morning we write a standup note, in Org, of course:
+
+#+begin_example
+*Blocked* on [[https://ci.example.com/42][the build]]: ~src/main/Parser.java~ and/or its tests.
+#+end_example
+
+Then we paste it into Slack, where it looks dreadful. Slack has a tiny markup of its own: =*bold*= is the same as ours,
+but italics are =_so_=, code is =`so`=, and a link is =[words](address)=. So we need a function ~String → String~ that turns
+one markup into the other. How hard can it be? A regular expression for each:
+
+#+begin_src emacs-lisp
+(defun slack-by-regexp (text)
+  "Returns TEXT, of Org, as Slack would have it. Well, nearly."
+  (thread-last text
+    (replace-regexp-in-string "[~=]\\([^~=\n]+\\)[~=]" "`\\1`")                          ; code
+    (replace-regexp-in-string "/\\([^ /\n][^/\n]*?\\)/" "_\\1_")                         ; italics
+    (replace-regexp-in-string "\\[\\[\\([^]]+\\)\\]\\[\\([^]]+\\)\\]\\]" "[\\2](\\1)"))) ; links
+
+(slack-by-regexp "*Blocked* on [[https://ci.example.com/42][the build]]: ~src/main/Parser.java~ and/or its tests.")
+#+end_src
+
+#+RESULTS:
+: "*Blocked* on [the build](https:/_ci.example.com_42): `src_main_Parser.java` and/or its tests."
+
+Oh dear. The link leads nowhere, and there is no file ~src_main_Parser.java~. To a regular expression, any two slashes are
+italics: those of an address, and those of a path.
+
+I know this road, for I've walked it. My own version grew to 81 lines: it hides each link behind a placeholder, runs the
+other passes, then puts the links back. It /still/ ruins paths, which I learned while writing this article.
+
+The trouble isn't our regular expressions; it's that they see /characters/, whereas we see /code/ and /a link/. We want a
+function that is *Org-aware*.
+
+* We're in good company
+:PROPERTIES:
+:CUSTOM_ID: good-company
+:END:
+
+Org users keep bumping into this, each from their own direction:
+
++ *Slack.* In 2018, Matt Price [[https://list.orgmode.org/CAN_Dec8da+L0xFDeOJw+V9haWU7eHASrhjNYJE-NJ4nD9520fw@mail.gmail.com/][asked the Org mailing list]] for a way of “quickly copying the region or subheading to the
+  very simple Slack syntax”; and then wrote [[https://github.com/titaniumbones/ox-slack][ox-slack]].
++ *Titles.* Kaushal Modi, of ~ox-hugo~, [[https://list.orgmode.org/87o9mthw6t.fsf@nicolasgoaziou.fr/T/][needed a heading's words sans markup]]. His way was to export it to HTML, then
+  strip the tags by a regular expression: “it works but feels convoluted”.
++ *The mode line.* Matt Lundin clocked into a heading that held a link, and [[https://lists.gnu.org/r/emacs-orgmode/2018-03/msg00090.html][his mode line read]]
+  =[0:04] ([[https://en.wikipedia.org/wiki/Org-mode][Org-mode]])=.
++ *Sorting.* Juan Manuel Macías wanted list items [[https://list.orgmode.org/s5mtak$u46$1@ciao.gmane.io/][sorted by their words]], not by the =*= or =/= in front of them.
++ *Notes into posts.* A blogger wanted [[https://dev.to/mostalive/how-to-replace-an-org-mode-link-by-its-description-c70][links replaced by their words]], and found that the answers around “used regular
+  expressions or <<deleted-space>>deleted a space after the link”. That is, =see [[…][the docs]] today= became =see the docstoday=; we'll see
+  [[#that-missing-space][where that space goes]].
+
+These are all one problem: /read Org, and give each piece a meaning of our own/.
+
+** Isn't that what exporters are for?
+:PROPERTIES:
+:CUSTOM_ID: what-about-exporters
+:END:
+
+Yes! And ~ox-slack~ is one. It has no regular expressions for markup: it lets Org read the text, as we're about to, so our
+standup note passes through it unharmed, path and all. People use it daily.
+
+Its bugs are of another kind. An export back-end is rarely written from nothing: ~ox-slack~ says what Slack does differently,
+and gets the rest from GitHub's back-end, which gets it from Markdown's, which gets it from HTML's. So whatever nobody thought
+of comes out as one of its ancestors would have it:
+
+| We write        | Slack is sent                              | Whose habit is that? |
+|-----------------+--------------------------------------------+----------------------|
+| =_so_=            | =<span class="underline">so</span>=, [[https://github.com/titaniumbones/ox-slack/issues/11][issue 11]] | HTML's               |
+| =- term :: words= | =- **term:** words=, [[https://github.com/titaniumbones/ox-slack/issues/5][issue 5]]                | Markdown's           |
+| =tea[fn::hot]=    | =tea<sup><a id="fnr.1" …>1</a></sup>=        | HTML's               |
+
+So for a whole document, do write a back-end. But for a sentence on its way to the clipboard, or to the mode line, we'd like
+something lighter, with two differences:
+
++ *It speaks up.* Of a piece that nobody thought of, it says “I don't know this one”, rather than guess. Ours may have parents
+  too, but the eldest needn't have an answer for everything, as HTML's back-end does. (That's no cure-all; we'll see
+  [[#inheritance-may-surprise][how inheritance may still surprise us]].)
++ *It can give back more than a string*, such as the footnotes it met along the way.
+
+* The idea
+:PROPERTIES:
+:CUSTOM_ID: the-idea
+:END:
+
+#+begin_quote
+Org already knows how to /read/ the text. We only say what each piece /means/.
+#+end_quote
+
+Here is Org, cutting a sentence into pieces. No slashes were harmed.
+
+#+begin_src emacs-lisp
+(require 'org-element)
+
+;; my/pieces : String → Sentence
+(defun my/pieces (text)
+  "Returns the pieces of TEXT, a sentence of Org: its plain strings, bold words, links, and so on."
+  (org-element-parse-secondary-string text (org-element-restriction 'paragraph)))
+
+(mapcar #'org-element-type
+        (my/pieces "*Blocked* on [[https://ci.example.com/42][the build]]: ~src/main/Parser.java~ and/or its tests."))
+#+end_src
+
+#+RESULTS:
+: (bold plain-text link plain-text code plain-text)
+
+Something bold, plain text, a link, more text, code, and text. That's just how /we/ would read it. What remains is to say
+what each means, and that is what ~org-definterpreter~ is for.
+
+/To follow along, press =C-c C-c= on each block, from the top down. Change things! Nothing here can break./
+
+So far, all of this is built into Emacs: there's no package of ours to install yet. You can even ask Org about your own
+notes. With the cursor anywhere in an Org file, press =M-:= and enter
+
+#+begin_example
+(org-element-type (org-element-context))
+#+end_example
+
+to learn what Org takes the thing at the cursor to be: a ~link~, a ~timestamp~, an ~item~, and so on.
+
+* What kinds of pieces are there?
+:PROPERTIES:
+:CUSTOM_ID: kinds-of-pieces
+:END:
+
+Pieces hold other pieces, so a sentence is a tree. Let's have Org draw it for us! This turns a parse into a nested list,
+which =#+begin_graph= then draws.
+
+#+begin_src emacs-lisp
+(cl-defun my/draw (pieces &key (depth 0))
+  "Returns PIECES, as Org parses them, as a nested list for #+begin_graph to draw."
+  (mapconcat (lambda (piece)
+               (let ((words (cond ((stringp piece) piece)
+                                  ((org-element-property :value piece))        ; code, say
+                                  ((org-element-property :raw-link piece))     ; a link
+                                  ((org-element-property :raw-value piece))))) ; a heading
+                 (format "%s+ <<%s>> *%s*%s\n%s" (make-string (* 2 depth) ?\s) (gensym) (org-element-type piece)
+                         (if words (format " \\\\ “%s”" (string-trim words)) "")
+                         (my/draw (unless (stringp piece) (org-element-contents piece)) :depth (1+ depth)))))
+             pieces ""))
+#+end_src
+
+#+RESULTS:
+: my/draw
+
+#+begin_src elisp :results raw :wrap graph :exports both :lexical t
+(let ((gensym-counter 0))
+  (concat "+ our note\n"
+          (my/draw (my/pieces "*Blocked, /again/,* on [[https://ci.example.com/42][the ~main~ build]][fn::Ask Ada], and/or tests.")
+                   :depth 1)))
+#+end_src
+
+#+RESULTS:
+#+begin_graph
++ our note
+  + <<g0>> *bold*
+    + <<g1>> *plain-text* \\ “Blocked,”
+    + <<g2>> *italic*
+      + <<g3>> *plain-text* \\ “again”
+    + <<g4>> *plain-text* \\ “,”
+  + <<g5>> *plain-text* \\ “on”
+  + <<g6>> *link* \\ “https://ci.example.com/42”
+    + <<g7>> *plain-text* \\ “the”
+    + <<g8>> *code* \\ “main”
+    + <<g9>> *plain-text* \\ “build”
+  + <<g10>> *footnote-reference*
+    + <<g11>> *plain-text* \\ “Ask Ada”
+  + <<g12>> *plain-text* \\ “, and/or tests.”
+#+end_graph
+
+
+*Try it* with a sentence of your own: change the text, and press =C-c C-c=.
+
+The names in bold are /Org's/. An interpreter's clauses use the very names that Org's parser, ~org-element~, gives; and so do
+the exporters, and libraries such as [[https://github.com/ndwarshuis/org-ml][org-ml]]. Even ~plain-text~: it's what Org calls a mere string.
+
+#+begin_src emacs-lisp
+(org-element-type "just a string")
+#+end_src
+
+#+RESULTS:
+: plain-text
+
+** A grammar of sentences
+:PROPERTIES:
+:CUSTOM_ID: a-grammar-of-sentences
+:END:
+
+Here is every kind of piece a sentence may have, or as Org says, every /object/. We write =PIECE…= for the pieces within, which
+~(kids)~ reads; and =:key DATA= for what ~(org-element-property :key piece)~ gives.
+
+#+begin_example
+We type                    Org reads
+
+any words                  "any words"                             whose type is plain-text
+
+These hold pieces:
+  *PIECE…*                 (bold PIECE…)
+  /PIECE…/                 (italic PIECE…)
+  _PIECE…_                 (underline PIECE…)
+  +PIECE…+                 (strike-through PIECE…)
+  x_{PIECE…}  or  x_1      "x" (subscript PIECE…)
+  x^{PIECE…}  or  x^1      "x" (superscript PIECE…)
+  [[ADDRESS][PIECE…]]      (link :raw-link ADDRESS PIECE…)
+  [fn::PIECE…]             (footnote-reference PIECE…)
+  <<<PIECE…>>>             (radio-target PIECE…)
+  [cite:@KEY]              (citation (citation-reference :key KEY))
+  | PIECE… |               (table-row (table-cell PIECE…))         only in a table
+
+These hold only data:
+  ~TEXT~                   (code :value TEXT)
+  =TEXT=                   (verbatim :value TEXT)
+  https://ADDRESS          (link :raw-link "https://ADDRESS")
+  [fn:NAME]                (footnote-reference :label NAME)
+  $MATHS$  or  \(MATHS\)   (latex-fragment :value "$MATHS$")
+  \alpha                   (entity :name "alpha" :utf-8 "α")
+  <2026-12-31 Thu>         (timestamp :raw-value "<2026-12-31 Thu>")
+  <<NAME>>                 (target :value NAME)
+  \\ at a line's end       (line-break)
+  @@html:TEXT@@            (export-snippet :back-end "html" :value TEXT)
+  src_python{TEXT}         (inline-src-block :language "python" :value TEXT)
+  call_NAME(ARGS)          (inline-babel-call :call NAME :arguments ARGS)
+  {{{NAME}}}               (macro :key NAME)
+  [50%]                    (statistics-cookie :value "[50%]")
+#+end_example
+
+A link is in there twice, as it may have words or not. And links such as =red:PIECE= are links like any other, whose ~:type~
+is ~"red"~.
+
+** A grammar of documents
+:PROPERTIES:
+:CUSTOM_ID: a-grammar-of-documents
+:END:
+
+A document is a tree, too, of what Org calls /elements/. We'll need these for whole messages, later on; here are the usual
+ones.
+
+#+begin_example
+We type                    Org reads
+
+a whole document           (org-data PART…)                        its headings, and a section before them
+  * TITLE                  (headline :raw-value TITLE PART…)       with :level, :todo-keyword, :tags, …
+    PART…                  (section PART…)                         what's beneath a heading
+
+  a few lines              (paragraph PIECE…)                      here, sentences begin
+  - PART…                  (plain-list (item PART…) …)             each with :bullet, :checkbox, and :tag
+  | a | b |                (table (table-row (table-cell PIECE…) …) …)
+  # TEXT                   (comment :value TEXT)
+  : TEXT                   (fixed-width :value TEXT)
+  -----                    (horizontal-rule)
+  #+NAME: TEXT             (keyword :key NAME :value TEXT)         whose clause we name by a string, "name"
+  :NAME: … :END:           (drawer :drawer-name NAME PART…)
+  [fn:NAME] PART…          (footnote-definition :label NAME PART…)
+
+  #+begin_src LANG         (src-block :language LANG :value TEXT)
+  #+begin_example          (example-block :value TEXT)
+  #+begin_quote            (quote-block PART…)
+  #+begin_NAME             (special-block :type NAME PART…)        for any other name, such as graph
+#+end_example
+
+For all of Org's names, see the values of ~org-element-all-objects~ and ~org-element-all-elements~. We add only two of our
+own: ~t~, for anything else, and ~results~, for whatever is beneath a =#+RESULTS:= line.
+
+* Our first interpreter
+:PROPERTIES:
+:CUSTOM_ID: our-first-interpreter
+:END:
+
+An interpreter is a *table*, and so a [[tooltip:function from syntax to semantics][Org's pieces are an algebraic data type, given by the grammar above; that is, an initial F-algebra. A table says what each kind of piece means, so it makes our meanings into another algebra of the same shape. The interpreter is then the one and only homomorphism from the first to the second: a /fold/!]]. On the left, a kind of piece; on the right, what it means. We begin with the simplest: in
+Slack, plain text is itself. (Now we do need our package, ~org-special-block-extras~.)
+
+#+begin_src emacs-lisp
+(require 'org-interpret)
+
+;; slack : String → (plist :text String)
+(org-definterpreter slack ()
+  "Reads Org as Slack's markup."
+  (plain-text (s) (list :text s)))
+
+(org-interpret 'slack (my/pieces "Review and/or merge"))
+#+end_src
+
+#+RESULTS:
+: (:text "Review and/or merge")
+
+The comment is the interpreter's type, for our eyes only: from a string, it makes a plist whose ~:text~ is a string. Watch how the
+types grow: with each clause, an interpreter understands more of Org, from strings, to a ~Sentence~, which is a list of
+pieces, to a whole ~Document~.
+
+It looks like a ~cl-defun~: a name, its parameters ---none, for now--- and a docstring. Then come its clauses, each like a
+small function of its own. Read this one aloud: “a piece of /plain text/, call it ~s~, means the text ~s~.”
+
+(Syntax on one side, semantics on the other, and an interpretation between them: that is an old and lovely story. For more,
+see [[https://alhassy.com/PathCat#signatures][signatures and their algebras]], and then [[https://alhassy.com/PathCat#folds-over-paths][folds]], in /Graphs are to categories as lists are to monoids/.)
+
+A /meaning/ is a list of labelled things. There's only a ~:text~ for now, a name we made up; soon there'll be more to say
+than text, whence the labels.
+
+What if there's something bold?
+
+#+begin_src emacs-lisp
+(condition-case problem (org-interpret 'slack (my/pieces "*Blocked* on the build"))
+  (error (error-message-string problem)))
+#+end_src
+
+#+RESULTS:
+: "slack: a bold has no meaning here, as in “*Blocked*”; add a clause (bold (_) …)"
+
+A kind refusal: rather than quietly lose a word, it tells us what we've yet to decide, and even how to say it. So let's decide.
+
+* Pieces within pieces: ~(kids)~
+:PROPERTIES:
+:CUSTOM_ID: kids-is-just-recursion
+:END:
+
+Bold is whatever is inside it, between stars.
+
+#+begin_src emacs-lisp
+;; slack : List (String + Bold + Italic) → (plist :text String)
+(org-definterpreter slack ()
+  "Reads Org as Slack's markup."
+  (plain-text (s) (list :text s))
+  (bold       (_) (org-interpret-join '(:text "*") (kids) '(:text "*")))
+  (italic     (_) (org-interpret-join '(:text "_") (kids) '(:text "_"))))
+
+(org-interpret 'slack (my/pieces "*Blocked, /again/,* on the build"))
+#+end_src
+
+#+RESULTS:
+: (:text "*Blocked, _again_,* on the build")
+
+The slashes became underscores, though they were inside something bold; we never planned for that. Here's why it works.
+
+A parsed sentence is a tree: a bold piece is a node, and what's inside it are its child nodes. And ~(kids)~ is short-hand for
+“call this interpreter, recursively, on the child nodes of the current node, and join the results”. These two are the same:
+
+#+begin_example
+(bold (_) … (kids) …)
+(bold (b) … (interpret (org-element-contents b)) …)
+#+end_example
+
+(The name in parentheses is the piece itself; we write ~_~ when we don't need it.) So bold needn't know about italics. It
+asks for its kids, and italics answers for itself:
+
+#+begin_example
+*Blocked, /again/,*
+└─ bold                      ⟶  "*" beside its kids beside "*"   ⟶  "*Blocked, _again_,*"
+   ├─ "Blocked, "            ⟶  "Blocked, "
+   ├─ italic                 ⟶  "_" beside its kids beside "_"   ⟶  "_again_"
+   │  └─ "again"             ⟶  "again"
+   └─ ","                    ⟶  ","
+#+end_example
+
+Plain text has no children, so there the recursion ends.
+
+** Joining is ~concat~, with labels
+:PROPERTIES:
+:CUSTOM_ID: joining-meanings
+:END:
+
+~org-interpret-join~ is to meanings what ~concat~ is to strings. It goes label by label: strings are glued, lists are
+appended, and a label that only one of them has is kept.
+
+#+begin_src emacs-lisp
+(org-interpret-join '(:text "Fixed "  :notes ("Ask Ada"))
+                    '(:text "the build" :notes ("Twice!") :urgent ("yes")))
+#+end_src
+
+#+RESULTS:
+: (:text "Fixed the build" :notes ("Ask Ada" "Twice!") :urgent ("yes"))
+
+It knows nothing of Org: it only ever sees /meanings/. Being Org-aware is the job of our clauses.
+
+* Code, links, and our wish from the start
+:PROPERTIES:
+:CUSTOM_ID: code-and-links
+:END:
+
+Code has no kids, since Org doesn't look for markup inside it; its text is its ~:value~. Likewise, a link knows its
+address by ~:raw-link~.
+
+#+begin_src emacs-lisp
+;; slack : Sentence → (plist :text String)
+(org-definterpreter slack ()
+  "Reads Org as Slack's markup."
+  (:returns :text string)
+  (plain-text      (s) (list :text s))
+  (bold            (_) (org-interpret-join '(:text "*") (kids) '(:text "*")))
+  (italic          (_) (org-interpret-join '(:text "_") (kids) '(:text "_")))
+  (strike-through  (_) (org-interpret-join '(:text "~") (kids) '(:text "~")))
+  ((code verbatim) (c) (list :text (format "`%s`" (org-element-property :value c))))
+  (link            (l)
+    (let ((address (org-element-property :raw-link l)))
+      (if (org-element-contents l)
+          (org-interpret-join '(:text "[") (kids) (list :text (format "](%s)" address)))
+        (list :text address))))
+  (subscript       (_) (org-interpret-join '(:text "_") (kids)))
+  (superscript     (_) (org-interpret-join '(:text "^") (kids))))
+
+;; my/slack : String → String
+(defun my/slack (text)
+  "Returns TEXT, a sentence of Org, in Slack's markup."
+  (plist-get (org-interpret 'slack (my/pieces text)) :text))
+
+(my/slack "*Blocked* on [[https://ci.example.com/42][the build]]: ~src/main/Parser.java~ and/or its tests.")
+#+end_src
+
+#+RESULTS:
+: "*Blocked* on [the build](https://ci.example.com/42): `src/main/Parser.java` and/or its tests."
+
+There it is, our ~String → String~, by way of ~String → Sentence → (plist :text String)~: the address, the path, and the humble “and/or” all survive. The table is
+short, and has not one regular expression.
+
+(Now that we're sure of what it returns, we say so to Lisp as well, by ~:returns~; more on that [[#types-that-are-checked][below]].)
+
+Why the subscripts? Since Org reads =snake_case= as a “snake” with a “case” beneath it! Slack has no such thing, and we
+programmers rarely mean it; so we show the underscore as it was typed.
+
+#+begin_src emacs-lisp
+(my/slack "Renamed snake_case to /kebab-case/, at 2^10 places")
+#+end_src
+
+#+RESULTS:
+: "Renamed snake_case to _kebab-case_, at 2^10 places"
+
+*Try it:* give it something underlined, =_so_=. It refuses! Slack has no underlining, so what would /you/ have it mean?
+
+* Some things have no place in the sentence: footnotes
+:PROPERTIES:
+:CUSTOM_ID: up
+:END:
+
+Slack has no footnotes. Left mid-sentence, a note is clutter; dropped, it's a loss. We'd like it /after/ the message.
+
+So a footnote's meaning isn't text at all: it is a note, for whoever is reading. We put it in a list, under a label of its
+own. As for the rest of the table, we're happy with it, so we /inherit/ it.
+
+#+begin_src emacs-lisp
+;; slack-with-notes : Sentence → (plist :text String :notes (List String))
+(org-definterpreter slack-with-notes ()
+  "Reads Org as Slack's markup, its footnotes gathered as :notes."
+  (:inherits slack)
+  (:returns :notes list)
+  (footnote-reference (_) (list :notes (list (plist-get (kids) :text)))))
+
+(org-interpret 'slack-with-notes (my/pieces "*Fixed /the build[fn::Thanks to Ada!]/ today*, at last[fn::It was a typo.]"))
+#+end_src
+
+#+RESULTS:
+: (:text "*Fixed _the build_ today*, at last" :notes ("Thanks to Ada!" "It was a typo."))
+
+We wrote no code to /collect/ the notes, yet there they are. Follow the first of them, from the innermost piece outwards:
+
+#+begin_example
+whole sentence   (:text "*Fixed _the build_ today*, at last"  :notes ("Thanks to Ada!" "It was a typo."))
+   ↑ bold        (:text "*Fixed _the build_ today*"           :notes ("Thanks to Ada!"))
+   ↑ italic      (:text "_the build_"                         :notes ("Thanks to Ada!"))
+   ↑ footnote    (                                            :notes ("Thanks to Ada!"))
+#+end_example
+
+The words gain neighbours at each step, so they keep their /place/ in the sentence. The note rides along untouched, past
+italics and bold, whose clauses never heard of notes. We say that *text stays put, and lists move up*.
+
+One caution: a clause passes along only what it returns. Were bold to be ~(list :text (concat "*" (plist-get (kids) :text) "*"))~,
+any note inside it would be lost. Joining to all of ~(kids)~ is what keeps them.
+
+Our finishing touch shows the notes beneath the message, by Slack's =>= for quotes.
+
+#+begin_src emacs-lisp
+;; my/slack-show : (plist :text String :notes (List String)) → String
+(defun my/slack-show (meaning)
+  "Returns the Slack message that MEANING says, its notes quoted beneath."
+  (concat (string-trim (plist-get meaning :text))
+          (mapconcat (lambda (note) (concat "\n> " note)) (plist-get meaning :notes) "")))
+
+(my/slack-show (org-interpret 'slack-with-notes (my/pieces "*Fixed* the build[fn::Thanks to *Ada*!] today")))
+#+end_src
+
+#+RESULTS:
+: "*Fixed* the build today
+: > Thanks to *Ada*!"
+
+* What is a “meaning”, exactly?
+:PROPERTIES:
+:CUSTOM_ID: meanings
+:END:
+
+*Is it some new type?* No. It's a plain property list, the ~(:key value …)~ of everyday Lisp. We build one with ~list~, and
+read it with ~plist-get~. There are no constructors to learn, and nothing to declare.
+
+*Is it what ~org-element~ gives us?* No, that's what goes /in/. There are three things about, and it's worth telling them
+apart. Here is the first, a piece, as Org's parser ~org-element~ hands it over:
+
+#+begin_src emacs-lisp
+(let ((piece (car (my/pieces "*Fixed* the build"))))
+  (list :type     (org-element-type piece)
+        :spaces   (org-element-property :post-blank piece)
+        :children (mapcar #'substring-no-properties (org-element-contents piece))))
+#+end_src
+
+#+RESULTS:
+: (:type bold :spaces 1 :children ("Fixed"))
+
+It's a node of a tree: it has a type, properties, and children; and it's all about /Org/. The second is its meaning, which is
+all about /us/:
+
+#+begin_src emacs-lisp
+(org-interpret 'slack (car (my/pieces "*Fixed* the build")))
+#+end_src
+
+#+RESULTS:
+: (:text "*Fixed* ")
+
+And the third is what we finally make of that meaning, such as the string that ~my/slack-show~ returns.
+
+| What               | Who makes it               | What it looks like                    |
+|--------------------+----------------------------+---------------------------------------|
+| a piece            | Org, by ~org-element~        | ~(bold (…properties…) "Fixed")~         |
+| its meaning        | our interpreter            | ~(:text "*Fixed* " :notes (…))~         |
+| the final result   | our finishing touch        | whatever we like; often, a string     |
+
+*And ~om.el~?* That package, nowadays called ~org-ml~, is a fine functional library for the /first/ row: it builds, queries, and
+transforms Org's trees. Reach for it to turn Org into other Org. We're leaving Org, so we only read its trees.
+
+** No label is special
+:PROPERTIES:
+:CUSTOM_ID: which-names-are-special
+:END:
+
+We made up ~:text~ and ~:notes~. Call them ~:words~ and ~:asides~, everywhere, and all works as before. How a label joins
+depends on its /value/, not on its name:
+
+| Its value is …              | so, side by side, they are … | By way of example             |
+|-----------------------------+------------------------------+-------------------------------|
+| a string                    | glued                        | ~:text~, the words              |
+| a list                      | appended                     | ~:notes~, the footnotes         |
+| anything else, such as ~t~    | the latest one               | ~:urgent t~, a flag             |
+
+And ~nil~, the empty meaning, says nothing: joined to another, it changes nothing.
+
+** Types that are checked
+:PROPERTIES:
+:CUSTOM_ID: types-that-are-checked
+:END:
+
+If the names are ours, who catches our slips? The easiest one to make is to forget that a clause returns a /meaning/, and
+return a mere string:
+
+#+begin_src emacs-lisp
+;; We'd meant (list :text s).
+(org-definterpreter slip ()
+  "Reads Org, or would."
+  (plain-text (s) s))
+
+(condition-case problem (org-interpret 'slip (my/pieces "tea"))
+  (error (error-message-string problem)))
+#+end_src
+
+#+RESULTS:
+: "slip: the meaning of a plain text, as in “tea”, is \"tea\", yet ought to be a plist, such as (:text \"…\")"
+
+That is always caught. For the rest, a comment such as ~Sentence → (plist :text String)~ helps us, but Lisp ignores it. So
+we tell Lisp, too, by a clause ~(:returns :text string)~. Now a misspelt label is caught, and so is a value of the wrong kind:
+
+#+begin_src emacs-lisp
+(org-definterpreter misspelt ()
+  "Reads bold, with a slip of the fingers."
+  (:inherits slack)
+  (bold (_) (list :txt "tea")))
+
+(org-definterpreter mistyped ()
+  "Reads a footnote as a string, yet notes are a list."
+  (:inherits slack-with-notes)
+  (footnote-reference (_) (list :notes "tea")))
+
+(mapcar (lambda (name) (condition-case problem (org-interpret name (my/pieces "*Green* tea[fn::hot]"))
+                         (error (error-message-string problem))))
+        '(misspelt mistyped))
+#+end_src
+
+#+RESULTS:
+: ("misspelt: the meaning of a bold, as in “*Green*”, has an unknown key, :txt; misspelt returns (:text string)" "mistyped: the meaning of a footnote reference, as in “[fn::hot]”, has as its :notes \"tea\", which is no list; mistyped returns (:notes list :text string)")
+
+Whoever inherits ~slack~ returns what it does; if they've more to say, as ~slack-with-notes~ had, they declare just that. The
+types are those of ~cl-typep~: ~string~, ~list~, ~integer~, ~(member t)~ for a flag, and so on. And ~nil~ is always fine, as it says
+nothing.
+
+What of the input's type? There's no need to declare it: the clauses themselves say which pieces are understood, and any
+other is an error.
+
+** That missing space
+:PROPERTIES:
+:CUSTOM_ID: that-missing-space
+:END:
+
+Why did those answers [[deleted-space][delete a space after the link]]? Look at ~:spaces~ above. Org keeps the space after =*Fixed*= in
+neither the bold piece nor the text that follows; it merely notes that one is there. Forget it, and you get
+=*Fixed*the build=. An interpreter never forgets: it puts the spaces back, as part of the text.
+
+* A sibling, for nearly free: GitHub
+:PROPERTIES:
+:CUSTOM_ID: github
+:END:
+
+The same note should go on the pull request. GitHub's Markdown is Slack's, except that bold and strike-through double their
+markers. So that is all we say:
+
+#+begin_src emacs-lisp
+;; github : Sentence → (plist :text String :notes (List String))
+(org-definterpreter github ()
+  "Reads Org as GitHub's markup, which is nearly Slack's."
+  (:inherits slack-with-notes)
+  (bold           (_) (org-interpret-join '(:text "**") (kids) '(:text "**")))
+  (strike-through (_) (org-interpret-join '(:text "~~") (kids) '(:text "~~"))))
+
+(org-interpret 'github (my/pieces "/Really *fixed*/ the ~build~[fn::Thanks to *Ada*!]"))
+#+end_src
+
+#+RESULTS:
+: (:text "_Really **fixed**_ the `build`" :notes ("Thanks to **Ada**!"))
+
+Look at Ada: the footnote's clause is Slack's, yet she is bold as GitHub would have it. A clause's ~(kids)~ are always read
+by the interpreter we /called/, not the one that the clause came from.
+
+** Inheritance may surprise us, too
+:PROPERTIES:
+:CUSTOM_ID: inheritance-may-surprise
+:END:
+
+Didn't we chide ~ox-slack~ for just this, taking on its ancestors' habits? Indeed, and we've now done the same: GitHub /has/
+footnotes, written =[^1]=, yet our ~github~ gathers them as notes, for that is Slack's habit. Nobody warned us.
+
+So let's be precise about what we gain. There are two ways to forget a piece:
+
+| Forgotten by …                        | An export back-end                    | An interpreter               |
+|---------------------------------------+---------------------------------------+------------------------------|
+| everyone, from us to our eldest parent | rarely happens: HTML's knows them all | an error, naming the piece   |
+| us, but not a parent                  | the parent's answer, silently         | the parent's answer, silently |
+
+Only the first is caught, and only if no table in the line has a ~t~ clause, which answers for everything. When it is, the
+error names everyone who was asked:
+
+#+begin_src emacs-lisp
+(condition-case problem (org-interpret 'github (my/pieces "It's _so_ good"))
+  (error (error-message-string problem)))
+#+end_src
+
+#+RESULTS:
+: "github: an underline has no meaning here, as in “_so_”, nor in slack-with-notes or slack, which it inherits; add a clause (underline (_) …)"
+
+The second is simply what inheriting /means/, so it's no error. But we can ask who answers for what:
+
+#+begin_src emacs-lisp
+(org-interpreter-clauses 'github)
+#+end_src
+
+#+RESULTS:
+: ((github bold strike-through) (slack-with-notes footnote-reference) (slack plain-text italic code verbatim link subscript superscript))
+
+There it is, in the second row: our footnotes are Slack's. A glance at this, whenever we inherit, would have told us.
+
+Hence some advice: inherit from a close relative, keep the line short, and use ~t~ only when
+“anything else” truly has one meaning, as in the table we're about to write.
+
+* Good company, revisited: just the words
+:PROPERTIES:
+:CUSTOM_ID: just-the-words
+:END:
+
+The title, the mode line, and the sorted list all want the same thing: just the words. The type ~t~ means “anything else”, so
+this is a short table.
+
+#+begin_src emacs-lisp
+;; words : Sentence → (plist :text String)
+(org-definterpreter words ()
+  "Reads Org as its words alone."
+  (plain-text         (s) (list :text s))
+  ((code verbatim)    (c) (list :text (org-element-property :value c)))
+  (footnote-reference (_) nil)
+  (subscript          (_) (org-interpret-join '(:text "_") (kids)))
+  (superscript        (_) (org-interpret-join '(:text "^") (kids)))
+  (t                  (_) (kids)))
+
+;; my/words : String → String
+(defun my/words (text)
+  "Returns the words of TEXT, a sentence of Org, sans its markup."
+  (plist-get (org-interpret 'words (my/pieces text)) :text))
+#+end_src
+
+#+RESULTS:
+: my/words
+
+(A footnote means ~nil~, nothing; and as it never asks for its ~(kids)~, they're never read.) Let's try it on the very
+examples from those threads:
+
+#+begin_src emacs-lisp
+(list
+ ;; Kaushal Modi: ‘export something like this as "abc def ghi jkl mno pqr"’.
+ (my/words "*abc* /def/ =ghi= ~jkl~ +mno+ _pqr_")
+ ;; Matt Lundin's mode line.
+ (my/words "[[https://en.wikipedia.org/wiki/Org-mode][Org-mode]]")
+ ;; Maxim Nikulin, on sorting: ‘I expect "A wrapping link emphasis"’. (His address was a trickier one; see below.)
+ (my/words "A /wrapping [[https://orgmode.org][link]] emphasis/")
+ ;; Sorting by words, not by markers.
+ (sort (list "~cherry~" "/banana/" "apple") (lambda (x y) (string< (my/words x) (my/words y)))))
+#+end_src
+
+#+RESULTS:
+: ("abc def ghi jkl mno pqr" "Org-mode" "A wrapping link emphasis" ("apple" "/banana/" "~cherry~"))
+
+(Nikulin's own address was =https://orgmode.org/?a=b=, within italics; and there Org itself ends the italics at the =/= before
+the =?=. We read just what Org reads, for better or worse.)
+
+For the mode line, Org even has a place to put it:
+
+#+begin_example
+(setq org-clock-heading-function (lambda () (my/words (org-get-heading t t t t))))
+#+end_example
+
+*Try it:* a link sans a description, =[[https://orgmode.org]]=, has no kids, so its meaning is empty. Teach ~words~ better.
+
+* Whole messages: lists, and telling the kids
+:PROPERTIES:
+:CUSTOM_ID: down
+:END:
+
+A real standup has lists, nested ones, with things ticked off. When we paste a list, Slack shows it as typed; so let's draw
+it ourselves, with an indentation and a bullet for each depth.
+
+But how does an item know how deep it is? It can't tell by looking at itself; it must be /told/, by whatever is above.
+In a plain recursive function, we'd have a parameter for that:
+
+#+begin_example
+(cl-defun draw (item &key (depth 0))
+  … (draw nested-item :depth (1+ depth)) …)
+#+end_example
+
+And that's how it's done here, too. The list after an interpreter's name is a ~cl-defun~'s, bar that all of its parameters
+are keywords; and every clause may use them.
+
+#+begin_src emacs-lisp
+;; slack-message : Document → (depth : ℕ) → (plist :text String :notes (List String))
+(org-definterpreter slack-message (&key (depth 0))
+  "Reads paragraphs, nested lists, and tables of Org as a Slack message."
+  (:inherits slack-with-notes)
+  ((org-data section plain-list) (_) (kids))
+  (paragraph (p) (org-interpret-join (interpret (my/pieces (org-interpret-raw p))) '(:text "\n")))
+  (table     (o) (list :text (format "```\n%s\n```\n" (org-interpret-raw o))))
+  (item (i)
+    (let ((bullet (pcase (org-element-property :checkbox i) ('on "✅ ") ('off "⬜ ") (_ "• ")))
+          (words  (replace-regexp-in-string "\\` *\\[[ X-]\\]" "" (item-text))))
+      (org-interpret-join
+       (list :text (concat (make-string (* 4 depth) ?\s) bullet))
+       (interpret (my/pieces (string-trim words)))
+       '(:text "\n")
+       (interpret (item-body) :depth (1+ depth))))))
+
+;; my/slack-message : String → String
+(defun my/slack-message (text)
+  "Returns TEXT, of Org, as a Slack message."
+  (my/slack-show (org-interpret-org 'slack-message text)))
+
+(my/slack-message "
+*Today*, in /no/ order:
++ [X] Fix ~src/main/Parser.java~[fn::Thanks to *Ada*!]
+  - its tests, too
++ [ ] Review [[https://example.com/7][Bob's patch]]
+
+| Build | Minutes |
+| old   |      12 |
+| new   |       3 |")
+#+end_src
+
+#+RESULTS:
+#+begin_example
+"*Today*, in _no_ order:
+✅ Fix `src/main/Parser.java`
+    • its tests, too
+⬜ Review [Bob's patch](https://example.com/7)
+```
+| Build | Minutes |
+| old   |      12 |
+| new   |       3 |
+```
+> Thanks to *Ada*!"
+#+end_example
+(Fine, there /is/ one regular expression: ~item-text~ is an item's words as typed, so with its checkbox.)
+
+Slowly, now:
+
++ ~org-interpret-org~ reads a whole document, whereas ~org-interpret~ reads pieces. A document comes in paragraphs and
+  lists, whose sentences we cut up ourselves, by ~my/pieces~.
++ ~(item-text)~ is an item's own words, and ~(item-body)~ is whatever is nested beneath them.
++ ~(interpret (item-body) :depth (1+ depth))~ says “read what's beneath, and /tell it/ that it's one deeper”.
++ ~depth~ is then what we were told. At the top nobody told us anything, so it's the default, 0.
+
+So how did a table and a paragraph join up? Neither knows about the other, nor does ~org-interpret-join~ know about them.
+Each clause said what its piece means, as ~:text~; and /those/ were joined.
+
+** Is it a list, or a heading?
+:PROPERTIES:
+:CUSTOM_ID: list-or-heading
+:END:
+
+Some of us write our lists with stars. Does our message survive that?
+
+#+begin_src emacs-lisp
+(my/slack-message "Today:
+ * [X] Fix the /build/
+   * its tests, too
+ * [ ] Write to *Ada*")
+#+end_src
+
+#+RESULTS:
+: "Today:
+: ✅ Fix the _build_
+:     • its tests, too
+: ⬜ Write to *Ada*"
+
+It does, and we didn't lift a finger. Yet a star also begins a heading! What if we forget to indent them?
+
+#+begin_src emacs-lisp
+(condition-case problem (my/slack-message "* Fix the /build/\n* Write to *Ada*")
+  (error (error-message-string problem)))
+#+end_src
+
+#+RESULTS:
+: "slack-message: a headline has no meaning here, as in “* Fix the /build/”, nor in slack-with-notes or slack, which it inherits; add a clause (headline (_) …)"
+
+Our interpreter didn't work out which is which; it can't even see the stars. *Org did*, before our interpreter was asked. Org's
+rules, for a line that starts with a star, are:
+
+| The line           | What Org makes of it | Why                                            |
+|--------------------+----------------------+------------------------------------------------|
+| =* Fix the build=    | a ~headline~           | a star at the margin, then a space             |
+| = * Fix the build=   | an ~item~ of a list    | the star is indented, so it's a bullet, as =+= is |
+| =*Fix* the build=    | a ~paragraph~, with ~bold~ | no space after the star                        |
+
+So here are two notes, a mere space apart, as Org hands them to us:
+
+#+begin_src elisp :results raw :wrap graph :exports both :lexical t
+(defun my/document (text)
+  "Returns the parts of TEXT, a document of Org, down to the pieces of its sentences."
+  (with-temp-buffer
+    (delay-mode-hooks (org-mode))
+    (insert text)
+    (org-element-contents (org-element-parse-buffer))))
+
+(let ((gensym-counter 0))
+  (concat "+ Indented stars\n"
+          (my/draw (my/document " * Fix the build\n * Write to *Ada*") :depth 1)
+          "+ Stars at the margin\n"
+          (my/draw (my/document "* Fix the build\n* Write to *Ada*") :depth 1)))
+#+end_src
+
+#+RESULTS:
+#+begin_graph
++ Indented stars
+  + <<g0>> *section*
+    + <<g1>> *plain-list*
+      + <<g2>> *item*
+        + <<g3>> *paragraph*
+          + <<g4>> *plain-text* \\ “Fix the build”
+      + <<g5>> *item*
+        + <<g6>> *paragraph*
+          + <<g7>> *plain-text* \\ “Write to”
+          + <<g8>> *bold*
+            + <<g9>> *plain-text* \\ “Ada”
++ Stars at the margin
+  + <<g10>> *headline* \\ “Fix the build”
+  + <<g11>> *headline* \\ “Write to *Ada*”
+#+end_graph
+
+
+By the time a clause runs, =+=, =-=, and an indented =*= are all just ~item~; that's why one clause was enough. (Should we care, an
+item's bullet, as typed, is its ~:bullet~.) And a heading is a ~headline~, for which we've no clause yet; hence the refusal. If
+your team writes its notes as headings, [[#a-few-to-play-with][the first exercise]] is for you.
+
+** How far does telling carry?
+:PROPERTIES:
+:CUSTOM_ID: how-far-does-telling-carry
+:END:
+
+Say that every task should mention whom it's waiting on, and what the whole effort is.
+
+#+begin_src emacs-lisp
+;; waiting : Document → (parent effort : String) → (plist :tasks (List Task))
+(org-definterpreter waiting (&key parent effort)
+  "Reads nested items as :tasks, each (TASK :for PARENT :within EFFORT)."
+  (:inherits org-outline)
+  (plain-list (_) (kids))
+  (item (_)
+    (let ((me (string-trim (item-text))))
+      (org-interpret-join
+       (list :tasks (list (list me :for parent :within effort)))
+       (interpret (item-body) :parent me :effort (or effort me))))))
+
+(org-interpret-org 'waiting "
++ Release
+  - Tests
+    + Parser
+  - Docs
++ Holiday")
+#+end_src
+
+#+RESULTS:
+: (:tasks (("Release" :for nil :within nil) ("Tests" :for "Release" :within "Release") ("Parser" :for "Tests" :within "Release") ("Docs" :for "Release" :within "Release") ("Holiday" :for nil :within nil)))
+
++ *It carries on down.* Between =Release= and =Tests= sits a list, whose clause says just ~(kids)~; yet what =Release= told
+  reaches =Tests= through it. This is the one difference from ~cl-defun~: an argument not mentioned isn't forgotten, but
+  passed along.
++ *The nearest voice wins.* =Release= and =Tests= both spoke of a ~:parent~, and =Parser= hears =Tests=. But =Docs=, which
+  isn't beneath =Tests=, still hears =Release=.
++ *It never goes sideways or up.* =Holiday= is beside =Release=, not beneath it, so it was told nothing: ~nil~. As it should be.
+
+In all else, it's as we'd expect of a ~cl-defun~: there are defaults, which may use the parameters before them; and a slip of
+the fingers is caught, rather than quietly ignored:
+
+#+begin_src emacs-lisp
+(condition-case problem (org-interpret-org 'waiting "+ Release" :efort "Q1")
+  (error (error-message-string problem)))
+#+end_src
+
+#+RESULTS:
+: "waiting: keyword argument :efort not one of (:parent :effort)"
+
+(As that shows, we may also hand it arguments from the outside. And ~:inherits org-outline~ handles the dull parts of a document, such as comments and drawers.)
+
+* Up, down, and staying put
+:PROPERTIES:
+:CUSTOM_ID: up-and-down
+:END:
+
+/Up/ is towards the whole document; /down/ is towards the innermost words. We've now seen the only two ways for a clause to
+talk to the rest of the tree: what it /returns/ goes up, to the clause that asked for its ~(kids)~; and what it /tells/ goes
+down, to the parameters of those beneath. It's just a function's result, and its arguments.
+
+| We're thinking …                            | So use                              | In our Slack message |
+|---------------------------------------------+-------------------------------------+----------------------|
+| “This belongs right here, in the sentence.” | a string, ~(list :text "…")~        | the words            |
+| “Someone above should collect these.”       | a list, ~(list :notes (list …))~    | the footnotes        |
+| “Those beneath me need to know this.”       | telling, ~(interpret … :depth 1)~   | the indentation      |
+
+* Taking it home
+:PROPERTIES:
+:CUSTOM_ID: taking-it-home
+:END:
+
+A command, for our =init.el=. Select some Org, call it, and paste into Slack; then =⌘ Shift F= there applies the markup.
+
+#+begin_src emacs-lisp
+(defun my/copy-region-as-slack (beg end)
+  "Copies the Org between BEG and END as a Slack message."
+  (interactive "r")
+  (kill-new (my/slack-message (buffer-substring-no-properties beg end)))
+  (message "Copied! In Slack, press “⌘ Shift F” to apply the markup."))
+#+end_src
+
+#+RESULTS:
+: my/copy-region-as-slack
+
+*Try it:* select the standup note below, then =M-x my/copy-region-as-slack=, and =C-y= somewhere to see it.
+
+#+begin_quote
+Good morning! /Yesterday/:
++ [X] Merged the ~read/write~ patch[fn::And there was much rejoicing.]
++ [ ] Wrote to [[https://example.com/ada][Ada]]
+#+end_quote
+
+* A block of our own
+:PROPERTIES:
+:CUSTOM_ID: a-block-of-our-own
+:END:
+
+One last step. Say our team keeps a runbook, in Org, which has messages to post when something breaks. We'd write them in
+Org, and have the web page show what to paste. That is a block of our own, by ~org-defblock~. Give it the same name as an
+interpreter, ask for its ~meaning~, and its contents arrive already read:
+
+#+begin_src emacs-lisp
+(org-defblock slack-message (&context meaning)
+  "Show the contents as a Slack message, ready to be copied."
+  (format "<pre>%s</pre>" (org-html-encode-plain-text (my/slack-show meaning))))
+
+(string-trim (org-export-string-as "
+,#+begin_slack-message
+*Builds are down*[fn::We'll post here every 30 minutes.]
++ Please /don't/ merge
++ Follow along at [[https://status.example.com][the status page]]
+,#+end_slack-message" 'html t))
+#+end_src
+
+#+RESULTS:
+: "<pre>*Builds are down*
+: • Please _don't_ merge
+: • Follow along at [the status page](https://status.example.com)
+: &gt; We'll post here every 30 minutes.</pre>"
+
+How did the block get its meaning? No magic: a block is offered a few things, after its ~&context~, and gets those it asks
+for by name. There's ~raw-contents~, which is what we typed; ~contents~, which Org exports as it always does; and
+~meaning~, which is no more than
+
+#+begin_example
+(org-interpret-org 'slack-message raw-contents)
+#+end_example
+
+with the block's own name. So interpreter and block know nothing of each other but a name; and if we never ask for
+~meaning~, no interpreter is needed.
+
+And this is just how =#+begin_tree= is made, which draws proofs from nested lists: an item is a proof step, and what's nested
+beneath are its premises. Have a look at its table, by =M-x find-library org-proof-block=; it should now read like a
+friend's handwriting.
+
+* All of it, on one card
+:PROPERTIES:
+:CUSTOM_ID: on-one-card
+:END:
+
+| We write                             | and it means                                                     |
+|--------------------------------------+------------------------------------------------------------------|
+| ~(org-definterpreter N (&key (d 0)) …)~ | As ~cl-defun~: every clause sees ~d~, which is 0 unless we're told      |
+| ~(bold (_) …)~                       | What a bold piece means                                          |
+| ~((code verbatim) (c) …)~            | One clause for both                                              |
+| ~(t (_) …)~                          | What anything else means                                         |
+| ~("due" (day) …)~                    | What a line =#+due: DAY= means                                     |
+| ~(:returns :text string)~            | A meaning's labels, and their types; any other is an error      |
+| ~(:inherits slack)~                  | For the rest, do as ~slack~ does                                   |
+| ~(kids)~                             | Recursion: the joined meaning of our child nodes                 |
+| ~(org-interpret-join M N)~           | Two meanings as one: strings glued, lists appended               |
+| ~(interpret X :depth 1)~, ~(kids :depth 1)~ | The meaning of ~X~, or of our kids, with ~depth~ as 1              |
+| ~(item-text)~, ~(item-body)~         | An item's own words; what's beneath them                         |
+| ~(payload 'table)~                   | The table right after us, which is then ours                     |
+| ~(payloads 'table)~                  | All the tables right after us                                    |
+| ~(inherited)~                        | What our parent would have said                                  |
+
+* A few to play with
+:PROPERTIES:
+:CUSTOM_ID: a-few-to-play-with
+:END:
+
+1. *Headings.* Let a heading be a bold line of its own. /Hint:/ in ~slack-message~, a ~headline~ piece ~h~ has its text at
+   ~(org-element-property :raw-value h)~.
+2. *Links, gathered.* Let each link show only its words, and have the addresses follow the message. Is that something
+   going up, or coming down? (A new label needs a new ~:returns~.)
+3. *Slack's API.* A bot must write links as =<address|words>=. Make a ~slack-bot~, which inherits all else.
+4. *How long is it?* Write ~my/word-count~, which counts neither markup, nor addresses, nor footnotes. /Hint:/ we have most
+   of it already.
