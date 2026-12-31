@@ -1,0 +1,399 @@
+#+title: Vue.js \\ Cheat Sheet
+#+author: Musa Al-hassy
+#+date: March 23, 2022
+#+modified: 2026-12-31
+#+filetags: vue javascript html cheat-sheet
+#+description: A reference for the accessible JavaScript framework that gives HTML variables, conditionals, loops, and components;
+#+description: by way of tiny, self-contained apps to paste into a file and open in a browser.
+
+Raw HTML just displays things. [[https://vuejs.org][Vue.js]] gives it a /dynamic/ layer: parts of the page are shown according to, say, input
+boxes and variables, which raw HTML does not have.
+
+Unless we say otherwise, each app below is a whole program: paste it into a file, say ~app.html~, and open that in a browser.
+There's nothing to install. HTML is so permissive that most of them omit the ~<html>~ and ~<body>~ tags.
+
+* Hello World!
+:PROPERTIES:
+:CUSTOM_ID: hello-world
+:END:
+
+/An example is worth a thousand words!/
+
+#+begin_src html
+<html>
+  <!-- ⟨0⟩ Actually load Vue.js -->
+  <script src="https://unpkg.com/vue@3"></script>
+  <body>
+    <div id="hello">  <!-- ⟨1⟩ Vue.js is active for this div; see ⟨4⟩ -->
+
+      <!-- ⟨2⟩ The *value* of this text box is named “yourName” -->
+      <input v-model="yourName" placeholder="Enter a name here">
+
+      <!-- ⟨3⟩ Actually use the “yourName” value here, *whenever* it is updated! -->
+      <h1>Hello {{ yourName.toUpperCase() }}!</h1>
+    </div>
+
+    <!-- ⟨4⟩ Set up the associated model for “#hello” -->
+    <script>
+      let myApp = Vue.createApp({
+        data() { return { yourName: 'Jason' } }
+      }).mount('#hello')
+
+      // Here, we can perform complex logic (JS code) on “myApp.yourName”.
+      // Vue.js automatically keeps the HTML view and the JS model in sync.
+      myApp.yourName = 'Jasim'
+    </script>
+  </body>
+</html>
+#+end_src
+
+This is a /self-contained/, *interactive* program: whenever the input box's value changes, so does the greeting “Hello …!”.
+
++ Bindings like ~{{ this }}~ are known as /mustache/ tags. They tell Vue.js to evaluate an [[https://vuejs.org/guide/essentials/template-syntax.html#using-javascript-expressions][expression]], and to insert the result
+  in their place; not once, but whenever that result changes.
++ Vue.js is /reactive/: open the browser's console, evaluate ~myApp.yourName = 'Bob'~, and the page changes!
++ A page may have multiple Vue.js apps; the ~id~ says which HTML element views which app.
+
+/Exercise!/ Using ~<input type="number" …>~, make a super simple page with two input boxes for numbers, and a header that shows
+their sum whenever a user changes them. (/Hint!/ ~Number(x)~ converts a string ~x~ to a number.)
+
+* HTML becomes a language, with variables and control flow
+:PROPERTIES:
+:CUSTOM_ID: html-becomes-a-language-with-variables-and-control-flow
+:END:
+
+Vue.js enhances HTML with variables, arrays, objects, loops, and conditionals; using JavaScript's usual ~&&, ||, ==~, and such for
+Booleans. In general, ~v-𝒳="…"~ takes any JavaScript expression within its quotes.
+
+#+begin_src html
+<script src="https://unpkg.com/vue@3"></script>
+
+<div id="app">
+
+  <!-- VARIABLES: Keeping count. Definitions are in “data” and “methods”, below. -->
+  <button v-on:click="increment"> Increment </button> Count: {{ count }}
+
+  <!-- Several actions, inline. “v-on:𝒳” may be abbreviated to “@𝒳”. -->
+  <label> <input type="checkbox" v-model="isItOn" @click="count += 40, age += 2"> {{ isItOn }} </label>
+
+  <!-- ARRAYS & OBJECTS: A search box, by name -->
+  <br> Search: <input v-model="query" placeholder="Search by name">
+  <br> Results: {{ people.filter(p => p.name.includes(query.toLowerCase())) }}
+
+  <!-- LOOPING: No more hardcoded lists! We get one <li> for each person. -->
+  <ul>
+    <li v-for="p in people"> {{ p.name + ' is ' + p.age + ' years old!' }} </li>
+  </ul>
+
+  <!-- CONDITIONALS -->
+  <input type="number" v-model="age" placeholder="Your age">
+  <!-- “Hello” is shown whenever ‘age’ is truthy; i.e., non-zero. -->
+  <p v-if="age"> Hello! </p>
+  <!-- This input box shows only if ‘age’ has value 12. -->
+  <input type="text" v-if="age == 12" placeholder="Your name?">
+</div>
+
+<script>
+  Vue.createApp({
+    data() {
+      return { count: 0, isItOn: false, query: '', age: 0,
+               people: [ { name: 'kathy', age: 32 }
+                       , { name: 'bob',   age: 12 }
+                       , { name: 'jasim', age: 114 } ] }
+    },
+    methods: { increment() { this.count++ } }
+  }).mount('#app')
+</script>
+#+end_src
+
++ Events :: ~v-on~ attaches event listeners; above, a variable increases with each click.
++ Methods :: A mustache holds a single expression. For anything longer, such as a loop, write a function in ~methods~, and call
+  /that/ in the mustache.
++ Loops :: ~v-for~ /optionally/ has a second argument, ~(p, index) in people~, for the loop's index. It [[https://vuejs.org/guide/essentials/list.html#v-for][can also]] destructure
+  its argument, and loop over ranges or an object's key-value pairs.
++ Conditionals :: When the condition of ~v-if~ is falsy, the element is taken out of the DOM; whereas ~v-show~ [[https://vuejs.org/guide/essentials/conditional.html#v-if-vs-v-show][merely hides it]].
+  There are also ~v-else~ and ~v-else-if~.
+
+* A TODO app, in about 30 lines
+:PROPERTIES:
+:CUSTOM_ID: a-todo-app-in-about-30-lines
+:END:
+
+Let's put it all together.
+
+#+begin_src html
+<script src="https://unpkg.com/vue@3"></script>
+
+<div id="todo-app">
+  <input placeholder="Enter a new TODO item and press ENTER" size="40"
+         v-model="newTodo" @keyup.enter="addTodo">
+  <ul>
+    <li v-for="(todo, index) in todos">
+      {{ todo }} <button @click="todos.splice(index, 1)">X</button>
+    </li>
+  </ul>
+  <!-- Always refers to whatever is CURRENTLY the first item. -->
+  <a v-if="todos.length" :href="'https://www.google.com/search?q=' + todos[0]">I'm feeling lucky!</a>
+</div>
+
+<script>
+  Vue.createApp({
+    data() { return { newTodo: '', todos: ['Add some todos'] } },
+    methods: {
+      addTodo() {
+        const text = this.newTodo.trim()
+        if (text) {
+          this.todos.push(text)
+          this.newTodo = ''
+        }
+      }
+    }
+  }).mount('#todo-app')
+</script>
+#+end_src
+
+Just as ~{{ mustaches }}~ evaluate JavaScript within content, ~:𝒳~ evaluates it within *attributes*. That is, ~<a href="{{ expr }}">~
+does /not/ evaluate ~expr~; for that, we write ~<a v-bind:href="expr">~, or ~<a :href="expr">~ for short. By way of example, these two
+are the same:
+#+begin_src html
+<input :placeholder="'Hello ' + prompt">
+<input :placeholder="`Hello ${prompt}`">
+#+end_src
+
+/Exercise!/ Get a GitHub username from the user, and show a link to that person's page.
+
+* Class bindings
+:PROPERTIES:
+:CUSTOM_ID: class-bindings
+:END:
+
+#+begin_src html
+<script src="https://unpkg.com/vue@3"></script>
+
+<div id="app">
+  <h1 :class="isRed ? 'r' : 'b'" @click="isRed = !isRed"> Click me! </h1>
+</div>
+
+<style>
+  .r { color: red; }
+  .b { color: blue; }
+</style>
+
+<script>
+  Vue.createApp({ data() { return { isRed: false } } }).mount('#app')
+</script>
+#+end_src
+
+| Syntax                               | Which classes are attached                         |
+|--------------------------------------+----------------------------------------------------|
+| ~:class="[C₁, …, Cₙ]"~               | /All/ of them                                      |
+| ~:class="{ 'C₁': E₁, …, 'Cₙ': Eₙ }"~ | Each ~Cᵢ~ /for which/ the expression ~Eᵢ~ is truthy |
+| ~class="A" :class="B"~               | Both: the dynamic one adds to the static one       |
+
+/Exercise!/ Make a table whose rows alternate, say, gray and white; by the parity of ~index~ in ~(item, index) in items~. Then do so
+with CSS alone, and compare.
+
+* Computed data, and watchers
+:PROPERTIES:
+:CUSTOM_ID: computed-data-and-watchers
+:END:
+
+Suppose we have an expensive expression ℰ that depends on data 𝒹. In the ~computed~ object, ℰ is evaluated /only/ when 𝒹 changes;
+otherwise, its last value is used. Below, our “expensive” ℰ is ~count * 2~.
+
+#+begin_src html
+<script src="https://unpkg.com/vue@3"></script>
+
+<div id="app">
+  {{ count }} * 2 = {{ double }}
+  <br> <button @click="count++">+</button>
+</div>
+
+<script>
+  Vue.createApp({
+    data()    { return { count: 0 } },
+    computed: { double() { return this.count * 2 } }
+  }).mount('#app')
+</script>
+#+end_src
+
+A /watcher/ instead runs some code whenever its namesake changes. Below, ~w~ starts at 1, and is ~d * 2~ only once ~d~ changes.
+
+#+begin_src html
+<script src="https://unpkg.com/vue@3"></script>
+
+<div id="app">
+  Data: {{ d }}; Watcher: {{ w }}
+  <br> <button @click="d++">+</button>
+</div>
+
+<script>
+  Vue.createApp({
+    data() { return { d: 1, w: 1 } },
+    watch: { d() { this.w = this.d * 2 } }
+  }).mount('#app')
+</script>
+#+end_src
+
+So use ~computed~ for a value that's a function of others, and ~watch~ for an /effect/, such as saving to a server.
+
+* Fetching data: A movie-searching app
+:PROPERTIES:
+:CUSTOM_ID: fetching-data-a-movie-searching-app
+:END:
+
+The ~mounted~ function runs once our app is on the page, so it's where we ask a server for our data. Until the reply arrives, we show
+our initial, empty, data; and should the request fail, we say so, rather than leave the user to wonder.
+
+#+begin_src html
+<script src="https://unpkg.com/vue@3"></script>
+
+<div id="movie-searcher">
+  <input v-model="query" placeholder="Search Ghibli Films!">
+  <h1 v-if="error"> {{ error }} </h1>
+  <ul v-else>
+    <li v-for="film in films">
+      <h2> {{ film.title }} </h2>
+      <img :src="film.image" width="300">
+      <p> {{ film.description }} </p>
+    </li>
+  </ul>
+</div>
+
+<script>
+  Vue.createApp({
+    data() { return { items: [], query: '', error: null } },
+    computed: {
+      films() { return this.items.filter(it => it.title.toLowerCase().includes(this.query.toLowerCase())) }
+    },
+    mounted() {
+      // To see the error, break the URL; say, by adding 123 to its end.
+      fetch('https://ghibliapi.vercel.app/films')
+        .then(reply => reply.ok ? reply.json() : Promise.reject(reply.status))
+        .then(films => this.items = films)
+        .catch(() => this.error = "Sorry, we're having trouble right now.")
+    }
+  }).mount('#movie-searcher')
+</script>
+#+end_src
+
+* Components: Reusable logic & styling
+:PROPERTIES:
+:CUSTOM_ID: components-reusable-logic-styling
+:END:
+
+A component is a tag of our own making, with its own view and data. We send data /to/ a component with the usual bind syntax, ~:𝒳~,
+and we hear /from/ it with the event syntax, ~@𝒳~.
+
+#+begin_src html
+<script src="https://unpkg.com/vue@3"></script>
+
+<div id="hola">
+  Meal cart: {{ cartCount }}
+  <!-- “sale” is a custom event, which we make in the buy() function below. -->
+  <show-meal v-for="m in meals" :name="m.name" :description="m.description" :instock="m.instock"
+             @sale="howMany => cartCount += howMany"></show-meal>
+</div>
+
+<script>
+  const app = Vue.createApp({
+    data() {
+      return { cartCount: 0,
+               meals: [ { name: 'Pizza',          instock: 5,  description: 'Cheesy, with pineapple!' }
+                      , { name: 'Butter Chicken', instock: 7,  description: 'So smooth; with warm naan!' }
+                      , { name: 'Falafel',        instock: 21, description: 'Yummy & vegan-friendly!' } ] }
+    }
+  })
+
+  // If we name it 'showMeal', in camelCase, the HTML above must still say 'show-meal', in kebab-case.
+  app.component('show-meal', {
+    // Name:Type pairs ---these are the “arguments” to the component.
+    props: { name: String, description: String, instock: Number },
+    emits: ['sale'],
+    data() { return { howMany: 0 } },
+    template: `<div>
+                 <h1> {{ name }} </h1>
+                 <p> {{ description }} </p>
+                 <select v-model="howMany">
+                   <option :value="0"> 0 </option>
+                   <!-- As many as there are available, starting from 1. -->
+                   <option v-for="n in instock" :value="n"> {{ n }} </option>
+                 </select>
+                 <button @click="buy"> Buy </button>
+               </div>`,
+    // Tells the parent that a sale has transpired in this component, and of how many meals.
+    methods: { buy() { this.$emit('sale', this.howMany) } }
+  })
+
+  app.mount('#hola')
+</script>
+#+end_src
+
+/Exercise!/ Alter the component so that buying a meal decreases how many are left, with the dropdown limited to those; and show the
+button only if the user wants more than 0 meals.
+
+#+begin_details Solution
+Change these lines of the component:
+#+begin_src html
+<option v-for="n in remaining" :value="n"> {{ n }} </option>
+⋮
+<button v-if="howMany > 0" @click="buy"> Buy </button>
+⋮
+data() { return { howMany: 0, remaining: this.instock } },
+⋮
+methods: { buy() { this.$emit('sale', this.howMany); this.remaining -= this.howMany; this.howMany = 0 } }
+#+end_src
+#+end_details
+
+* Larger apps: ~.vue~ files
+:PROPERTIES:
+:CUSTOM_ID: larger-apps-vue-files
+:END:
+
+A single HTML file is fine for learning; larger apps have a build tool, and a file for each component.
+
+#+begin_src shell
+npm create vue@latest hola   # Make a new app, named “hola”; it asks what we'd like
+cd hola
+npm install
+npm run dev                  # Start the new app, and say where to see it
+#+end_src
+
+We get a new folder, ~hola~, wherein:
+- ~index.html~ has the element, identified as ~app~, that our app is mounted to.
+- ~src/main.js~ is where things start: it gets our app from ~src/App.vue~, and mounts it.
+- ~src/App.vue~ is our app.
+
+A ~.vue~ file has up to three parts:
+1. a ~<template>~: the component's HTML;
+2. a ~<script>~: its logic; and
+3. a ~<style>~: its CSS. When written ~<style scoped>~, it applies to this component alone.
+
+Here is our very first program again, as ~src/App.vue~:
+
+#+begin_src html
+<template>
+  <input v-model="yourName" placeholder="Enter a name here">
+  <h1>Hello {{ yourName.toUpperCase() }}!</h1>
+</template>
+
+<script>
+export default {
+  data() { return { yourName: 'Jasim' } }
+}
+</script>
+
+<style scoped>
+  input { color: darkcyan; font-size: 14pt }
+</style>
+#+end_src
+
+* Where to next?
+:PROPERTIES:
+:CUSTOM_ID: where-to-next
+:END:
+
++ [[https://devtools.vuejs.org][Vue DevTools]] :: A tab within the browser's developer tools, in which we inspect components, edit their data, and watch their events.
++ [[https://router.vuejs.org][Vue Router]] :: Many pages, in one.
++ [[https://pinia.vuejs.org][Pinia]] :: Data that's shared by many components.
++ [[https://github.com/vuejs/awesome-vue][awesome-vue]] :: Everything else.
