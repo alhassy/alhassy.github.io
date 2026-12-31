@@ -26,8 +26,12 @@ We'll derive each row, by the same recipe every time. The code is Agda, which ha
 more theories, and one that puts up a fight: bags.
 
 This is joint work with [[https://www.cas.mcmaster.ca/~carette/][Jacques Carette]] and Wolfram Kahl; the full development is in
-[[https://github.com/JacquesCarette/TheoriesAndDataStructures][TheoriesAndDataStructures]]. We gave a talk on it at DeepSpec 2018, in Princeton:
-[[https://github.com/JacquesCarette/TheoriesAndDataStructures/blob/master/deepspecslides.pdf][The Treasure's in the Details]].
+[[https://github.com/JacquesCarette/TheoriesAndDataStructures][TheoriesAndDataStructures]].
+
+This is one of three articles on the matter, each readable by itself:
+1. [[file:compositionality-schemes.org][Compositionality Schemes]] ---the vocabulary: monoids, categories, functors, and adjunctions, in JavaScript.
+2. *Where Do Data Structures Come From?*, this article ---the main course: deriving ~Maybe~, the for-loop, lists, and bags, in Agda.
+3. [[file:../the-treasures-in-the-details.org][The Treasure's in the Details]] ---the five-minute version: slides from DeepSpec 2018, walked through.
 
 #+begin_details Agda preliminaries: Equality
 #+begin_src agda :tangle DataStructures.agda
@@ -418,13 +422,22 @@ The recipe works for many a theory. Below, ~X~ is the type we start from.
 | A button: one unary operation              | ~X × ℕ~                               | A value, and how long we wait for it  |
 | A default value, and a button              | ~Maybe X × ℕ~                         | ~Possibly X~, from above                |
 | A button that undoes itself                | ~X × Bool~                            | A value, and whether it's flipped     |
+| A button that does nothing, once pressed ~n~ times | ~X × {0, …, n-1}~      | A value, and a clock with ~n~ hours     |
 | Many buttons, one for each element of ~I~    | ~X × List I~                          | A value, and the buttons pressed      |
 | A binary operation                         | Binary trees, with ~X~ at their leaves | Syntax trees                          |
+| A binary operation, with ~x ⨾ y = x~         | ~X~                                   | “First one wins”                      |
 | An associative binary operation            | Non-empty lists                     | Non-empty lists                       |
 | ..., with a do-nothing                     | ~List X~                              | Lists                                 |
 
-And when we have no variables, those with a default value, or a do-nothing, still leave us something. By way of example, a default value and many buttons leave
-us ~List I~: a list is also what we get by pressing buttons.
+And when we have no variables? Then we're left with what the theory gives us for nothing:
+
+| Theory                                  | With no variables                          |
+|-----------------------------------------+--------------------------------------------|
+| Nothing at all                          | The empty type                             |
+| A default value                         | The type with one element                  |
+| Two default values                      | The Booleans                               |
+| A default value, and a button           | The natural numbers                        |
+| A default value, and a button for each ~I~ | ~List I~: a list is buttons, being pressed |
 
 Theories may have more than one type, too:
 
@@ -562,6 +575,169 @@ The price is that “the same” now means ~≈~, and we must carry it around: e
 | Monoid, where order doesn't matter                | Bags                                   |
 | ..., and neither do repetitions                   | Finite sets                            |
 | Monoid, where order doesn't matter, with inverses | Bags that may contain an item −2 times |
+
+* Questions we set out with
+:PROPERTIES:
+:CUSTOM_ID: questions-we-set-out-with
+:END:
+
+We began this work with a list of questions. The first, on lists and bags, is answered above. Here are the others.
+
+** Why are the empty type, records, and enumerations everywhere?
+:PROPERTIES:
+:CUSTOM_ID: why-are-the-empty-type-records-and-enumerations-everywhere
+:END:
+
+Since they come from the tiniest theories there are. The empty type, and the type with one element, are what “nothing at all” and “a default value” leave us when we have no variables. As for the others, take a type, and regard it as two
+copies of itself. There are two best ways to undo that:
+
+| Enumerations, ~A ⊎ B~ | To leave one, say what to do with an ~A~, and what to do with a ~B~ |
+| Records, ~A × B~      | To enter one, supply an ~A~, and supply a ~B~                       |
+
+It's hard to do anything without choices, and without doing two things at once.
+
+** Why don't we see dependent pairs in the wild?
+:PROPERTIES:
+:CUSTOM_ID: why-dont-we-see-dependent-pairs-in-the-wild
+:END:
+
+In a /dependent pair/, the type of the second component depends on the /value/ of the first. Hardly any language has them, by that name. Yet here's one, in TypeScript:
+
+#+begin_src typescript
+type Shape = { kind: 'circle',    radius: number }
+           | { kind: 'rectangle', width: number, height: number }
+#+end_src
+
+Which fields do we have? It depends on the value of ~kind~! Once we know to look, they are all over the place:
+
+| In the wild                    | The first component  | The second, whose type depends on it |
+|--------------------------------+----------------------+--------------------------------------|
+| A tagged union                 | The tag              | The fields for that tag              |
+| A list, or our bags from above | A length ~n~           | ~n~ many items                         |
+| A network packet               | A header             | A body, in the format it announces   |
+| An object, behind an interface | A hidden type        | Methods that work on that type       |
+
+So they do occur, only in disguise. Do they come from a theory, as the others do? Yes, and from the same one! Above, we regarded a type as /two/ copies of itself. Let's now have one copy for each element of a type ~I~. Again there are
+two best ways to undo that: the dependent pair ~Σ~, and the dependent function ~Π~, whose output type depends on its input.
+
+#+begin_src agda :tangle DataStructures.agda
+module Dependence where
+
+  record Σ (I : Set) (B : I → Set) : Set where
+    constructor _,_
+    field
+      index : I
+      value : B index
+
+  Π : (I : Set) (B : I → Set) → Set
+  Π I B = ∀ i → B i
+
+  module _ {I : Set} {B : I → Set} {C : Set} where
+
+    -- To leave a Σ, say what to do for each index.
+    leave : (∀ i → B i → C) → (Σ I B → C)
+    leave f (i , b) = f i b
+
+    leave⁻¹ : (Σ I B → C) → (∀ i → B i → C)
+    leave⁻¹ g i b = g (i , b)
+
+    -- To enter a Π, supply a value for each index.
+    enter : (∀ i → C → B i) → (C → Π I B)
+    enter f c i = f i c
+
+    enter⁻¹ : (C → Π I B) → (∀ i → C → B i)
+    enter⁻¹ g i c = g c i
+
+    -- These undo each other.
+    leave-leave⁻¹ : ∀ g → leave (leave⁻¹ g) ≡ g
+    leave-leave⁻¹ g = refl
+
+    leave⁻¹-leave : ∀ f → leave⁻¹ (leave f) ≡ f
+    leave⁻¹-leave f = refl
+
+    enter-enter⁻¹ : ∀ g → enter (enter⁻¹ g) ≡ g
+    enter-enter⁻¹ g = refl
+
+    enter⁻¹-enter : ∀ f → enter⁻¹ (enter f) ≡ f
+    enter⁻¹-enter f = refl
+#+end_src
+
+The everyday types are what's left when we take away the dependence:
+
+|                          | ~Σ I B~                      | ~Π I B~                       |
+|--------------------------+----------------------------+-----------------------------|
+| ~I~ has two elements       | An enumeration, ~A ⊎ B~      | A record, ~A × B~             |
+| ~B~ is the same throughout | A pair, ~I × B~              | A function, ~I → B~           |
+
+By way of example, here is the first of the four:
+
+#+begin_src agda :tangle DataStructures.agda
+  data Bool : Set where
+    false true : Bool
+
+  data _⊎_ (A B : Set) : Set where
+    left  : A → A ⊎ B
+    right : B → A ⊎ B
+
+  -- Tag false goes with an A, and tag true goes with a B.
+  Either : Set → Set → Bool → Set
+  Either A B false = A
+  Either A B true  = B
+
+  to : ∀ {A B} → Σ Bool (Either A B) → A ⊎ B
+  to (false , a) = left a
+  to (true  , b) = right b
+
+  from : ∀ {A B} → A ⊎ B → Σ Bool (Either A B)
+  from (left a)  = false , a
+  from (right b) = true , b
+
+  from-to : ∀ {A B} (p : Σ Bool (Either A B)) → from (to p) ≡ p
+  from-to (false , a) = refl
+  from-to (true  , b) = refl
+
+  to-from : ∀ {A B} (e : A ⊎ B) → to (from e) ≡ e
+  to-from (left a)  = refl
+  to-from (right b) = refl
+#+end_src
+
+So why not say ~Σ~ outright? Because a type would then have to mention a value; whereas most languages check types /before/ there are any values, and keep the two worlds apart. Instead, each
+language sells us the special cases that it can check: tagged unions, whose tags are known ahead of time; arrays, that check their length as they run; and interfaces, that hide the type altogether. We have the dependence;
+it's in our heads, and in the comments.
+
+** Is the toolkit “built into” the type?
+:PROPERTIES:
+:CUSTOM_ID: is-the-toolkit-built-into-the-type
+:END:
+
+Much of it is! Whatever comes from being the free structure, we get without further ado: the way in, the way out, ~map~, and their laws. Moreover, any program that is a homomorphism is a ~fold~, by picking the right monoid to fold into:
+
+| Program      | The monoid we fold into                       |
+|--------------+-----------------------------------------------|
+| Length       | Numbers, with addition                        |
+| “Any?”       | Booleans, with “or”                           |
+| “All?”       | Booleans, with “and”                          |
+| Concatenate  | Lists, with catenation                        |
+| Reverse      | Lists, with catenation /the other way around/ |
+
+What isn't built in is what asks for more than the theory offers. To sort, we need an ordering on the elements, which monoids know nothing of. And “the first three elements” isn't a homomorphism: the first three elements of ~xs ++ ys~ can't be found by
+catenating the first three of each.
+
+** Do programmers work with sets?
+:PROPERTIES:
+:CUSTOM_ID: do-programmers-work-with-sets
+:END:
+
+We /think/ in sets, and /work/ in types. In a set, we may declare some elements to be equal, and carry on: “consider lists, but ignore the order”. This is known as taking a /quotient/, and that's how mathematicians get their
+bags, for any ~X~, in one line.
+
+A computer has to store /something/, though. It stores a list, in some order, and our declaration doesn't make the order go away. So we have two choices, and we've met both:
+1. Store a normal form, if we can compute one. Sometimes nobody can: regard two programs as equal when they behave the same, and there is no algorithm that simplifies each program to a chosen representative, since it would tell us which programs
+   loop forever.
+2. Store anything, and carry the sameness around.
+
+The second should look familiar to Java programmers. A class with its own ~equals~ is a type that carries its sameness around, and the rule that equal objects must have equal ~hashCode~'s is the proof obligation from our bags: functions must respect the
+sameness. Alas, Java takes our word for it.
 
 * What next?
 :PROPERTIES:
