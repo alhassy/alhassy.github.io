@@ -1,0 +1,295 @@
+#+title: Giving Meaning to Σ: Substitute, or Remember?
+#+author: Musa Al-hassy
+#+date: March 2016
+#+modified: 2026-12-31
+#+filetags: program-proving agda
+#+agda: checked
+#+description: The sum “Σ i < 3 • i + x” has a variable of its own. We explain such sums to a computer in two ways, one of which Agda refuses,
+#+description: and prove that the two agree. On the way, we meet the bug known as variable capture.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+What's $\sum_{i < 3} (i + x)$ when ~x~ is 10? We'd write $(0 + 10) + (1 + 10) + (2 + 10)$, which is 33. We've /substituted/ 0, 1, and 2 for ~i~, then added up the results.
+
+In the first version of [[file:../sop1-assignment.org][our program-proving series]], we told Agda exactly that. It refused, and a comment from back then sighs: “argh, now need to go and study how to inform Agda of this, since not structurally smaller, even though it is smaller!”
+
+The cure is to not substitute at all: /remember/ what ~i~ is, and carry on. Then we prove that this is what we meant all along.
+
+#+begin_details Agda preliminaries: Equality, truth values, and decisions
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module Sums where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Bool using (true; false) renaming (Bool to 𝔹)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _<_) renaming (Nat to ℕ)
+
+if_then_else_ : {A : Set} → 𝔹 → A → A → A
+if true  then t else e = t
+if false then t else e = e
+
+trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong₂ : {A B C : Set} (f : A → B → C) {a b : A} {c d : B} → a ≡ b → c ≡ d → f a c ≡ f b d
+cong₂ f refl refl = refl
+
+data ⊥ : Set where
+
+absurd : {A : Set} → ⊥ → A
+absurd ()
+
+data Dec (A : Set) : Set where
+  yes : A → Dec A
+  no  : (A → ⊥) → Dec A
+#+end_src
+#+end_details
+
+* Expressions with sums
+:PROPERTIES:
+:CUSTOM_ID: expressions-with-sums
+:END:
+
+Besides numbers, variables, and addition, we've sums. Each has a variable of its own, a bound, a condition, and a body: ~∑ i below n when p • e~ adds up the ~e~'s for those ~i < n~ that satisfy ~p~.
+
+We ask for a bound so that sums can be computed; there's no adding up infinitely many numbers.
+
+#+begin_src agda
+data Variable : Set where
+  i j x : Variable
+
+infix  2 ∑_below_when_•_
+infixl 6 _⊕_
+infix  4 _≺_
+
+mutual
+  data Expr : Set where
+    !   : Variable → Expr
+    #   : ℕ → Expr
+    _⊕_ : Expr → Expr → Expr
+    ∑_below_when_•_ : Variable → Expr → Condition → Expr → Expr
+
+  data Condition : Set where
+    always : Condition
+    _≺_    : Expr → Expr → Condition
+#+end_src
+
+* Attempt 1: Substitute
+:PROPERTIES:
+:CUSTOM_ID: attempt-1-substitute
+:END:
+
+To replace a variable ~v~ by a number, we go through the expression. The interesting case is a sum whose own variable is ~v~: then its body is talking about /its/ ~v~, not ours, and so we leave it alone. The bound, however, is outside of the sum's reach.
+
+#+begin_src agda
+_≟_ : (v w : Variable) → Dec (v ≡ w)
+i ≟ i = yes refl
+i ≟ j = no λ ()
+i ≟ x = no λ ()
+j ≟ i = no λ ()
+j ≟ j = yes refl
+j ≟ x = no λ ()
+x ≟ i = no λ ()
+x ≟ j = no λ ()
+x ≟ x = yes refl
+
+infixl 7 _[_/_] _[_/_]ᶜ
+mutual
+  _[_/_] : Expr → Variable → ℕ → Expr
+  (! w) [ v / n ] with w ≟ v
+  ... | yes _ = # n
+  ... | no  _ = ! w
+  (# m)   [ v / n ] = # m
+  (d ⊕ e) [ v / n ] = d [ v / n ] ⊕ e [ v / n ]
+  (∑ w below m when p • e) [ v / n ] with w ≟ v
+  ... | yes _ = ∑ w below m [ v / n ] when p • e
+  ... | no  _ = ∑ w below m [ v / n ] when p [ v / n ]ᶜ • e [ v / n ]
+
+  _[_/_]ᶜ : Condition → Variable → ℕ → Condition
+  always  [ v / n ]ᶜ = always
+  (d ≺ e) [ v / n ]ᶜ = d [ v / n ] ≺ e [ v / n ]
+#+end_src
+
+And then the sum's meaning would be to add up what we get for each number:
+
+#+begin_src text
+⟦ ∑ v below m when p • e ⟧ σ  =  total (⟦ m ⟧ σ) (λ n → if ⟦ p [ v / n ]ᶜ ⟧ᶜ σ then ⟦ e [ v / n ] ⟧ σ else 0)
+#+end_src
+
+Agda says: /Termination checking failed/. To see that a function ends, Agda looks for an argument that's a /part/ of the one we were given. Now ~e~ is a part of the sum, yet ~e [ v / n ]~ isn't: it's a new expression. It's of the same size as ~e~, but Agda doesn't know that.
+
+* Attempt 2: Remember
+:PROPERTIES:
+:CUSTOM_ID: attempt-2-remember
+:END:
+
+Expressions already have a place to look up variables: the /state/. So let's put ~v~'s number in there, and leave ~e~ as it is.
+
+#+begin_src agda
+State : Set
+State = Variable → ℕ
+
+_[_↦_] : State → Variable → ℕ → State
+(σ [ v ↦ n ]) w with w ≟ v
+... | yes _ = n
+... | no  _ = σ w
+
+total : ℕ → (ℕ → ℕ) → ℕ
+total zero    f = 0
+total (suc n) f = total n f + f n
+
+mutual
+  ⟦_⟧ : Expr → State → ℕ
+  ⟦ ! v ⟧   σ = σ v
+  ⟦ # n ⟧   σ = n
+  ⟦ d ⊕ e ⟧ σ = ⟦ d ⟧ σ + ⟦ e ⟧ σ
+  ⟦ ∑ v below m when p • e ⟧ σ = total (⟦ m ⟧ σ) λ n → if ⟦ p ⟧ᶜ (σ [ v ↦ n ]) then ⟦ e ⟧ (σ [ v ↦ n ]) else 0
+
+  ⟦_⟧ᶜ : Condition → State → 𝔹
+  ⟦ always ⟧ᶜ σ = true
+  ⟦ d ≺ e ⟧ᶜ  σ = ⟦ d ⟧ σ < ⟦ e ⟧ σ
+#+end_src
+
+Agda is happy, as ~e~ is a part of the sum. Let's have the sum we began with, and one that skips a few numbers:
+
+#+begin_src agda
+ten : State
+ten _ = 10
+
+_ : ⟦ ∑ i below # 3 when always • ! i ⊕ ! x ⟧ ten ≡ 33
+_ = refl
+
+_ : ⟦ ∑ i below ! x when # 6 ≺ ! i • ! i ⟧ ten ≡ 7 + 8 + 9
+_ = refl
+#+end_src
+
+* The two agree
+:PROPERTIES:
+:CUSTOM_ID: the-two-agree
+:END:
+
+Is remembering the same as substituting? First, two states that have the same numbers give the same results. It sounds too obvious to mention, but Agda doesn't assume that two functions are equal when they've the same values.
+
+#+begin_src agda
+infix 3 _≗_
+_≗_ : State → State → Set
+σ ≗ τ = ∀ v → σ v ≡ τ v
+
+total-same : ∀ n {f g : ℕ → ℕ} → (∀ k → f k ≡ g k) → total n f ≡ total n g
+total-same zero    f≡g = refl
+total-same (suc n) f≡g = cong₂ _+_ (total-same n f≡g) (f≡g n)
+
+if-same : ∀ {p q : 𝔹} {a b : ℕ} → p ≡ q → a ≡ b → (if p then a else 0) ≡ (if q then b else 0)
+if-same refl refl = refl
+
+update-same : ∀ {σ τ} v n → σ ≗ τ → σ [ v ↦ n ] ≗ τ [ v ↦ n ]
+update-same v n σ≗τ w with w ≟ v
+... | yes _ = refl
+... | no  _ = σ≗τ w
+
+mutual
+  same : ∀ e {σ τ} → σ ≗ τ → ⟦ e ⟧ σ ≡ ⟦ e ⟧ τ
+  same (! v)   σ≗τ = σ≗τ v
+  same (# n)   σ≗τ = refl
+  same (d ⊕ e) σ≗τ = cong₂ _+_ (same d σ≗τ) (same e σ≗τ)
+  same (∑ v below m when p • e) {σ} {τ} σ≗τ rewrite same m σ≗τ
+    = total-same (⟦ m ⟧ τ) λ n → if-same (sameᶜ p (update-same v n σ≗τ)) (same e (update-same v n σ≗τ))
+
+  sameᶜ : ∀ p {σ τ} → σ ≗ τ → ⟦ p ⟧ᶜ σ ≡ ⟦ p ⟧ᶜ τ
+  sameᶜ always  σ≗τ = refl
+  sameᶜ (d ≺ e) σ≗τ = cong₂ _<_ (same d σ≗τ) (same e σ≗τ)
+#+end_src
+
+Second, remembering something twice: the last one wins; and for different variables, the order doesn't matter.
+
+#+begin_src agda
+last-wins : ∀ σ v m n → σ [ v ↦ n ] ≗ (σ [ v ↦ m ]) [ v ↦ n ]
+last-wins σ v m n w with w ≟ v
+... | yes _   = refl
+... | no  w≢v with w ≟ v
+...   | yes w≡v = absurd (w≢v w≡v)
+...   | no  _   = refl
+
+any-order : ∀ σ {v w} m n → (w ≡ v → ⊥) → (σ [ w ↦ n ]) [ v ↦ m ] ≗ (σ [ v ↦ m ]) [ w ↦ n ]
+any-order σ {v} {w} m n w≢v u with u ≟ v | u ≟ w
+... | yes refl | yes refl = absurd (w≢v refl)
+... | yes refl | no  _    with u ≟ u
+...   | yes _   = refl
+...   | no  u≢u = absurd (u≢u refl)
+any-order σ {v} {w} m n w≢v u | no _   | yes refl with u ≟ u
+...   | yes _   = refl
+...   | no  u≢u = absurd (u≢u refl)
+any-order σ {v} {w} m n w≢v u | no u≢v | no u≢w with u ≟ w | u ≟ v
+...   | yes u≡w | _       = absurd (u≢w u≡w)
+...   | no  _   | yes u≡v = absurd (u≢v u≡v)
+...   | no  _   | no  _   = refl
+#+end_src
+
+These are just what the two cases of a sum need: its variable is ours, or it isn't.
+
+#+begin_src agda
+mutual
+  agree : ∀ e v n σ → ⟦ e [ v / n ] ⟧ σ ≡ ⟦ e ⟧ (σ [ v ↦ n ])
+  agree (! w) v n σ with w ≟ v
+  ... | yes _ = refl
+  ... | no  _ = refl
+  agree (# m)   v n σ = refl
+  agree (d ⊕ e) v n σ = cong₂ _+_ (agree d v n σ) (agree e v n σ)
+  agree (∑ w below m when p • e) v n σ with w ≟ v
+  ... | yes refl rewrite agree m v n σ
+      = total-same (⟦ m ⟧ (σ [ v ↦ n ])) λ k → if-same (sameᶜ p (last-wins σ v n k)) (same e (last-wins σ v n k))
+  ... | no  w≢v  rewrite agree m v n σ
+      = total-same (⟦ m ⟧ (σ [ v ↦ n ])) λ k → if-same
+          (trans (agreeᶜ p v n (σ [ w ↦ k ])) (sameᶜ p (any-order σ n k w≢v)))
+          (trans (agree  e v n (σ [ w ↦ k ])) (same  e (any-order σ n k w≢v)))
+
+  agreeᶜ : ∀ p v n σ → ⟦ p [ v / n ]ᶜ ⟧ᶜ σ ≡ ⟦ p ⟧ᶜ (σ [ v ↦ n ])
+  agreeᶜ always  v n σ = refl
+  agreeᶜ (d ≺ e) v n σ = cong₂ _<_ (agree d v n σ) (agree e v n σ)
+#+end_src
+
+And so the definition that Agda refused is, now, a theorem:
+
+#+begin_src agda
+as-we-wanted : ∀ v m p e σ
+             → total (⟦ m ⟧ σ) (λ n → if ⟦ p [ v / n ]ᶜ ⟧ᶜ σ then ⟦ e [ v / n ] ⟧ σ else 0) ≡ ⟦ ∑ v below m when p • e ⟧ σ
+as-we-wanted v m p e σ = total-same (⟦ m ⟧ σ) λ n → if-same (agreeᶜ p v n σ) (agree e v n σ)
+#+end_src
+
+* A trap: Substituting an expression
+:PROPERTIES:
+:CUSTOM_ID: a-trap-substituting-an-expression
+:END:
+
+We've only replaced variables by /numbers/. To prove things about ~x := e~, we need to replace ~x~ by an /expression/, and there's a trap. Take the sum of three ~x~'s, and replace ~x~ by ~i~:
+
+#+begin_src agda
+before after : Expr
+before = ∑ i below # 3 when always • ! x
+after  = ∑ i below # 3 when always • ! i
+
+five : State
+five _ = 5
+
+_ : ⟦ before ⟧ five ≡ 15
+_ = refl
+
+_ : ⟦ after ⟧ five ≡ 3
+_ = refl
+#+end_src
+
+Both ~x~ and ~i~ were 5, so replacing one by the other shouldn't change a thing. But the ~i~ that we put in isn't our ~i~ anymore: the sum took it for its own. This is *variable capture*. To avoid it, rename the sum's variable first, for instance to ~j~. Numbers have no variables in them, hence can't be captured.
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *Rather than change the program, change what we know.* Interpreters do likewise: they look up variables in an /environment/ instead of rewriting the program's text at each step.
++ *When Agda says that a definition may not end, look for one that goes by parts;* then prove the definition you wanted.
++ *A sum's variable is its own.* Whoever substitutes needs to respect that.
+
+For assignments, see [[file:assigning-many-variables-at-once.org][Assigning Many Variables at Once]].

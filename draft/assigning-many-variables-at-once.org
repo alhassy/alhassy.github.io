@@ -1,0 +1,270 @@
+#+title: Assigning Many Variables at Once
+#+author: Musa Al-hassy
+#+date: March 2016
+#+modified: 2026-12-31
+#+filetags: program-proving agda
+#+agda: checked
+#+description: In Python, “x, y = y, x” swaps two variables. What does such an assignment mean, for any number of variables, and how do
+#+description: we prove things about it? Also: when does “x := e” make “x = e” true? Not always!
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+To swap two variables, most languages need a third. In Python, we may write ~x, y = y, x~. Were this the same as ~x = y~ followed by ~y = x~, both would end up with the old ~y~. So what's going on?
+
+All right-hand sides are computed first, and only then are the variables changed. In [[file:../sop1-assignment.org][SoP1: Assignment]] we had this for two variables. The article's source hid an attempt at any number of them,
+and an unfinished claim about when an assignment does what it seems to. Here we finish both.
+
+| Question                                             | Answer                                             |
+|------------------------------------------------------+----------------------------------------------------|
+| How do we show that an assignment establishes ~R~?     | Replace the variables in ~R~, all at once            |
+| Is ~x, y := d, e~ the same as ~x := d; y := e~?          | Yes, provided that ~x~ isn't in ~e~                    |
+| After ~x := e~, does ~x = e~ hold?                       | Yes, provided that ~x~ isn't in ~e~                    |
+
+#+begin_details Agda preliminaries: Equality, and decisions
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module ManyAssignments where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+
+data ⊥ : Set where
+
+absurd : {A : Set} → ⊥ → A
+absurd ()
+
+infix 3 ¬_
+¬_ : Set → Set
+¬ A = A → ⊥
+
+data Dec (A : Set) : Set where
+  yes : A → Dec A
+  no  : ¬ A → Dec A
+
+infixr 4 _,_
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+open _×_
+
+sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+cong₂ : {A B C : Set} (f : A → B → C) {a b : A} {c d : B} → a ≡ b → c ≡ d → f a c ≡ f b d
+cong₂ f refl refl = refl
+#+end_src
+#+end_details
+
+* Variables, expressions, and states
+:PROPERTIES:
+:CUSTOM_ID: variables-expressions-and-states
+:END:
+
+We keep the language small: all variables are numbers, and all we can do is add. So that we never run out, there's a variable for each number, of which we name the first three.
+
+#+begin_src agda
+data Variable : Set where
+  var : ℕ → Variable
+
+pattern x = var 0
+pattern y = var 1
+pattern z = var 2
+
+_≟_ : (v w : Variable) → Dec (v ≡ w)
+var zero    ≟ var zero    = yes refl
+var zero    ≟ var (suc _) = no λ ()
+var (suc _) ≟ var zero    = no λ ()
+var (suc m) ≟ var (suc n) with var m ≟ var n
+... | yes refl = yes refl
+... | no  m≢n  = no λ { refl → m≢n refl }
+
+infixl 6 _⊕_
+data Expr : Set where
+  ! : Variable → Expr            -- A variable's value,
+  # : ℕ → Expr                   -- a number,
+  _⊕_ : Expr → Expr → Expr       -- or a sum.
+
+State : Set
+State = Variable → ℕ
+
+⟦_⟧ : Expr → State → ℕ
+⟦ ! v ⟧   σ = σ v
+⟦ # n ⟧   σ = n
+⟦ d ⊕ e ⟧ σ = ⟦ d ⟧ σ + ⟦ e ⟧ σ
+#+end_src
+
+* What an assignment does
+:PROPERTIES:
+:CUSTOM_ID: what-an-assignment-does
+:END:
+
+An assignment is a list of variables, each with its expression.
+
+#+begin_src agda
+infix  5 _≔_
+infixr 4 _∥_
+
+data Assignment : Set where
+  _≔_ : Variable → Expr → Assignment
+  _∥_ : Assignment → Assignment → Assignment
+
+swap : Assignment
+swap = x ≔ ! y ∥ y ≔ ! x
+#+end_src
+
+Which expression does a variable get? The one that it's paired with. If there are several, we take the first; and if there's none, the variable keeps its value, so its expression is itself. Hence the function
+below is given what to do when there's none.
+
+#+begin_src agda
+find : Assignment → Variable → Expr → Expr
+find (v ≔ e) w otherwise with v ≟ w
+... | yes _ = e
+... | no  _ = otherwise
+find (a ∥ b) w otherwise = find a w (find b w otherwise)
+
+_of_ : Assignment → Variable → Expr
+a of w = find a w (! w)
+#+end_src
+
+To run an assignment, we look up each variable's expression, and compute it in the /old/ state. That's all there is to “at once”: the new state doesn't occur on the right.
+
+#+begin_src agda
+run : Assignment → State → State
+run a σ w = ⟦ a of w ⟧ σ
+
+swaps : ∀ σ → (run swap σ x ≡ σ y) × (run swap σ y ≡ σ x)
+swaps σ = refl , refl
+
+both-get-the-old-y : ∀ σ → (run (y ≔ ! x) (run (x ≔ ! y) σ) x ≡ σ y) × (run (y ≔ ! x) (run (x ≔ ! y) σ) y ≡ σ y)
+both-get-the-old-y σ = refl , refl
+#+end_src
+
+* Proving things about assignments
+:PROPERTIES:
+:CUSTOM_ID: proving-things-about-assignments
+:END:
+
+When does ~x := x + 1~ make sure that ~x = 5~? When ~x + 1 = 5~, before. That is, we take what we want, and replace ~x~ by the expression that it gets. The same works for many variables, if we replace them all at once:
+
+#+begin_src agda
+infixl 7 _[_]
+_[_] : Expr → Assignment → Expr
+(! v)   [ a ] = a of v
+(# n)   [ a ] = # n
+(d ⊕ e) [ a ] = d [ a ] ⊕ e [ a ]
+#+end_src
+
+To /replace/ in an expression and then compute is the same as computing in the state that we get by /running/. This is known as the substitution lemma, and it's why reasoning about programs can be done by rewriting text.
+
+#+begin_src agda
+substitution : ∀ e a σ → ⟦ e [ a ] ⟧ σ ≡ ⟦ e ⟧ (run a σ)
+substitution (! v)   a σ = refl
+substitution (# n)   a σ = refl
+substitution (d ⊕ e) a σ = cong₂ _+_ (substitution d a σ) (substitution e a σ)
+#+end_src
+
+By way of example, whatever we assign, to learn whether two expressions will be equal, it's enough to look at them now:
+
+#+begin_src agda
+infix 3 _≈_holds-in_
+_≈_holds-in_ : Expr → Expr → State → Set
+d ≈ e holds-in σ = ⟦ d ⟧ σ ≡ ⟦ e ⟧ σ
+
+assignment-rule : ∀ a d e σ → d [ a ] ≈ e [ a ] holds-in σ → d ≈ e holds-in run a σ
+assignment-rule a d e σ before = trans (sym (substitution d a σ)) (trans before (substitution e a σ))
+#+end_src
+
+* When does ~x := e~ make ~x = e~ true?
+:PROPERTIES:
+:CUSTOM_ID: when-does-x-e-make-x-e-true
+:END:
+
+One would think always; isn't that the point? But after ~x := x + 1~, it's certainly not so that ~x = x + 1~.
+
+#+begin_src agda
+n≢n+1 : ∀ {n} → ¬ (n ≡ n + 1)
+n≢n+1 {suc n} eq = n≢n+1 (suc-injective eq)
+  where suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+        suc-injective refl = refl
+
+not-always : ∀ σ → ¬ (! x ≈ ! x ⊕ # 1 holds-in run (x ≔ ! x ⊕ # 1) σ)
+not-always σ = n≢n+1
+#+end_src
+
+The trouble is that ~x~ occurs in ~x + 1~, whose value thus changes under our feet. So let's say what it means to not occur:
+
+#+begin_src agda
+infix 4 _∉_
+data _∉_ (v : Variable) : Expr → Set where
+  other  : ∀ {w} → ¬ (v ≡ w) → v ∉ ! w
+  number : ∀ {n} → v ∉ # n
+  sum    : ∀ {d e} → v ∉ d → v ∉ e → v ∉ d ⊕ e
+#+end_src
+
+In 2016, we tried instead: “~v~ isn't in ~e~ when replacing ~v~ in ~e~ changes nothing”. That's a /consequence/ of not occurring, but a poor definition: from ~d ⊕ e~ being unchanged, we had to work out that ~d~ and ~e~ were, and got stuck. With the above, Agda hands us
+the two parts.
+
+#+begin_src agda
+unchanged : ∀ {v e} → v ∉ e → ∀ d σ → ⟦ e ⟧ (run (v ≔ d) σ) ≡ ⟦ e ⟧ σ
+unchanged {v} (other {w} v≢w) d σ with v ≟ w
+... | yes v≡w = absurd (v≢w v≡w)
+... | no  _   = refl
+unchanged number      d σ = refl
+unchanged (sum p q)   d σ = cong₂ _+_ (unchanged p d σ) (unchanged q d σ)
+
+gets : ∀ v e σ → run (v ≔ e) σ v ≡ ⟦ e ⟧ σ
+gets v e σ with v ≟ v
+... | yes _   = refl
+... | no  v≢v = absurd (v≢v refl)
+#+end_src
+
+And so, finally, the claim whose proof had a hole:
+
+#+begin_src agda
+establishes : ∀ {v e} → v ∉ e → ∀ σ → ! v ≈ e holds-in run (v ≔ e) σ
+establishes {v} {e} v∉e σ = trans (gets v e σ) (sym (unchanged v∉e e σ))
+#+end_src
+
+* When may we take turns?
+:PROPERTIES:
+:CUSTOM_ID: when-may-we-take-turns
+:END:
+
+If ~x~ isn't in ~e~, then ~x, y := d, e~ may as well be done one after the other: the second doesn't notice that the first has been done.
+
+#+begin_src agda
+taking-turns : ∀ {v w d e} → ¬ (v ≡ w) → v ∉ e
+             → ∀ σ u → run (v ≔ d ∥ w ≔ e) σ u ≡ run (w ≔ e) (run (v ≔ d) σ) u
+taking-turns {v} {w} {d} {e} v≢w v∉e σ u with w ≟ u
+... | yes refl with v ≟ w
+...   | yes v≡w = absurd (v≢w v≡w)
+...   | no  _   = sym (unchanged v∉e d σ)
+taking-turns {v} v≢w v∉e σ u | no _ with v ≟ u
+...   | yes _ = refl
+...   | no  _ = refl
+#+end_src
+
+A compiler uses this from right to left: if neither of two assignments mentions the other's variable, then they may be done at the same time, say by two processors. For our ~swap~, the condition fails, and so a compiler needs a third variable after all.
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *“At once” means: read the old state only.*
++ *Beware of variables on both sides.* All three surprises, of ~swap~, of ~x := x + 1~, and of taking turns, have the same cause and the same cure: ~x ∉ e~.
++ *Define a thing by its parts, not by its effects.* The effect is then a short proof.
+
+For arrays and loops, see [[file:sop4-type-formers.org][SoP4: Type Formers, and Summing an Array]].

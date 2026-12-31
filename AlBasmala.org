@@ -1680,6 +1680,7 @@ were this machine as fast as my laptop."
       (should (s-contains? ">⟨3:61⟩</a>" html)))
     (should (s-contains? "3:11&quot; …</em>" (blog--quran-link "3:5-22" nil 'html)))
     (should (equal "\\href{https://quran.com/3/61}{Quran 3:61}" (blog--quran-link "3:61" nil 'latex)))
+    (should (equal "\\href{https://quran.com/3/61}{Quran 3:61}" (blog--quran-link "3:61|darkgreen" nil 'latex)))
     (should-error (blog--quran-link "Badr" nil 'html) :type 'user-error)
     ;; When quran.com is down.
     (cl-letf (((symbol-function 'holy-books-quran) (lambda (&rest _) (error "Offline"))))
@@ -4258,8 +4259,10 @@ To support another backend, say =foo=, add a row below: its name, where =ox-foo.
 
 (defun blog--quran-link (label desc backend)
   "Returns the BACKEND rendition of `[[Quran:LABEL][DESC]]', LABEL being CHAPTER:VERSE or CHAPTER:VERSE-VERSE.
+As in holy-books.el, a LABEL's |COLOUR|SIZE is for `quran:' links, whence we ignore it.
 In HTML, hovering it shows the verses, at most 7 of them; and with a DESC, clicking it goes to quran.com."
-  (pcase-let* ((`(,_ ,chapter ,from ,to) (s-match "\\`\\([0-9]+\\):\\([0-9]+\\)\\(?:-\\([0-9]+\\)\\)?\\'" label)))
+  (pcase-let* ((label (car (s-split "|" label)))
+               (`(,_ ,chapter ,from ,to) (s-match "\\`\\([0-9]+\\):\\([0-9]+\\)\\(?:-\\([0-9]+\\)\\)?\\'" label)))
     (unless chapter (user-error "“Quran:%s” should look like Quran:3:61, or Quran:3:121-127" label))
     (let ((url  (format "https://quran.com/%s/%s%s" chapter from (if to (concat "-" to) "")))
           (text (or desc (format "Quran %s" label))))

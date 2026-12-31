@@ -1,0 +1,275 @@
+#+title: The Visitor Pattern is a Fold
+#+author: Musa Al-hassy
+#+date: August 2015
+#+modified: 2026-12-31
+#+filetags: types agda
+#+agda: checked
+#+description: Object-oriented programmers use visitors to add operations to classes that they can't change. Functional programmers call
+#+description: that a fold. We go from the one to the other by way of rendering a document to HTML, then prove that nothing is lost.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+A document is made of parts: plain text, bold text, and links. We'd like to render it to HTML; next week, to LaTeX; and who knows what after that. How do we write this so that we needn't touch the document's code each time?
+
+| Attempt                               | A new operation needs…    | A new kind of part needs…       |
+|---------------------------------------+---------------------------+---------------------------------|
+| Each part has a ~toHTML~ method         | A change to /every/ part    | One new class                   |
+| Each part /accepts/ a visitor           | One new visitor           | A change to /every/ visitor       |
+
+In C#, that second attempt takes interfaces, overloading, and two calls that bounce off each other. We'll see that underneath there's a very simple idea: a part may as well /be/ the function that visits it.
+
+* Attempt 1: A method per operation
+:PROPERTIES:
+:CUSTOM_ID: attempt-1-a-method-per-operation
+:END:
+
+#+begin_src csharp
+public abstract class DocumentPart {
+  public string Text { get; protected set; }
+  public abstract string ToHTML();
+}
+
+public class PlainText : DocumentPart {
+  public override string ToHTML() { return Text; }
+}
+public class BoldText : DocumentPart {
+  public override string ToHTML() { return "<b>" + Text + "</b>"; }
+}
+public class Hyperlink : DocumentPart {
+  public string Url { get; protected set; }
+  public override string ToHTML() { return "<a href=\"" + Url + "\">" + Text + "</a>"; }
+}
+#+end_src
+
+Each part needs to know about HTML. To add ~ToLatex~, we've to change all four classes; and if they come from somebody's library, then we can't.
+
+If only we could look at a part from the outside, and ask which kind it is!
+
+* Attempt 2: Visitors
+:PROPERTIES:
+:CUSTOM_ID: attempt-2-visitors
+:END:
+
+A visitor says what to do for each kind of part. In turn, each part has a single method, which lets a visitor in, and calls the method that's meant for its kind.
+
+#+begin_src csharp
+public interface IVisitor<R> {
+  R Visit(PlainText part);
+  R Visit(BoldText  part);
+  R Visit(Hyperlink part);
+}
+
+public abstract class DocumentPart {
+  public string Text { get; protected set; }
+  public abstract R Accept<R>(IVisitor<R> visitor);
+}
+
+public class PlainText : DocumentPart {
+  public override R Accept<R>(IVisitor<R> visitor) { return visitor.Visit(this); }
+}
+public class BoldText : DocumentPart {
+  public override R Accept<R>(IVisitor<R> visitor) { return visitor.Visit(this); }
+}
+public class Hyperlink : DocumentPart {
+  public string Url { get; protected set; }
+  public override R Accept<R>(IVisitor<R> visitor) { return visitor.Visit(this); }
+}
+#+end_src
+
+The three ~Accept~'s look the same, yet can't be moved to the parent class: in each, ~this~ has a different type, and so calls a different ~Visit~.
+
+Now HTML is a class of its own, and LaTeX will be another. The document's classes are done, once and for all:
+
+#+begin_src csharp
+public class ToHTML : IVisitor<string> {
+  public string Visit(PlainText part) { return part.Text; }
+  public string Visit(BoldText  part) { return "<b>" + part.Text + "</b>"; }
+  public string Visit(Hyperlink part) { return "<a href=\"" + part.Url + "\">" + part.Text + "</a>"; }
+}
+
+// Usage:  part.Accept(new ToHTML())
+#+end_src
+
+* The same, in Agda
+:PROPERTIES:
+:CUSTOM_ID: the-same-in-agda
+:END:
+
+In a language that /can/ ask which kind of part it has, there's little to do:
+
+#+begin_src agda
+module Visitors where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.String using (String; primStringAppend)
+
+infixr 5 _++_
+_++_ : String → String → String
+_++_ = primStringAppend
+
+data Part : Set where
+  plain bold : (text : String) → Part
+  link       : (text url : String) → Part
+
+to-html : Part → String
+to-html (plain text)    = text
+to-html (bold text)     = "<b>" ++ text ++ "</b>"
+to-html (link text url) = "<a href=\"" ++ url ++ "\">" ++ text ++ "</a>"
+#+end_src
+
+So what's a visitor? It has, for each kind of part, a way to turn that part's data into an ~R~. That's a record of functions, and ~accept~ picks the right one.
+
+#+begin_src agda
+record Visitor (R : Set) : Set where
+  field
+    on-plain on-bold : (text : String) → R
+    on-link          : (text url : String) → R
+
+open Visitor
+
+accept : ∀ {R} → Part → Visitor R → R
+accept (plain text)    v = on-plain v text
+accept (bold text)     v = on-bold  v text
+accept (link text url) v = on-link  v text url
+
+html : Visitor String
+html = record
+  { on-plain = λ text     → text
+  ; on-bold  = λ text     → "<b>" ++ text ++ "</b>"
+  ; on-link  = λ text url → "<a href=\"" ++ url ++ "\">" ++ text ++ "</a>" }
+
+_ : accept (link "my blog" "https://alhassy.com") html ≡ "<a href=\"https://alhassy.com\">my blog</a>"
+_ = refl
+#+end_src
+
+Can visitors do everything that asking for the kind can? Yes: for every function on parts there's a visitor that does the same.
+
+#+begin_src agda
+visitor : ∀ {R} → (Part → R) → Visitor R
+visitor f = record { on-plain = λ text → f (plain text) ; on-bold = λ text → f (bold text) ; on-link = λ text url → f (link text url) }
+
+nothing-lost : ∀ {R} (f : Part → R) (p : Part) → accept p (visitor f) ≡ f p
+nothing-lost f (plain text)    = refl
+nothing-lost f (bold text)     = refl
+nothing-lost f (link text url) = refl
+
+nothing-added : ∀ {R} (v : Visitor R) → visitor (λ p → accept p v) ≡ v
+nothing-added v = refl
+#+end_src
+
+In words: a ~Visitor R~ /is/ a function ~Part → R~, written as a table.
+
+* Parts within parts
+:PROPERTIES:
+:CUSTOM_ID: parts-within-parts
+:END:
+
+So far, a visitor makes one stop. Things get interesting when parts contain parts: bold text with a link in it, say, or one part after another.
+
+#+begin_src agda
+data Document : Set where
+  text   : String → Document
+  bold   : Document → Document
+  link   : (url : String) → Document → Document
+  _then_ : Document → Document → Document
+#+end_src
+
+What should a visitor get for ~bold d~? We could hand it ~d~, and have it visit ~d~ by itself; then every visitor has to remember to do so. Or we visit ~d~ first, and hand over /the result/. That's a *fold*: replace each constructor by a function.
+
+#+begin_src agda
+record Fold (R : Set) : Set where
+  field
+    on-text : String → R
+    on-bold : R → R
+    on-link : (url : String) → R → R
+    on-then : R → R → R
+
+open Fold
+
+fold : ∀ {R} → Fold R → Document → R
+fold f (text s)   = on-text f s
+fold f (bold d)   = on-bold f (fold f d)
+fold f (link u d) = on-link f u (fold f d)
+fold f (c then d) = on-then f (fold f c) (fold f d)
+#+end_src
+
+Each output is now a table of what its tags look like; there's no recursion in sight.
+
+#+begin_src agda
+as-html as-latex as-plain-text : Fold String
+
+as-html = record
+  { on-text = λ s   → s
+  ; on-bold = λ d   → "<b>" ++ d ++ "</b>"
+  ; on-link = λ u d → "<a href=\"" ++ u ++ "\">" ++ d ++ "</a>"
+  ; on-then = _++_ }
+
+as-latex = record
+  { on-text = λ s   → s
+  ; on-bold = λ d   → "\\textbf{" ++ d ++ "}"
+  ; on-link = λ u d → "\\href{" ++ u ++ "}{" ++ d ++ "}"
+  ; on-then = _++_ }
+
+as-plain-text = record { on-text = λ s → s ; on-bold = λ d → d ; on-link = λ u d → d ; on-then = _++_ }
+
+example : Document
+example = text "See " then bold (link "https://alhassy.com" (text "my blog"))
+
+_ : fold as-html example ≡ "See <b><a href=\"https://alhassy.com\">my blog</a></b>"
+_ = refl
+
+_ : fold as-latex example ≡ "See \\textbf{\\href{https://alhassy.com}{my blog}}"
+_ = refl
+#+end_src
+
+And here's something that folds give us for free: two of them can share a single walk.
+
+#+begin_src agda
+infixr 4 _,_
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+both : ∀ {R S} → Fold R → Fold S → Fold (R × S)
+both f g = record
+  { on-text = λ s               → on-text f s , on-text g s
+  ; on-bold = λ (r , s)         → on-bold f r , on-bold g s
+  ; on-link = λ u (r , s)       → on-link f u r , on-link g u s
+  ; on-then = λ (r , s) (r′ , s′) → on-then f r r′ , on-then g s s′ }
+
+one-walk : ∀ {R S} (f : Fold R) (g : Fold S) (d : Document) → fold (both f g) d ≡ (fold f d , fold g d)
+one-walk f g (text s)   = refl
+one-walk f g (bold d)   rewrite one-walk f g d = refl
+one-walk f g (link u d) rewrite one-walk f g d = refl
+one-walk f g (c then d) rewrite one-walk f g c | one-walk f g d = refl
+#+end_src
+
+* Which should I use?
+:PROPERTIES:
+:CUSTOM_ID: which-should-i-use
+:END:
+
+What changes more often?
+
++ *New operations:* use visitors. The kinds of parts are fixed, and the compiler makes sure that each visitor handles all of them.
++ *New kinds of parts:* use methods. A new class comes with its own ~ToHTML~, and no one else needs to know.
+
+To have both without changing existing code is known as the [[https://en.wikipedia.org/wiki/Expression_problem][expression problem]].
+
+Many languages have since learned to ask which kind of thing they've got: C# has ~switch~ on types since 2017, and Java since 2023. There, a visitor is a detour. The fold isn't: “replace each constructor by a function” remains a good way to think about recursion.
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *A visitor is a function, written as a table with a row per kind.* We've proven that the two are the same.
++ *Design patterns are often something simple, in a language that can't say it.*
++ *Fold when parts contain parts,* and leave the walking to ~fold~.
+
+For the numbers' own fold, and why it's the only one, see [[file:numbers-from-maybe.org][Numbers are Maybe, Over and Over]].
