@@ -1,0 +1,427 @@
+#+title: SoP4: Type Formers, and Summing an Array
+#+author: Musa Al-hassy
+#+date: April 21, 2016
+#+modified: 2026-12-31
+#+filetags: program-proving types agda
+#+agda: checked
+#+description: Our little programming language learns about arrays, and any other type we like. We keep types comparable without
+#+description: asking Agda to “trust me”, then prove that a loop which sums an array does so.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+The languages of [[file:../sop1-assignment.org][SoP1]] to [[file:../sop3-guarded-commands.org][SoP3]] have numbers and propositions, and that's it. Real programs have arrays: of numbers, of strings, or of arrays. Let's have those too.
+
+“Array of” isn't a type. It becomes one when given a type; it's a /type former/. Here's what we need of them, and where it gets interesting:
+
+| We want…                          | since…                                            | The catch                                    |
+|-----------------------------------+---------------------------------------------------+----------------------------------------------|
+| Any former, not just arrays       | We don't want to redo this for pairs              | Types that contain types                     |
+| To know if two types are the same | An ~x~ that's a number isn't the ~x~ that's an array  | Can't compare the /meanings/ of types          |
+| Variables named by strings        | Three variables, ~x~, ~y~, ~z~, aren't enough           | Agda's strings are opaque                    |
+
+In 2016, we got past the first two by turning off two of Agda's safety checks. Below, we need neither. In return we get to finish what we'd planned then: “try this out by a simple program to sum elements of an array”.
+
+This article is self-contained, so one needn't have read the others.
+
+#+begin_details Agda preliminaries: Equality, decisions, numbers, and lists
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module SoP4 where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Char using (Char; primCharToNat)
+open import Agda.Builtin.Char.Properties using (primCharToNatInjective)
+open import Agda.Builtin.String using (String; primStringToList)
+open import Agda.Builtin.String.Properties using (primStringToListInjective)
+
+data ⊥ : Set where
+
+absurd : {A : Set} → ⊥ → A
+absurd ()
+
+infix 3 ¬_
+¬_ : Set → Set
+¬ A = A → ⊥
+
+data Dec (A : Set) : Set where
+  yes : A → Dec A
+  no  : ¬ A → Dec A
+
+infixr 4 _,_
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+open _×_
+
+infixr 5 _∷_
+data Vec (A : Set₁) : ℕ → Set₁ where
+  []  : Vec A 0
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
++-assoc : ∀ k m n → (k + m) + n ≡ k + (m + n)
++-assoc zero    m n = refl
++-assoc (suc k) m n = cong suc (+-assoc k m n)
+
++-zero : ∀ n → n + 0 ≡ n
++-zero zero    = refl
++-zero (suc n) = cong suc (+-zero n)
+#+end_src
+#+end_details
+
+* Types
+:PROPERTIES:
+:CUSTOM_ID: types
+:END:
+
+A type is a former applied to as many types as it needs. For numbers that's none; for arrays, one; for pairs, two.
+
+** What we tried first
+:PROPERTIES:
+:CUSTOM_ID: what-we-tried-first
+:END:
+
+Our first idea was to let each type carry its name and its meaning:
+
+#+begin_src text
+record Type : Set₁ where
+  field
+    name       : String
+    arity      : ℕ
+    parameters : Vec Type arity
+    semantics  : Type → Type → ⋯ → Type → Set     -- “arity” many arguments
+#+end_src
+
+Two things are wrong with it:
+
+1. ~Type~ occurs to the left of an arrow in its own definition. Agda refuses this, and rightly so: with such definitions one can prove anything. We had told it not to check, with ~--no-positivity-check~.
+2. When are two types the same? Names are easy to compare, but ~semantics~ is a function, and those can't be compared. We declared that types with the same name have the same meaning, by a primitive called ~trustMe~. But nothing stops someone from
+   making two types named “Array” with different meanings! And from such a pair, together with our declaration, we could again prove anything.
+
+** Look up the meaning, don't carry it
+:PROPERTIES:
+:CUSTOM_ID: look-up-the-meaning-dont-carry-it
+:END:
+
+Both problems have the same cure: a type should only say /which/ former it uses; what the former means is written down once, in one place.
+
+#+begin_src agda
+data Former : Set where
+  number array pair : Former
+
+arity : Former → ℕ
+arity number = 0
+arity array  = 1
+arity pair   = 2
+
+-- What a former means, given what its parameters mean.
+meaning : (f : Former) → Vec Set (arity f) → Set
+meaning number []            = ℕ
+meaning array  (A ∷ [])      = List A
+meaning pair   (A ∷ (B ∷ [])) = A × B
+#+end_src
+
+Now two arrays-of-numbers can't disagree on what they mean. Should we ever want another type, we add a line to each of the three. The rest of the article won't notice.
+
+#+begin_src agda
+infix 6 _of_
+
+mutual
+  data Type : Set where
+    _of_ : (f : Former) → Types (arity f) → Type
+
+  data Types : ℕ → Set where
+    []  : Types 0
+    _∷_ : ∀ {n} → Type → Types n → Types (suc n)
+
+mutual
+  ⟦_⟧ : Type → Set
+  ⟦ f of ts ⟧ = meaning f ⟦ ts ⟧*
+
+  ⟦_⟧* : ∀ {n} → Types n → Vec Set n
+  ⟦ [] ⟧*     = []
+  ⟦ t ∷ ts ⟧* = ⟦ t ⟧ ∷ ⟦ ts ⟧*
+
+Num : Type
+Num = number of []
+
+Array : Type → Type
+Array t = array of (t ∷ [])
+
+_ : ⟦ Array (Array Num) ⟧ ≡ List (List ℕ)
+_ = refl
+#+end_src
+
+** When are two types the same?
+:PROPERTIES:
+:CUSTOM_ID: when-are-two-types-the-same
+:END:
+
+When they have the same former, and the same parameters. No trust is needed, as there's nothing in a type that we can't look at.
+
+#+begin_src agda
+_≟ᶠ_ : (f g : Former) → Dec (f ≡ g)
+number ≟ᶠ number = yes refl
+array  ≟ᶠ array  = yes refl
+pair   ≟ᶠ pair   = yes refl
+number ≟ᶠ array  = no λ ()
+number ≟ᶠ pair   = no λ ()
+array  ≟ᶠ number = no λ ()
+array  ≟ᶠ pair   = no λ ()
+pair   ≟ᶠ number = no λ ()
+pair   ≟ᶠ array  = no λ ()
+
+mutual
+  _≟ᵗ_ : (s t : Type) → Dec (s ≡ t)
+  (f of ss) ≟ᵗ (g of ts) with f ≟ᶠ g
+  ... | no  f≢g = no λ { refl → f≢g refl }
+  ... | yes refl with ss ≟* ts
+  ...   | yes refl  = yes refl
+  ...   | no  ss≢ts = no λ { refl → ss≢ts refl }
+
+  _≟*_ : ∀ {n} (ss ts : Types n) → Dec (ss ≡ ts)
+  []       ≟* []       = yes refl
+  (s ∷ ss) ≟* (t ∷ ts) with s ≟ᵗ t
+  ... | no  s≢t = no λ { refl → s≢t refl }
+  ... | yes refl with ss ≟* ts
+  ...   | yes refl  = yes refl
+  ...   | no  ss≢ts = no λ { refl → ss≢ts refl }
+#+end_src
+
+* Variables, named by strings
+:PROPERTIES:
+:CUSTOM_ID: variables-named-by-strings
+:END:
+
+#+begin_src agda
+record Variable (t : Type) : Set where
+  constructor var
+  field
+    name : String
+
+open Variable
+#+end_src
+
+How do we compare strings? To Agda, a string is a black box, but we may open it to get its characters, and from each character its number. Different strings have different characters, which have different numbers; so says Agda's library. Thus, comparing
+numbers is enough.
+
+#+begin_src agda
+_≟ⁿ_ : (m n : ℕ) → Dec (m ≡ n)
+zero  ≟ⁿ zero  = yes refl
+zero  ≟ⁿ suc n = no λ ()
+suc m ≟ⁿ zero  = no λ ()
+suc m ≟ⁿ suc n with m ≟ⁿ n
+... | yes refl = yes refl
+... | no  m≢n  = no λ { refl → m≢n refl }
+
+_≟ᶜ_ : (c d : Char) → Dec (c ≡ d)
+c ≟ᶜ d with primCharToNat c ≟ⁿ primCharToNat d
+... | yes same = yes (primCharToNatInjective c d same)
+... | no  diff = no λ { refl → diff refl }
+
+_≟ˡ_ : (cs ds : List Char) → Dec (cs ≡ ds)
+[]       ≟ˡ []       = yes refl
+[]       ≟ˡ (_ ∷ _)  = no λ ()
+(_ ∷ _)  ≟ˡ []       = no λ ()
+(c ∷ cs) ≟ˡ (d ∷ ds) with c ≟ᶜ d | cs ≟ˡ ds
+... | yes refl | yes refl = yes refl
+... | no  c≢d  | _        = no λ { refl → c≢d refl }
+... | yes _    | no cs≢ds = no λ { refl → cs≢ds refl }
+
+_≟ˢ_ : (s t : String) → Dec (s ≡ t)
+s ≟ˢ t with primStringToList s ≟ˡ primStringToList t
+... | yes same = yes (primStringToListInjective s t same)
+... | no  diff = no λ { refl → diff refl }
+#+end_src
+
+* States
+:PROPERTIES:
+:CUSTOM_ID: states
+:END:
+
+A state says what each variable's value is, where the kind of value depends on the variable's type. We write ~σ · v~ for the value of ~v~ in state ~σ~.
+
+#+begin_src agda
+record State : Set where
+  infix 8 _·_
+  field
+    _·_ : ∀ {t} → Variable t → ⟦ t ⟧
+
+open State
+#+end_src
+
+To assign is to change the state at one variable.
+
+#+begin_src agda
+infix 9 _[_↦_]
+_[_↦_] : ∀ {t} → State → Variable t → ⟦ t ⟧ → State
+_·_ (_[_↦_] {t} σ v a) {s} w with t ≟ᵗ s
+... | no  _    = σ · w
+... | yes refl with name v ≟ˢ name w
+...   | yes _ = a
+...   | no  _ = σ · w
+#+end_src
+
+Notice how ~a~, a value of type ~⟦ t ⟧~, may be returned as a ~⟦ s ⟧~: we've just learned that ~t~ is ~s~. That's why it's not enough to have an ~_≟ᵗ_~ that says “true” or “false”, and why it has to be trustworthy.
+
+Two laws say all there is to know: we get what we put, and nothing else changes.
+
+#+begin_src agda
+get-put : ∀ {t} (σ : State) (v : Variable t) (a : ⟦ t ⟧) → σ [ v ↦ a ] · v ≡ a
+get-put {t} σ v a with t ≟ᵗ t
+... | no  t≢t  = absurd (t≢t refl)
+... | yes refl with name v ≟ˢ name v
+...   | yes _    = refl
+...   | no  v≢v = absurd (v≢v refl)
+
+get-other : ∀ {t} (σ : State) (v w : Variable t) (a : ⟦ t ⟧) → ¬ (name v ≡ name w) → σ [ v ↦ a ] · w ≡ σ · w
+get-other {t} σ v w a v≢w with t ≟ᵗ t
+... | no  _    = refl
+... | yes refl with name v ≟ˢ name w
+...   | yes v≡w = absurd (v≢w v≡w)
+...   | no  _   = refl
+#+end_src
+
+* Programs
+:PROPERTIES:
+:CUSTOM_ID: programs
+:END:
+
+An expression is anything that has a value in each state. A program assigns, does one thing after another, or repeats something a given number of times.
+
+#+begin_src agda
+Expr : Type → Set
+Expr t = State → ⟦ t ⟧
+
+infix  7 _≔_
+infixr 5 _⨾_
+infix  6 𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_
+
+data Program : Set where
+  _≔_           : ∀ {t} → Variable t → Expr t → Program
+  _⨾_           : Program → Program → Program
+  𝐟𝐨𝐫_𝐛𝐞𝐥𝐨𝐰_𝐝𝐨_ : Variable Num → Expr Num → Program → Program
+#+end_src
+
+How often to repeat is decided once, before the loop starts. So each loop ends, and to /run/ a program is an ordinary function:
+
+#+begin_src agda
+run    : Program → State → State
+repeat : Variable Num → Program → ℕ → State → State
+
+run (v ≔ e)              σ = σ [ v ↦ e σ ]
+run (p ⨾ q)              σ = run q (run p σ)
+run (𝐟𝐨𝐫 i 𝐛𝐞𝐥𝐨𝐰 n 𝐝𝐨 p) σ = repeat i p (n σ) σ
+
+repeat i p zero    σ = σ
+repeat i p (suc k) σ = run p (repeat i p k σ [ i ↦ k ])
+#+end_src
+
+To prove something about a loop, we find an /invariant/: what's true after ~k~ rounds, for each ~k~. If it holds after no rounds, and each round takes us from ~k~ to ~suc k~, then it holds when we're done.
+
+#+begin_src agda
+loop-rule : (Inv : ℕ → State → Set) (i : Variable Num) (p : Program)
+          → (∀ k σ → Inv k σ → Inv (suc k) (run p (σ [ i ↦ k ])))
+          → ∀ n σ → Inv 0 σ → Inv n (repeat i p n σ)
+loop-rule Inv i p round zero    σ start = start
+loop-rule Inv i p round (suc n) σ start = round n (repeat i p n σ) (loop-rule Inv i p round n σ start)
+#+end_src
+
+* Summing an array
+:PROPERTIES:
+:CUSTOM_ID: summing-an-array
+:END:
+
+Here's the program, at last.
+
+#+begin_src agda
+-- The array's item at the given place, or 0 when there's none.
+_!_ : List ℕ → ℕ → ℕ
+[]       ! i     = 0
+(a ∷ as) ! zero  = a
+(a ∷ as) ! suc i = as ! i
+
+length : List ℕ → ℕ
+length []       = 0
+length (a ∷ as) = suc (length as)
+
+xs : Variable (Array Num)
+xs = var "xs"
+
+i total : Variable Num
+i     = var "i"
+total = var "total"
+
+sum-array : Program
+sum-array = total ≔ (λ σ → 0)
+          ⨾ 𝐟𝐨𝐫 i 𝐛𝐞𝐥𝐨𝐰 (λ σ → length (σ · xs)) 𝐝𝐨
+              total ≔ (λ σ → σ · total + ((σ · xs) ! (σ · i)))
+#+end_src
+
+What should it do? Set ~total~ to the sum of ~xs~, where by “sum” we mean:
+
+#+begin_src agda
+sum : List ℕ → ℕ
+sum []       = 0
+sum (a ∷ as) = a + sum as
+#+end_src
+
+After ~k~ rounds, ~total~ is the sum of the first ~k~ items; and ~xs~ is still what it was, which is worth saying, as a program could cheat by emptying the array.
+
+#+begin_src agda
+take : ℕ → List ℕ → List ℕ
+take zero    as       = []
+take (suc k) []       = []
+take (suc k) (a ∷ as) = a ∷ take k as
+
+one-more : ∀ k as → sum (take k as) + (as ! k) ≡ sum (take (suc k) as)
+one-more zero    []       = refl
+one-more zero    (a ∷ as) = sym (+-zero a)
+one-more (suc k) []       = refl
+one-more (suc k) (a ∷ as) = trans (+-assoc a (sum (take k as)) (as ! k)) (cong (a +_) (one-more k as))
+
+take-all : ∀ as → take (length as) as ≡ as
+take-all []       = refl
+take-all (a ∷ as) = cong (a ∷_) (take-all as)
+#+end_src
+
+Those two are facts about lists. The proof about the program itself is short, since Agda works out by itself that ~total~, ~xs~, and ~i~ are three different variables: it runs our comparison of types and strings.
+
+#+begin_src agda
+sum-array-sums : ∀ (σ : State) → run sum-array σ · total ≡ sum (σ · xs)
+sum-array-sums σ = trans (snd at-the-end) (cong sum (take-all (σ · xs)))
+  where
+    Inv : ℕ → State → Set
+    Inv k τ = (τ · xs ≡ σ · xs) × (τ · total ≡ sum (take k (σ · xs)))
+
+    round : ∀ k τ → Inv k τ → Inv (suc k) (run (total ≔ (λ σ → σ · total + ((σ · xs) ! (σ · i)))) (τ [ i ↦ k ]))
+    round k τ (same-xs , total-so-far) rewrite same-xs | total-so-far = refl , one-more k (σ · xs)
+
+    at-the-end : Inv (length (σ · xs)) (run sum-array σ)
+    at-the-end = loop-rule Inv i _ round (length (σ · xs)) (σ [ total ↦ 0 ]) (refl , refl)
+#+end_src
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *If things need comparing, compare names, and look up the rest.* The same goes for databases, where it's called a foreign key.
++ *When Agda says no, there's usually a better design.* Of the two checks that we'd turned off, each was guarding against a real contradiction.
++ *A loop needs an invariant, and an invariant should say what doesn't change.*

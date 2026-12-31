@@ -1,0 +1,257 @@
+#+title: Continuations as Comprehensions, and the Hole We Could Not Fill
+#+author: Musa Al-hassy
+#+date: August 2015
+#+modified: 2026-12-31
+#+filetags: monads types agda
+#+agda: checked
+#+description: A continuation is a value that waits to be told what it is for. We build them in Agda, use them for early exits and
+#+description: exceptions, and find out why an eleven-year-old hole of ours could never be filled.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+Instead of handing over a value ~x~, we could say: “Tell me what you want to do with it, and I'll do that to it.” That is, instead of ~x~ we have ~λ f → f x~.
+
+It seems a silly detour. Yet whoever holds the ~f~, the /continuation/, is in control: they may call it once, twice, or not at all. Call it early, and we have ~return~; ignore it, and we have ~throw~.
+
+In August 2015, we wrote all this down in Agda, and got stuck: ~call/cc~, the operation that hands us the continuation, had a hole that we couldn't fill. Below, we prove that nobody could.
+
+#+begin_details Agda preliminaries: Equality, and either-or
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module Continuations where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat using (zero; suc; _+_; _*_) renaming (Nat to ℕ)
+
+data ⊥ : Set where
+
+data _⊎_ (A B : Set) : Set where
+  left  : A → A ⊎ B
+  right : B → A ⊎ B
+
+id : {A : Set} → A → A
+id x = x
+#+end_src
+#+end_details
+
+* Values that wait
+:PROPERTIES:
+:CUSTOM_ID: values-that-wait
+:END:
+
+Let ~R~ be the type of a program's final answer. Then ~K A~ is an ~A~ that waits to be told how to get from an ~A~ to the answer.
+
+#+begin_src agda
+module Waiting (R : Set) where
+
+  K : Set → Set
+  K A = (A → R) → R
+#+end_src
+
+Think of ~K A~ as a peculiar collection, and write it as we write sets. There's the collection with one thing in it, and there's doing something to each thing:
+
+#+begin_src agda -i
+  return : {A : Set} → A → K A
+  return x = λ k → k x
+
+  map : {A B : Set} → (A → B) → K A → K B
+  map f e = λ k → e (λ x → k (f x))
+
+  syntax return x = [ x ]
+  syntax map (λ x → exp) e = [ exp ∣ x ← e ]
+#+end_src
+
+And if doing something to ~x~ itself involves waiting, then we do the one and then the other.
+
+#+begin_src agda -i
+  infixl 1 _>>=_
+  _>>=_ : {A B : Set} → K A → (A → K B) → K B
+  e >>= f = λ k → e (λ x → f x k)
+#+end_src
+
+With an operation named ~_>>=_~, Agda gives us Haskell's ~do~-notation. By way of example, here's a program that waits for two numbers:
+
+#+begin_src agda -i
+  add : K ℕ → K ℕ → K ℕ
+  add e₁ e₂ = do
+    x ← e₁
+    y ← e₂
+    [ x + y ]
+#+end_src
+
+All the laws one expects hold, and not by any effort of ours: each side computes to the same function.
+
+#+begin_src agda -i
+  extensionality : {A : Set} {e : K A} → [ x ∣ x ← e ] ≡ e
+  extensionality = refl
+
+  trading : {A B C : Set} {f : B → C} {g : A → B} {e : K A} → [ f y ∣ y ← [ g x ∣ x ← e ] ] ≡ [ f (g x) ∣ x ← e ]
+  trading = refl
+
+  one-point : {A B : Set} {x : A} {f : A → K B} → ([ x ] >>= f) ≡ f x
+  one-point = refl
+
+  nesting : {A B C : Set} {e : K A} {f : A → K B} {g : B → K C} → ((e >>= f) >>= g) ≡ (e >>= λ x → f x >>= g)
+  nesting = refl
+#+end_src
+
+* Taking control
+:PROPERTIES:
+:CUSTOM_ID: taking-control
+:END:
+
+So far nobody has done anything interesting with their continuation. ~call/cc~, “call with current continuation”, runs a program ~f~ and hands it a function, ~exit~. Should the program ever call ~exit a~, then the
+whole thing is done, with value ~a~; no matter what the program had planned next.
+
+#+begin_src agda -i
+  call/cc : {A B : Set} → ((A → K B) → K A) → K A
+  call/cc f = λ k → f (λ a _ → k a) k
+#+end_src
+
+Notice the ~_~: that's the plan that ~exit~ throws away. We can prove that the plan doesn't matter:
+
+#+begin_src agda -i
+  early-exit : {A B : Set} {before : K A} {after : B → K A}
+             → call/cc (λ exit → do
+                  x ← before
+                  y ← exit x
+                  after y)
+             ≡ before
+  early-exit = refl
+#+end_src
+
+In 2015, we calculated this by hand, in nine steps. Here are the main ones:
+
+#+begin_src text
+  call/cc (λ exit → do x ← before; y ← exit x; after y)
+≡   { definition of call/cc, with exit = λ a _ → k a }
+  λ k → (do x ← before; y ← (λ _ → k x); after y) k
+≡   { definition of do; whatever comes after “λ _ →” is ignored }
+  λ k → before (λ x → k x)
+≡   { a function is what it does to its argument }
+  before
+#+end_src
+
+* Exceptions
+:PROPERTIES:
+:CUSTOM_ID: exceptions
+:END:
+
+An exception is an early exit too, only we exit to the ~catch~. So we need two exits: ~yes~, for when all went well, skips the handler; and ~no~, for when it didn't, goes to it.
+
+#+begin_src agda -i
+  try_catch_ : {A B E : Set} → ((E → K B) → K A) → (E → K A) → K A
+  try body catch handle = call/cc λ yes → do
+    err ← call/cc λ no → do
+            x ← body no
+            yes x
+    handle err
+#+end_src
+
+It behaves as we'd like: without a ~throw~, the handler is ignored; and with one, all that follows it is ignored.
+
+#+begin_src agda -i
+  no-throw : {A E : Set} {x : A} {handle : E → K A}
+           → (try (λ (throw : E → K A) → [ x ]) catch handle) ≡ [ x ]
+  no-throw = refl
+
+  throws : {A B E : Set} {e : E} {after : B → K A} {handle : E → K A}
+         → (try (λ throw → throw e >>= after) catch handle) ≡ handle e
+  throws = refl
+#+end_src
+
+For something concrete, let's halve numbers, and throw the odd ones. The final answer is a number, so we ask for it by the continuation that does nothing, ~id~.
+
+#+begin_src agda
+module _ where
+  open Waiting ℕ
+
+  half : (ℕ → K ℕ) → ℕ → K ℕ
+  half throw n = go n
+    where go : ℕ → K ℕ
+          go 0             = [ 0 ]
+          go 1             = throw n
+          go (suc (suc m)) = [ suc h ∣ h ← go m ]
+
+  half-or-hundredfold : ℕ → ℕ
+  half-or-hundredfold n = (try (λ throw → half throw n) catch (λ odd → [ 100 * odd ])) id
+
+  _ : half-or-hundredfold 8 ≡ 4
+  _ = refl
+
+  _ : half-or-hundredfold 7 ≡ 700
+  _ = refl
+#+end_src
+
+By the time that ~go~ finds out that 7 is odd, there are three ~suc~'s waiting to be done. The ~throw~ skips them all.
+
+* The hole we could not fill
+:PROPERTIES:
+:CUSTOM_ID: the-hole-we-could-not-fill
+:END:
+
+Our original attempt had no fixed ~R~. Instead, it was ready for any answer whatsoever:
+
+#+begin_src agda
+Κ : Set → Set₁
+Κ A = {Y : Set} → (A → Y) → Y
+#+end_src
+
+Everything went through as above, up to ~call/cc~:
+
+#+begin_src text
+call/cc : ((A → Κ B) → Κ A) → Κ A
+call/cc f = λ g → f (λ a _ → {! g a !}) g
+#+end_src
+
+Here ~g a~ is an answer of the type that /we/ were asked for, whereas the hole wants an answer of the type that ~exit~'s caller asked for. With a fixed ~R~ these are the same. Without it, we're stuck.
+
+And not for lack of cleverness. Suppose that someone fills the hole. Then we could prove /Peirce's law/:
+
+#+begin_src agda
+Filled Peirce ExcludedMiddle : Set₁
+Filled         = {A B : Set} → ((A → Κ B) → Κ A) → Κ A
+Peirce         = {A B : Set} → ((A → B) → A) → A
+ExcludedMiddle = {A : Set} → A ⊎ (A → ⊥)
+
+filled⇒peirce : Filled → Peirce
+filled⇒peirce call/cc f = call/cc (λ exit k → k (f (λ a → exit a id))) id
+#+end_src
+
+And from Peirce's law, we get that every statement is either true or false:
+
+#+begin_src agda
+peirce⇒excluded-middle : Peirce → ExcludedMiddle
+peirce⇒excluded-middle peirce = peirce (λ neither → right (λ a → neither (left a)))
+
+filled⇒excluded-middle : Filled → ExcludedMiddle
+filled⇒excluded-middle call/cc = peirce⇒excluded-middle (filled⇒peirce call/cc)
+#+end_src
+
+A program of type ~ExcludedMiddle~ would decide any mathematical question that we can state. Agda lets us /assume/ there's one, but there's none to be written. So the hole stays a hole.
+
+The other way around, this is why ~call/cc~ is said to be the computational content of classical logic: with a fixed ~R~ in place of falsity, ~K A~ is a double negation, and up to double negation, excluded middle does hold.
+
+#+begin_src agda
+module _ {A : Set} where
+  open Waiting ⊥
+
+  not-not-excluded-middle : K (A ⊎ (A → ⊥))
+  not-not-excluded-middle = call/cc {B = ⊥} (λ exit k → k (right (λ a → exit (left a) id)))
+#+end_src
+
+Read it as a program: “It's false! Oh, you have a proof of it? Then let me go back in time, and say that it's true.”
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *Early returns and exceptions are functions,* once we have the continuation in hand; no language support needed.
++ *Equations beat stepping through code.* “Whatever comes after an exit is ignored” is a theorem, by ~refl~.
++ *A hole that resists may be trying to tell us something.* Ask what else we'd get, were it filled.
+
+For more on comprehension notation, see [[file:monads-through-comprehensions.org][Monads, Through Comprehensions]].

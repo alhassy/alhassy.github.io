@@ -1,0 +1,204 @@
+#+title: Joining Paths: Let the Types Do the Bookkeeping
+#+author: Musa Al-hassy
+#+date: 2016
+#+modified: 2026-12-31
+#+filetags: category-theory types agda
+#+agda: checked
+#+description: Two walks in a graph can be joined when one ends where the other starts. We say so in two ways: with a proof on the
+#+description: side, and within the type. One takes a page of bookkeeping, and the other takes four lines.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+A walk from home to the library, then one from the library to the park, makes a walk from home to the park. A walk from the /mall/ to the park is of no help there: we can only join walks that meet.
+
+How do we tell Agda? There are two ways, and for a long time we picked the wrong one:
+
+| Where the endpoints live | Joining needs                                    | Associativity takes                      |
+|--------------------------+--------------------------------------------------+------------------------------------------|
+| Within the path          | A proof that the one's end is the other's start  | Five lemmas, and a trick to ignore proofs |
+| Within the path's type   | Nothing                                          | Two lines                                |
+
+This is the prequel to [[file:../PathCat.org][Graphs are to categories as lists are to monoids]], which takes the second way and runs with it. We dug it out of our old, failed attempts, since it's only there that one sees what the
+second way buys us.
+
+#+begin_details Agda preliminaries: Equality
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module JoiningPaths where
+
+open import Agda.Builtin.Equality
+
+private variable
+  A B : Set
+
+sym : {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong : (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+#+end_src
+#+end_details
+
+* Graphs
+:PROPERTIES:
+:CUSTOM_ID: graphs
+:END:
+
+A graph has places (vertices) and roads (edges), where each road leads from one place to another.
+
+#+begin_src agda
+record Graph : Set₁ where
+  field
+    V       : Set
+    E       : Set
+    src tgt : E → V
+#+end_src
+
+* First try: Endpoints within the path
+:PROPERTIES:
+:CUSTOM_ID: first-try-endpoints-within-the-path
+:END:
+
+A path is either the trivial one, where we stay put, or it's a road followed by a path; as long as the road leads to where the path starts. So to say what a path is, we need to know where one starts, and vice versa. Agda lets us define both at once:
+
+#+begin_src agda
+module Proofs-on-the-side (G : Graph) where
+  open Graph G
+
+  data Path : Set
+  start : Path → V
+
+  data Path where
+    stay : V → Path
+    go   : (e : E) (p : Path) → .(tgt e ≡ start p) → Path
+
+  start (stay v)   = v
+  start (go e p _) = src e
+
+  end : Path → V
+  end (stay v)   = v
+  end (go e p _) = end p
+#+end_src
+
+Notice the dot, in ~.(tgt e ≡ start p)~. It says: “I need a proof, but I promise never to look at it”. In return, Agda considers two paths the same as soon as their /roads/ are. We'll need that.
+
+Joining takes a proof that the two paths meet. In the case of ~go~, we have to come up with one, too: is ~e~'s target still where the joined path starts? It is, by a lemma. Two, in fact, as we have to know where joined paths end as well.
+
+#+begin_src agda -i
+  join       : (p q : Path) → .(end p ≡ start q) → Path
+  .start-join : (p q : Path) (meet : end p ≡ start q) → start (join p q meet) ≡ start p
+
+  join (stay v)    q meet = q
+  join (go e p ok) q meet = go e (join p q meet) (trans ok (sym (start-join p q meet)))
+
+  start-join (stay v)   q meet = sym meet
+  start-join (go e p _) q meet = refl
+
+  end-join : (p q : Path) .(meet : end p ≡ start q) → end (join p q meet) ≡ end q
+  end-join (stay v)   q meet = refl
+  end-join (go e p _) q meet = end-join p q meet
+#+end_src
+
+Now for associativity: joining three paths, it doesn't matter which two we join first. On paper it's $(p ⨾ q) ⨾ r = p ⨾ (q ⨾ r)$. Here, we've four joins, and each wants its proof:
+
+#+begin_src agda -i
+  same-go : (e : E) {p q : Path} .{ok : tgt e ≡ start p} .{ok′ : tgt e ≡ start q} → p ≡ q → go e p ok ≡ go e q ok′
+  same-go e refl = refl
+
+  join-assoc : (p q r : Path) .(pq : end p ≡ start q) .(qr : end q ≡ start r)
+             → join (join p q pq) r (trans (end-join p q pq) qr)
+             ≡ join p (join q r qr) (trans pq (sym (start-join q r qr)))
+  join-assoc (stay v)    q r pq qr = refl
+  join-assoc (go e p ok) q r pq qr = same-go e (join-assoc p q r pq qr)
+#+end_src
+
+The dots pay off in ~same-go~, whose two sides hold /different/ proofs, ~ok~ and ~ok′~. In our 2016 version there were no dots, and so we had to show that any two proofs of an equation are equal, then use that to swap one proof for another
+at each step. It went on for pages, and most attempts ended in a hole that said “magic!”.
+
+* Second try: Endpoints within the type
+:PROPERTIES:
+:CUSTOM_ID: second-try-endpoints-within-the-type
+:END:
+
+Instead of asking a path for its endpoints, let's say what they are up front: ~x ⇝ y~ is the type of paths from ~x~ to ~y~.
+
+#+begin_src agda
+module Ends-in-the-type (G : Graph) where
+  open Graph G
+
+  infix  4 _⇝_
+  infixr 5 _∷_ _⨾_
+
+  data _⇝_ : V → V → Set where
+    []  : ∀ {x} → x ⇝ x
+    _∷_ : ∀ {y} (e : E) → tgt e ⇝ y → src e ⇝ y
+#+end_src
+
+There's not a proof in sight. To join a path ~x ⇝ y~ with one ~y ⇝ z~, the two ~y~'s have to be the same, or else we've a type error. The type checker does the bookkeeping.
+
+#+begin_src agda -i
+  _⨾_ : ∀ {x y z} → x ⇝ y → y ⇝ z → x ⇝ z
+  []      ⨾ q = q
+  (e ∷ p) ⨾ q = e ∷ (p ⨾ q)
+
+  ⨾-assoc : ∀ {w x y z} (p : w ⇝ x) (q : x ⇝ y) (r : y ⇝ z) → (p ⨾ q) ⨾ r ≡ p ⨾ (q ⨾ r)
+  ⨾-assoc []      q r = refl
+  ⨾-assoc (e ∷ p) q r = cong (e ∷_) (⨾-assoc p q r)
+
+  ⨾-[] : ∀ {x y} (p : x ⇝ y) → p ⨾ [] ≡ p
+  ⨾-[] []      = refl
+  ⨾-[] (e ∷ p) = cong (e ∷_) (⨾-[] p)
+#+end_src
+
+The statement now reads as it does on paper. And together with ~[] ⨾ q ≡ q~, which holds by definition, we've shown that the paths of a graph form a /category/.
+
+If this looks like appending lists, that's because it is: a list is a path in a graph with a single place, whose roads are the list's items.
+
+* We lost nothing
+:PROPERTIES:
+:CUSTOM_ID: we-lost-nothing
+:END:
+
+Is the second kind of path the same as the first? Each can be written as the first kind, with the endpoints that its type promised, and joining agrees:
+
+#+begin_src agda
+module _ (G : Graph) where
+  open Graph G
+  open Proofs-on-the-side G
+  open Ends-in-the-type G
+
+  untype       : ∀ {x y} → x ⇝ y → Path
+  start-untype : ∀ {x y} (p : x ⇝ y) → start (untype p) ≡ x
+
+  untype {x} []  = stay x
+  untype (e ∷ p) = go e (untype p) (sym (start-untype p))
+
+  start-untype []      = refl
+  start-untype (e ∷ p) = refl
+
+  end-untype : ∀ {x y} (p : x ⇝ y) → end (untype p) ≡ y
+  end-untype []      = refl
+  end-untype (e ∷ p) = end-untype p
+
+  same-join : ∀ {x y z} (p : x ⇝ y) (q : y ⇝ z)
+            → untype (p ⨾ q) ≡ join (untype p) (untype q) (trans (end-untype p) (sym (start-untype q)))
+  same-join []      q = refl
+  same-join (e ∷ p) q = same-go e (same-join p q)
+#+end_src
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *If each use of a function needs the same kind of proof, move what it says into the types.*
++ *Associativity is a good test of a design.* It mentions the operation four times, and so shows us the price of each use.
++ *Can't avoid the proofs? Then mark them as irrelevant,* so that no one ever has to compare two of them.
+
+For what to do when types are equal only by proof, see [[file:rewriting-in-agda.org][Teaching Agda to Rewrite]].

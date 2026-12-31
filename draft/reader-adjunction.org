@@ -1,0 +1,244 @@
+#+title: The Reader Monad Falls Out of an Adjunction
+#+author: Musa Al-hassy
+#+date: December 2015
+#+modified: 2026-12-31
+#+filetags: category-theory monads agda
+#+agda: checked
+#+description: Reading from an environment, and carrying an environment along, are two sides of one construction. We build it in Agda,
+#+description: where the part we once called “the most difficult”, and so left to the reader, turns out to be =refl=.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+A function ~R → A~ is an ~A~ that may read from an environment ~R~: say, a price that depends on the user's settings. A pair ~R × A~ is an ~A~ that
+carries its environment along. The former is the /reader/ monad, the latter the /coreader/ comonad.
+
+Neither needs to be invented. Both fall out of asking one question about functions into ~R~:
+
+| Question                                                  | Answer                |
+|-----------------------------------------------------------+-----------------------|
+| What's the simplest way to turn a set into one “over” ~R~?  | ~R* A~, the pairs ~R × A~ |
+| How do we best undo that, on the right?                   | ~∏R~, the sections      |
+| Doing one and then the other?                             | The reader monad      |
+| How do we best undo it on the left?                       | Forget about ~R~        |
+| Doing one and then the other?                             | The coreader comonad  |
+
+#+begin_details Agda preliminaries: Dependent pairs, and equality
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module ReaderAdjunction where
+
+open import Agda.Primitive using (_⊔_)
+open import Agda.Builtin.Equality
+
+infixr 4 _,_
+
+record Pairs {a b} (A : Set a) (B : A → Set b) : Set (a ⊔ b) where
+  constructor _,_
+  field
+    fst : A
+    snd : B fst
+
+open Pairs
+
+-- Pairs whose second item's type depends on the first item.
+infix 1 Pairs
+syntax Pairs A (λ x → B) = Σ x ∶ A • B
+
+_×_ : Set → Set → Set
+A × B = Σ _ ∶ A • B
+
+trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+id : {A : Set} → A → A
+id x = x
+#+end_src
+#+end_details
+
+* Sets over ~R~
+:PROPERTIES:
+:CUSTOM_ID: sets-over-r
+:END:
+
+Let's fix the set ~R~ of environments. A /set over/ ~R~ is a set each of whose members points at an environment. By way of example, the orders of a shop are a
+set over its customers.
+
+#+begin_src agda
+module _ (R : Set) where
+
+  Set/R : Set₁
+  Set/R = Σ A ∶ Set • (A → R)
+#+end_src
+
+A map between two such sets has to respect the pointing: send each ~A~ to a ~B~ that points at the same environment. Categorically, the triangle commutes.
+
+#+begin_src agda -i
+  infix 1 _⟶_
+  _⟶_ : Set/R → Set/R → Set
+  (A , p) ⟶ (B , q) = Σ f ∶ (A → B) • (∀ a → q (f a) ≡ p a)
+#+end_src
+
+* There and back again
+:PROPERTIES:
+:CUSTOM_ID: there-and-back-again
+:END:
+
+How do we turn a plain set ~A~ into one over ~R~? We've no idea which environment an ~a~ should point at, so we allow all of them:
+
+#+begin_src agda -i
+  R* : Set → Set/R
+  R* A = (R × A) , fst
+#+end_src
+
+And how do we turn a set over ~R~ into a plain one? One way is to consider its /sections/: the ways of choosing, for each environment, a member that points at it.
+In our shop, a section picks an order for each customer.
+
+#+begin_src agda -i
+  ∏R : Set/R → Set
+  ∏R (A , q) = Σ f ∶ (R → A) • (∀ r → q (f r) ≡ r)
+#+end_src
+
+* The adjunction
+:PROPERTIES:
+:CUSTOM_ID: the-adjunction
+:END:
+
+These two are /adjoint/: maps out of ~R* A~ are the same thing as maps into ~∏R B~.
+
+\[ (R^* A ⟶ B) \quad≅\quad (A → ∏R\, B) \]
+
+From left to right, we have a function of a pair, and wait for the environment. In other words, we curry.
+
+#+begin_src agda -i
+  curryᴿ : {A : Set} {B : Set/R} → (R* A ⟶ B) → (A → ∏R B)
+  curryᴿ (f , tri) a = (λ r → f (r , a)) , (λ r → tri (r , a))
+#+end_src
+
+From right to left, we uncurry.
+
+#+begin_src agda -i
+  uncurryᴿ : {A : Set} {B : Set/R} → (A → ∏R B) → (R* A ⟶ B)
+  uncurryᴿ g = (λ (r , a) → fst (g a) r) , (λ (r , a) → snd (g a) r)
+#+end_src
+
+Our notes from 2015 end here, with “the fact that these two form a bijection, the most difficult part, is left to the reader ;)”. So, dear reader:
+
+#+begin_src agda -i
+  curry-uncurry : {A : Set} {B : Set/R} (g : A → ∏R B) → curryᴿ {A} {B} (uncurryᴿ {A} {B} g) ≡ g
+  curry-uncurry g = refl
+
+  uncurry-curry : {A : Set} {B : Set/R} (f : R* A ⟶ B) → uncurryᴿ {A} {B} (curryᴿ {A} {B} f) ≡ f
+  uncurry-curry f = refl
+#+end_src
+
+There's nothing to it! Agda knows that a pair /is/ its two parts, and that a function /is/ what it does to its argument. After that, both sides are the same term.
+
+* The reader monad
+:PROPERTIES:
+:CUSTOM_ID: the-reader-monad
+:END:
+
+Going there and back again takes ~A~ to ~∏R (R* A)~: for each environment ~r~, choose a pair whose first part is ~r~. There's no choice in that first part, so what
+remains is a function ~R → A~, a reader.
+
+#+begin_src agda -i
+  Reader : Set → Set
+  Reader A = R → A
+
+  to : {A : Set} → ∏R (R* A) → Reader A
+  to (s , _) r = snd (s r)
+
+  from : {A : Set} → Reader A → ∏R (R* A)
+  from g = (λ r → r , g r) , (λ r → refl)
+
+  to-from : {A : Set} (g : Reader A) → to (from g) ≡ g
+  to-from g = refl
+
+  from-to : {A : Set} (s : ∏R (R* A)) → ∀ r → fst (from (to s)) r ≡ fst s r
+  from-to (s , sec) r = pair (sec r)
+    where pair : ∀ {A} {x : R × A} {r} → fst x ≡ r → (r , snd x) ≡ x
+          pair refl = refl
+#+end_src
+
+Every adjunction gives a monad, by feeding it the identity. Out comes the unit, “ignore the environment”:
+
+#+begin_src agda -i
+  unit : {A : Set} → A → ∏R (R* A)
+  unit {A} = curryᴿ {A} {R* A} (id , (λ _ → refl))
+
+  unit-ignores-the-environment : {A : Set} (a : A) → to (unit a) ≡ (λ r → a)
+  unit-ignores-the-environment a = refl
+#+end_src
+
+From the other side comes the /counit/, which looks a section up at an environment. It lets us flatten a reader of readers, once we know how ~∏R~ acts on maps:
+
+#+begin_src agda -i
+  counit : {B : Set/R} → R* (∏R B) ⟶ B
+  counit {B} = uncurryᴿ {∏R B} {B} id
+
+  ∏-map : {A B : Set/R} → (A ⟶ B) → (∏R A → ∏R B)
+  ∏-map (f , tri) (s , sec) = (λ r → f (s r)) , (λ r → trans (tri (s r)) (sec r))
+
+  join : {A : Set} → ∏R (R* (∏R (R* A))) → ∏R (R* A)
+  join {A} = ∏-map {R* (∏R (R* A))} {R* A} (counit {R* A})
+
+  join-shares-the-environment : {A : Set} (m : Reader (Reader A)) → to (join (from (λ r → from (m r)))) ≡ (λ r → m r r)
+  join-shares-the-environment m = refl
+#+end_src
+
+That is the ~join~ of the reader monad found in any Haskell textbook: give both layers the /same/ environment. We never chose to; the adjunction did.
+
+* The coreader comonad
+:PROPERTIES:
+:CUSTOM_ID: the-coreader-comonad
+:END:
+
+There's another way to turn a set over ~R~ into a plain one: forget where its members point. This, too, is adjoint to ~R*~, but on the /other/ side.
+
+\[ (A → C) \quad≅\quad ((A , p) ⟶ R^* C) \]
+
+#+begin_src agda -i
+  remember : {X : Set/R} {C : Set} → (fst X → C) → (X ⟶ R* C)
+  remember {A , p} f = (λ a → p a , f a) , (λ a → refl)
+
+  forget : {X : Set/R} {C : Set} → (X ⟶ R* C) → (fst X → C)
+  forget (g , _) a = snd (g a)
+
+  forget-remember : {X : Set/R} {C : Set} (f : fst X → C) → forget {X} (remember {X} f) ≡ f
+  forget-remember f = refl
+#+end_src
+
+This time, there and back again takes ~A~ to ~R × A~; and feeding the identity to each side gives us the comonad's operations.
+
+#+begin_src agda -i
+  CoReader : Set → Set
+  CoReader A = fst (R* A)
+
+  extract : {A : Set} → CoReader A → A
+  extract {A} = forget {R* A} (id , (λ _ → refl))
+
+  duplicate : {A : Set} → CoReader A → CoReader (CoReader A)
+  duplicate {A} = fst (remember {R* A} id)
+
+  _ : {A : Set} → extract {A} ≡ snd
+  _ = refl
+
+  _ : {A : Set} {r : R} {a : A} → duplicate (r , a) ≡ (r , (r , a))
+  _ = refl
+#+end_src
+
+So ~R*~ sits in the middle of a chain: ~forget ⊣ R* ⊣ ∏R~. Its left neighbour gives us the coreader, and its right neighbour the reader.
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *The reader and coreader are neighbours.* Both come from the one construction ~R*~, by undoing it on either side.
++ *Currying is an adjunction.* Replace ~R~ by a one-element set, and ~∏R~ and ~R*~ change nothing; the interesting part is keeping track of ~R~. For more on currying, see [[file:currying.org][Currying is an Exponent Law]].
++ *Try* ~refl~ *before you leave it to the reader.*
+
+For what sets over ~R~ are good for, see [[file:fibrations.org][our notes on fibrations]].

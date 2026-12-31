@@ -1,0 +1,218 @@
+#+title: Numbers are Maybe, Over and Over
+#+author: Musa Al-hassy
+#+date: August 2015
+#+modified: 2026-12-31
+#+filetags: category-theory types agda
+#+agda: checked
+#+description: The natural numbers are the least solution of “X is Maybe X”. From that alone we get recursion, and that there is
+#+description: only one way to do it; which is induction. We finish a proof that we left as a hole in 2015.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+A ~Maybe X~ is either nothing, or just an ~X~. A natural number is either zero, or the successor of a number. So a number is a “~Maybe~ number”! Three, by way of example, is ~just (just (just nothing))~.
+
+We'll make this precise, and see what it buys us:
+
+| Of numbers we know that…                   | which, by way of ~Maybe~, says that…            |
+|--------------------------------------------+-----------------------------------------------|
+| We can define functions by recursion       | ~ℕ~ maps to every other algebra                 |
+| We can prove things by induction           | It does so in only one way                    |
+| Each number is zero or a successor         | ~ℕ~ and ~Maybe ℕ~ are the same                    |
+
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module NumbersFromMaybe where
+
+open import Agda.Builtin.Equality
+
+private variable
+  A B C : Set
+
+data Maybe (A : Set) : Set where
+  nothing : Maybe A
+  just    : A → Maybe A
+
+map : (A → B) → Maybe A → Maybe B
+map f nothing  = nothing
+map f (just x) = just (f x)
+#+end_src
+
+#+begin_details Agda preliminaries: Equality, and calculations
+#+begin_src agda
+sym : {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong : (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+infixr 2 _≡⟨_⟩_
+infix  3 _∎
+_≡⟨_⟩_ : (x : A) {y z : A} → x ≡ y → y ≡ z → x ≡ z
+x ≡⟨ p ⟩ q = trans p q
+
+_∎ : (x : A) → x ≡ x
+x ∎ = refl
+#+end_src
+#+end_details
+
+* Where to start, and how to go on
+:PROPERTIES:
+:CUSTOM_ID: where-to-start-and-how-to-go-on
+:END:
+
+How do we pay off a loan? Start with what we owe, then each month subtract the payment. How do we draw a spiral staircase? Start with a stair, then each time put one on top, slightly turned. Many a process consists of /where to start/, and /how to go on/.
+
+That's a value ~X~ and a function ~X → X~. Or, in a single function, a ~Maybe X → X~: what it does to ~nothing~ is where to start, and what it does to ~just x~ is how to go on from ~x~. We call this an /algebra/ of ~Maybe~.
+
+#+begin_src agda
+Algebra : Set → Set
+Algebra X = Maybe X → X
+
+from_by_ : A → (A → A) → Algebra A
+(from start by step) nothing  = start
+(from start by step) (just x) = step x
+#+end_src
+
+A map between algebras should respect both parts: start goes to start, and step goes to step.
+
+#+begin_src agda
+Preserves : Algebra A → Algebra B → (A → B) → Set
+Preserves α β h = ∀ x → h (α x) ≡ β (map h x)
+#+end_src
+
+* The numbers
+:PROPERTIES:
+:CUSTOM_ID: the-numbers
+:END:
+
+Which algebra has nothing in it but what every algebra must have? The one that we get by taking ~Maybe~ over and over:
+
+#+begin_src agda
+data ℕ : Set where
+  fix : Maybe ℕ → ℕ
+
+pattern zero  = fix nothing
+pattern suc n = fix (just n)
+#+end_src
+
+Since this is the simplest algebra, we can go from it to any other: go on, ~n~ times, from the start.
+
+#+begin_src agda
+fold : Algebra A → ℕ → A
+fold β zero    = β nothing
+fold β (suc n) = β (just (fold β n))
+
+fold-preserves : (β : Algebra A) → Preserves fix β (fold β)
+fold-preserves β nothing  = refl
+fold-preserves β (just n) = refl
+#+end_src
+
+By way of example, addition starts at one number and goes on by ~suc~; and multiplication starts at zero and goes on by adding.
+
+#+begin_src agda
+infixl 6 _+_
+infixl 7 _*_
+
+_+_ _*_ : ℕ → ℕ → ℕ
+m + n = fold (from n by suc) m
+m * n = fold (from zero by (n +_)) m
+
+_ : suc (suc zero) * suc (suc (suc zero)) ≡ suc (suc (suc (suc (suc (suc zero)))))
+_ = refl
+#+end_src
+
+* There's only one way
+:PROPERTIES:
+:CUSTOM_ID: theres-only-one-way
+:END:
+
+Our 2015 notes stopped at a hole here. Might there be some other map out of the numbers, which also respects start and step? No: once we know where to start and how to go on, everything is settled.
+
+#+begin_src agda
+unique : (β : Algebra A) (h : ℕ → A) → Preserves fix β h → ∀ n → h n ≡ fold β n
+unique β h pres zero    = pres nothing
+unique β h pres (suc n) =
+    h (suc n)
+  ≡⟨ pres (just n) ⟩
+    β (just (h n))
+  ≡⟨ cong (λ x → β (just x)) (unique β h pres n) ⟩
+    β (just (fold β n))
+  ∎
+#+end_src
+
+An algebra with exactly one map to each algebra is called /initial/. So: ~ℕ~ is the initial algebra of ~Maybe~.
+
+** Uniqueness is induction
+:PROPERTIES:
+:CUSTOM_ID: uniqueness-is-induction
+:END:
+
+If two functions both respect the same start and step, they're the same, since both equal the ~fold~:
+
+#+begin_src agda
+same : (β : Algebra A) {f g : ℕ → A} → Preserves fix β f → Preserves fix β g → ∀ n → f n ≡ g n
+same β f-pres g-pres n = trans (unique β _ f-pres n) (sym (unique β _ g-pres n))
+#+end_src
+
+So to show that ~f~ and ~g~ agree on all numbers, we check that they agree about zero and about ~suc~. That's a proof by induction, but there's no induction in sight:
+
+#+begin_src agda
++-zero : ∀ n → n + zero ≡ n
++-zero = same fix
+  (λ { nothing → refl ; (just n) → refl })   -- Adding zero respects zero and suc,
+  (λ { nothing → refl ; (just n) → refl })   -- and so does doing nothing.
+
++-assoc : ∀ k m n → (k + m) + n ≡ k + (m + n)
++-assoc k m n = same (from m + n by suc) {λ k → (k + m) + n} {λ k → k + (m + n)}
+  (λ { nothing → refl ; (just k) → refl })
+  (λ { nothing → refl ; (just k) → refl })
+  k
+#+end_src
+
+In similar spirit, a map after a ~fold~ is again a ~fold~, provided that it respects the two algebras. Compilers use this to turn two loops into one:
+
+#+begin_src agda
+fusion : (α : Algebra A) (β : Algebra B) (h : A → B) → Preserves α β h → ∀ n → h (fold α n) ≡ fold β n
+fusion α β h pres = unique β (λ n → h (fold α n)) λ where
+  nothing  → pres nothing
+  (just n) → pres (just (fold α n))
+#+end_src
+
+* A number is a “maybe number”
+:PROPERTIES:
+:CUSTOM_ID: a-number-is-a-maybe-number
+:END:
+
+We've claimed that ~ℕ~ solves the equation “~X~ is ~Maybe X~”. In one direction, we have ~fix~. For the other, we unwrap one layer:
+
+#+begin_src agda
+unfix : ℕ → Maybe ℕ
+unfix (fix x) = x
+
+unfix-fix : ∀ x → unfix (fix x) ≡ x
+unfix-fix x = refl
+
+fix-unfix : ∀ n → fix (unfix n) ≡ n
+fix-unfix (fix x) = refl
+#+end_src
+
+Hilbert's hotel is the same statement: a hotel with a room for each number is full, yet has a room for one more guest.
+
+This holds of the initial algebra of any functor, and is known as Lambek's lemma. Replace ~Maybe X~ by “nothing, or an ~A~ and an ~X~” and we get lists; by “nothing, or an ~A~ and two ~X~'s” and we get trees. In each case, recursion and induction come along.
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *Recursion says that there's a way; induction says that there's only one.*
++ *A data type is a solution to an equation*, and the least one at that.
++ *A hole can wait eleven years.* In the end, it took two cases, and the hint was in the name: ~unique~ is used to do induction, so it should be proven by induction.
+
+For what else ~Maybe~ is good for, see [[file:monads-through-comprehensions.org][Monads, Through Comprehensions]]; and for induction, [[file:mathematical-induction.org][our notes on it]].

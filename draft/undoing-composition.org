@@ -1,0 +1,417 @@
+#+title: Undoing Composition: Division in Category Theory
+#+author: Musa Al-hassy
+#+date: December 19, 2015
+#+modified: 2026-12-31
+#+filetags: category-theory agda
+#+agda: checked
+#+description: If composing functions is like multiplying numbers, then what is division? Sections and retractions are fractions, and
+#+description: the laws we learned in school mostly hold; Agda shows us which.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+The fraction $3 ÷ 5$ is /the/ number $x$ with $x × 5 = 3$. If composition of functions is like multiplication, what is ~f ╱ g~? It should be a ~p~ with ~p ⨾ g ≡ f~; that is,
+“first ~p~, then ~g~” is ~f~.
+
+There are two catches. Composition isn't commutative, so there are /two/ divisions, depending on which side the unknown is. And a solution may not exist, or there
+may be many; so ~f ╱ g~ is not a morphism, but the /set/ of all solutions.
+
+| In school                      | In a category                                           |
+|--------------------------------+---------------------------------------------------------|
+| $x ÷ 1 = x$                    | ~f ╱ Id~ contains only ~f~                                  |
+| $a ÷ b = a × (1 ÷ b)$          | Each ~s ∈ Id ╱ g~ gives ~f ⨾ s ∈ f ╱ g~                     |
+| $(a ÷ b) × c = (a × c) ÷ b$    | ~p ∈ f ╱ g~ gives ~h ⨾ p ∈ (h ⨾ f) ╱ g~                     |
+| $(a ÷ b) ÷ c = a ÷ (c × b)$    | ~(f ╱ g) ╱ h~ is inhabited precisely when ~f ╱ (h ⨾ g)~ is  |
+| Nonzero numbers are cancellable | Morphisms that have a reciprocal are cancellable         |
+
+#+begin_details Agda preliminaries: Pairs, equality, and calculations
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module UndoingComposition where
+
+open import Agda.Primitive using (Level; _⊔_; lsuc)
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Unit using (⊤; tt)
+open import Agda.Builtin.Bool using (true; false) renaming (Bool to 𝔹)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _*_) renaming (Nat to ℕ)
+
+private variable
+  a b : Level
+  X Y : Set a
+
+infixr 4 _,_
+
+record Pairs (A : Set a) (B : A → Set b) : Set (a ⊔ b) where
+  constructor _,_
+  field
+    _₁ : A
+    _₂ : B _₁
+
+open Pairs
+
+infix 1 Pairs
+syntax Pairs A (λ x → B) = Σ x ∶ A • B
+
+infix 2 _⇔_
+_⇔_ : Set a → Set b → Set (a ⊔ b)
+A ⇔ B = Σ _ ∶ (A → B) • (B → A)
+
+data ⊥ : Set where
+
+infix 3 ¬_
+¬_ : Set a → Set a
+¬ A = A → ⊥
+
+sym : {x y : X} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {x y z : X} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong : (f : X → Y) {x y : X} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+infixr 2 _≡⟨_⟩_
+infix  3 _∎
+_≡⟨_⟩_ : (x : X) {y z : X} → x ≡ y → y ≡ z → x ≡ z
+x ≡⟨ p ⟩ q = trans p q
+
+_∎ : (x : X) → x ≡ x
+x ∎ = refl
+#+end_src
+#+end_details
+
+* Two divisions
+:PROPERTIES:
+:CUSTOM_ID: two-divisions
+:END:
+
+Our setting is any category: objects, morphisms between them, and an associative composition with identities.
+
+#+begin_src agda
+record Category (o m : Level) : Set (lsuc (o ⊔ m)) where
+  infixr 6 _⨾_
+  field
+    Obj     : Set o
+    Mor     : Obj → Obj → Set m
+    Id      : ∀ {A} → Mor A A
+    _⨾_     : ∀ {A B C} → Mor A B → Mor B C → Mor A C
+    leftId  : ∀ {A B} {f : Mor A B} → Id ⨾ f ≡ f
+    rightId : ∀ {A B} {f : Mor A B} → f ⨾ Id ≡ f
+    assoc   : ∀ {A B C D} {f : Mor A B} {g : Mor B C} {h : Mor C D} → (f ⨾ g) ⨾ h ≡ f ⨾ (g ⨾ h)
+#+end_src
+
+Here are the two divisions. To remember their types: ~╱~ goes from source to source, and ~╲~ from target to target.
+
+#+begin_src agda
+module Division {o m} (𝒞 : Category o m) where
+  open Category 𝒞
+
+  infix 5 _╱_ _╲_
+
+  _╱_ : ∀ {A B C} → Mor A C → Mor B C → Set m
+  _╱_ {A} {B} f g = Σ p ∶ Mor A B • p ⨾ g ≡ f
+
+  _╲_ : ∀ {A B C} → Mor C A → Mor C B → Set m
+  _╲_ {A} {B} g f = Σ q ∶ Mor A B • g ⨾ q ≡ f
+#+end_src
+
+In particular, a member of ~Id ╱ g~ is a /pre-inverse/ of ~g~, called a *section* of ~g~; and a member of ~g ╲ Id~ is a /post-inverse/, called a *retraction* of ~g~. They play the role
+of the reciprocal, $1 ÷ g$.
+
+If ~f~ has both, then they are one and the same, and ~f~ is invertible:
+
+#+begin_src agda -i
+  inverse-uniqueness : ∀ {A B} {f : Mor A B} (s : Id ╱ f) (r : f ╲ Id) → s ₁ ≡ r ₁
+  inverse-uniqueness {f = f} (s , s⨾f≡Id) (r , f⨾r≡Id) =
+      s
+    ≡⟨ sym rightId ⟩
+      s ⨾ Id
+    ≡⟨ cong (s ⨾_) (sym f⨾r≡Id) ⟩
+      s ⨾ (f ⨾ r)
+    ≡⟨ sym assoc ⟩
+      (s ⨾ f) ⨾ r
+    ≡⟨ cong (_⨾ r) s⨾f≡Id ⟩
+      Id ⨾ r
+    ≡⟨ leftId ⟩
+      r
+    ∎
+#+end_src
+
+* The laws of division
+:PROPERTIES:
+:CUSTOM_ID: the-laws-of-division
+:END:
+
+Let's look at ~╱~ only; we'll get ~╲~ [[#for-free-the-other-division][for free]].
+
+In the category of sets, ~f ╱ g~ is a choice problem: for each ~x~, choose a ~y~ with ~g y ≡ f x~. And a section of ~g : A → B~ chooses a /representative/ for each ~b~. Picture ~A~ cut into regions, one
+for each ~b~, where the region of ~b~ holds all that ~g~ sends to ~b~; a section is then a line that touches each region once.
+
+#+begin_src agda
+module Sections {o m} (𝒞 : Category o m) where
+  open Category 𝒞
+  open Division 𝒞 using (_╱_) public
+#+end_src
+
+** $x ÷ 1 = x$
+:PROPERTIES:
+:CUSTOM_ID: x-1-x
+:END:
+
+#+begin_src agda -i
+  ╱-Id : ∀ {A B} {f : Mor A B} (p : f ╱ Id) → p ₁ ≡ f
+  ╱-Id (p , p⨾Id≡f) = trans (sym rightId) p⨾Id≡f
+#+end_src
+
+** $c × (a ÷ b) = (c × a) ÷ b$
+:PROPERTIES:
+:CUSTOM_ID: c-a-b-c-a-b
+:END:
+
+#+begin_src agda -i
+  ⨾-╱-fusion : ∀ {A B C Z} (h : Mor A B) {f : Mor B C} {g : Mor Z C} → f ╱ g → (h ⨾ f) ╱ g
+  ⨾-╱-fusion h {f} {g} (p , p⨾g≡f) = (h ⨾ p) , (
+      (h ⨾ p) ⨾ g
+    ≡⟨ assoc ⟩
+      h ⨾ (p ⨾ g)
+    ≡⟨ cong (h ⨾_) p⨾g≡f ⟩
+      h ⨾ f
+    ∎)
+#+end_src
+
+** $a ÷ b = a × (1 ÷ b)$
+:PROPERTIES:
+:CUSTOM_ID: a-b-a-1-b
+:END:
+
+Hence, once we have a section of ~g~, we can divide /anything/ by ~g~. Conversely, if anything can be divided by ~g~ then so can the identity:
+
+#+begin_src agda -i
+  section-existence : ∀ {A B} {g : Mor A B} → (∀ {C} (y : Mor C B) → y ╱ g) ⇔ Id ╱ g
+  section-existence {g = g} = (λ divide → divide Id) , from
+    where from : Id ╱ g → ∀ {C} (y : Mor C _) → y ╱ g
+          from s y with ⨾-╱-fusion y s
+          ... | (q , q⨾g≡y⨾Id) = q , trans q⨾g≡y⨾Id rightId
+#+end_src
+
+Read ~y ╱ g~ as “some ~x~ has ~x ⨾ g ≡ y~”, and this says: ~g~ has a section precisely when ~g~ is surjective, where the elements ~y~ may have any shape ~C~.
+
+** $(a ÷ b) ÷ c = a ÷ (c × b)$
+:PROPERTIES:
+:CUSTOM_ID: a-b-c-a-c-b
+:END:
+
+#+begin_src agda -i
+  ╱╱ : ∀ {A B Y Z} {f : Mor A B} {g : Mor Z B} {h : Mor Y Z} → (Σ p ∶ f ╱ g • p ₁ ╱ h) ⇔ f ╱ (h ⨾ g)
+  ╱╱ {f = f} {g} {h} = to , from
+    where to : (Σ p ∶ f ╱ g • p ₁ ╱ h) → f ╱ (h ⨾ g)
+          to ((p , p⨾g≡f) , (q , q⨾h≡p)) = q , (
+              q ⨾ (h ⨾ g)
+            ≡⟨ sym assoc ⟩
+              (q ⨾ h) ⨾ g
+            ≡⟨ cong (_⨾ g) q⨾h≡p ⟩
+              p ⨾ g
+            ≡⟨ p⨾g≡f ⟩
+              f
+            ∎)
+
+          from : f ╱ (h ⨾ g) → Σ p ∶ f ╱ g • p ₁ ╱ h
+          from (s , s⨾h⨾g≡f) = ((s ⨾ h) , trans assoc s⨾h⨾g≡f) , (s , refl)
+#+end_src
+
+** Reciprocals multiply
+:PROPERTIES:
+:CUSTOM_ID: reciprocals-multiply
+:END:
+
+Just as the invertible numbers are closed under multiplication, so are the morphisms that have sections; which thus form a category of their own.
+
+#+begin_src agda -i
+  Id-section : ∀ {A} → Id {A} ╱ Id
+  Id-section = Id , leftId
+
+  ⨾-section : ∀ {A B C} {f : Mor A B} {g : Mor B C} → Id ╱ f → Id ╱ g → Id ╱ (f ⨾ g)
+  ⨾-section {f = f} {g} s (q , q⨾g≡Id) = (╱╱ ₁) ((q , q⨾g≡Id) , (section-existence ₂) s q)
+#+end_src
+
+The original of this article calculated the above from scratch, in five steps. But $1 ÷ (f × g) = (1 ÷ g) ÷ f$ is just the previous law!
+
+** Cancellation
+:PROPERTIES:
+:CUSTOM_ID: cancellation
+:END:
+
+We may cancel a nonzero number from both sides of an equation. We may cancel a morphism that has a section, from the left; such cancellable morphisms are called
+/epic/.
+
+#+begin_src agda -i
+  Epic : ∀ {A B} → Mor A B → Set _
+  Epic {B = B} f = ∀ {C} {g h : Mor B C} → f ⨾ g ≡ f ⨾ h → g ≡ h
+
+  section⇒epic : ∀ {A B} {f : Mor A B} → Id ╱ f → Epic f
+  section⇒epic {f = f} (s , s⨾f≡Id) {g = g} {h} f⨾g≡f⨾h =
+      g
+    ≡⟨ sym (undo g) ⟩
+      s ⨾ (f ⨾ g)
+    ≡⟨ cong (s ⨾_) f⨾g≡f⨾h ⟩
+      s ⨾ (f ⨾ h)
+    ≡⟨ undo h ⟩
+      h
+    ∎
+    where undo : ∀ k → s ⨾ (f ⨾ k) ≡ k
+          undo k = trans (sym assoc) (trans (cong (_⨾ k) s⨾f≡Id) leftId)
+#+end_src
+
+* What division doesn't do
+:PROPERTIES:
+:CUSTOM_ID: what-division-doesnt-do
+:END:
+
+Now for what we /can't/ take from school. Each claim below comes with a counterexample that Agda has checked.
+
+** Cancellable doesn't mean invertible
+:PROPERTIES:
+:CUSTOM_ID: cancellable-doesnt-mean-invertible
+:END:
+
+Consider the natural numbers as a category with a single object: each number is a morphism, and composition is addition.
+
+#+begin_src agda
++-assoc : ∀ k {m n} → (k + m) + n ≡ k + (m + n)
++-assoc zero    = refl
++-assoc (suc k) = cong suc (+-assoc k)
+
++-zero : ∀ n → n + 0 ≡ n
++-zero zero    = refl
++-zero (suc n) = cong suc (+-zero n)
+
+Addition : Category _ _
+Addition = record
+  { Obj = ⊤ ; Mor = λ _ _ → ℕ ; Id = 0 ; _⨾_ = _+_
+  ; leftId = refl ; rightId = λ {_} {_} {n} → +-zero n ; assoc = λ {_} {_} {_} {_} {k} → +-assoc k }
+#+end_src
+
+We can cancel the 1 in $1 + m = 1 + n$, yet no natural number $s$ has $s + 1 = 0$.
+
+#+begin_src agda
+module _ where
+  open Sections Addition
+
+  1-is-epic : Epic {tt} {tt} 1
+  1-is-epic refl = refl
+
+  1-has-no-section : ¬ (_╱_ {tt} {tt} {tt} 0 1)
+  1-has-no-section (zero  , ())
+  1-has-no-section (suc _ , ())
+#+end_src
+
+In the category of sets, the claim “every epic has a section” is a form of the axiom of choice.
+
+** Not every way to divide comes from a section
+:PROPERTIES:
+:CUSTOM_ID: not-every-way-to-divide-comes-from-a-section
+:END:
+
+By ~section-existence~, a section ~s~ of ~g~ lets us divide any ~y~, as ~y ⨾ s~. Does each way to divide arise so? That is, if ~divide y : y ╱ g~ for every ~y~, must ~divide y~ be ~y ⨾ divide Id~?
+
+We need only two sets: one with one element, and one with two.
+
+#+begin_src agda
+data Size : Set where
+  one two : Size
+
+Elements : Size → Set
+Elements one = ⊤
+Elements two = 𝔹
+
+Small : Category _ _
+Small = record
+  { Obj = Size ; Mor = λ A B → Elements A → Elements B ; Id = λ x → x ; _⨾_ = λ f g x → g (f x)
+  ; leftId = refl ; rightId = refl ; assoc = refl }
+#+end_src
+
+Dividing by ~g : 𝔹 → ⊤~ is a matter of choosing Booleans, any at all. So let's choose ~true~ for the identity, and ~false~ for the rest:
+
+#+begin_src agda
+module _ where
+  open Sections Small
+
+  g : Elements two → Elements one
+  g _ = tt
+
+  divide : ∀ {C} (y : Elements C → Elements one) → _╱_ {C} {two} {one} y g
+  divide {one} y = (λ _ → true)  , refl
+  divide {two} y = (λ _ → false) , refl
+
+  not-from-a-section : ¬ ((y : 𝔹 → ⊤) → (λ x → (divide {one} (λ t → t) ₁) (y x)) ≡ divide {two} y ₁)
+  not-from-a-section claim with cong (λ f → f true) (claim g)
+  ... | ()
+#+end_src
+
+Our 2015 notes had a wrong counterexample here: its ~g~ had no section to begin with. Agda would've told us; we didn't ask.
+
+** Fusion isn't reversible
+:PROPERTIES:
+:CUSTOM_ID: fusion-isnt-reversible
+:END:
+
+If ~p~ is a section of ~g~, then ~f ⨾ p ∈ f ╱ g~. The converse fails: if ~f~ forgets everything, then it doesn't take much to divide it. By way of example, let ~f~ be “return 0”, ~g~ be “double it”, and ~p~ be “do
+nothing”. Then ~f ⨾ p ⨾ g~ is ~f~, since doubling 0 gives 0; yet doubling isn't doing nothing.
+
+#+begin_src agda
+f⨾p-divides : (λ (n : ℕ) → 2 * 0) ≡ (λ n → 0)
+f⨾p-divides = refl
+
+p-isnt-a-section : ¬ ((λ n → 2 * n) ≡ (λ n → n))
+p-isnt-a-section claim with cong (λ f → f 1) claim
+... | ()
+#+end_src
+
+* For free: The other division
+:PROPERTIES:
+:CUSTOM_ID: for-free-the-other-division
+:END:
+
+Turn every arrow of a category around, and we have a category again.
+
+#+begin_src agda
+_ᵒᵖ : ∀ {o m} → Category o m → Category o m
+𝒞 ᵒᵖ = record
+  { Obj = Obj ; Mor = λ A B → Mor B A ; Id = Id ; _⨾_ = λ f g → g ⨾ f
+  ; leftId = rightId ; rightId = leftId ; assoc = sym assoc }
+  where open Category 𝒞
+#+end_src
+
+Sections in the one are retractions in the other. So we needn't prove anything twice; we just give each result its new name.
+
+#+begin_src agda
+module Retractions {o m} (𝒞 : Category o m) where
+  open Category 𝒞
+  open Division 𝒞 using (_╲_)
+  open Sections (𝒞 ᵒᵖ) public using () renaming
+    ( ╱-Id              to ╲-Id
+    ; ⨾-╱-fusion        to ╲-⨾-fusion
+    ; section-existence to retraction-existence
+    ; ╱╱                to ╲╲
+    ; Id-section        to Id-retraction
+    ; ⨾-section         to ⨾-retraction
+    ; section⇒epic      to retraction⇒monic )
+
+  -- By way of example, here's what two of them now say.
+  _ : ∀ {A B C} {f : Mor A B} {g : Mor B C} → g ╲ Id → f ╲ Id → (f ⨾ g) ╲ Id
+  _ = ⨾-retraction
+
+  _ : ∀ {A B} {f : Mor A B} → f ╲ Id → ∀ {C} {g h : Mor C A} → g ⨾ f ≡ h ⨾ f → g ≡ h
+  _ = retraction⇒monic
+#+end_src
+
+* Where this comes from
+:PROPERTIES:
+:CUSTOM_ID: where-this-comes-from
+:END:
+
+The analogy with division is from Lawvere and Schanuel's /Conceptual Mathematics: A First Introduction to Categories/, where sections and retractions are “choice” and “determination” problems. For
+composition as a typed multiplication, see [[file:../PathCat.org][Graphs are to categories as lists are to monoids]].

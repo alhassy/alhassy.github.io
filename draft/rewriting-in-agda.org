@@ -1,0 +1,268 @@
+#+title: Teaching Agda to Rewrite
+#+author: Musa Al-hassy
+#+date: January 15, 2016
+#+modified: 2026-12-31
+#+filetags: types agda
+#+agda: checked
+#+description: Agda knows that 0 + x is x, but not that x + 0 is. We look at four ways to live with that: carry the proof around,
+#+description: teach Agda the equation, compare things of different types, or let =rewrite= do the work.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+Agda sees at once that ~0 + x~ is ~x~, since that's how addition is defined. That ~x + 0~ is ~x~, however, it needs to be /told/, with a proof. And even then, it only uses the proof when we say so.
+
+Usually that's a small chore. It becomes a big one when numbers show up in types: a list of length ~x + 0~ is not, as far as Agda is concerned, a list of length ~x~. What do we do then?
+
+| When                                  | Do                                                    |
+|---------------------------------------+-------------------------------------------------------|
+| We need the equation once             | Use ~subst~ to move things across it                    |
+| We need it all over the place         | Teach it to Agda, with the ~REWRITE~ pragma             |
+| The equation is somebody's argument   | Compare things of different types, with ~_≅_~           |
+| We're in the middle of a proof        | Use the ~rewrite~ keyword                               |
+
+#+begin_details Agda preliminaries: Numbers and lists
+#+begin_src agda :tangle Rewriting.agda
+{-# OPTIONS --rewriting --local-confluence-check #-}
+module Rewriting where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Equality.Rewrite
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+
+private variable
+  A B : Set
+  m n : ℕ
+
+infixr 5 _∷_ _++_
+
+-- Lists of length n.
+data Vec (A : Set) : ℕ → Set where
+  []  : Vec A 0
+  _∷_ : A → Vec A n → Vec A (suc n)
+
+_++_ : Vec A m → Vec A n → Vec A (m + n)
+[]       ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+cong : (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+#+end_src
+#+end_details
+
+* What Agda does on its own
+:PROPERTIES:
+:CUSTOM_ID: what-agda-does-on-its-own
+:END:
+
+Agda defines addition by looking at its first argument:
+
+#+begin_src text
+zero  + n = n
+suc m + n = suc (m + n)
+#+end_src
+
+When it checks a proof, it uses these equations, from left to right, as often as it can. So the following needs no thought; both sides are the same once Agda has simplified them.
+
+#+begin_src agda :tangle Rewriting.agda
+0+x : ∀ x → 0 + x ≡ x
+0+x x = refl
+#+end_src
+
+For ~x + 0~, on the other hand, we don't know whether ~x~ is a ~zero~ or a ~suc~, so neither equation applies: the expression is /stuck/. We need to look at the two cases ourselves.
+
+#+begin_src agda :tangle Rewriting.agda
+x+0 : ∀ x → x + 0 ≡ x
+x+0 zero    = refl
+x+0 (suc x) = cong suc (x+0 x)
+#+end_src
+
+Now try to say that appending the empty list changes nothing:
+
+#+begin_src text
+++-[] : (xs : Vec A n) → xs ++ [] ≡ xs
+#+end_src
+
+Agda complains: “~n + 0 != n~”. We can't even /state/ it! The equality ~_≡_~ compares two things of the same type, and here we have a ~Vec A (n + 0)~ and a ~Vec A n~.
+
+* Way 1: Carry the proof around
+:PROPERTIES:
+:CUSTOM_ID: way-1-carry-the-proof-around
+:END:
+
+/Leibniz's rule/ says that equals may replace equals: what holds of ~x~ holds of whatever equals ~x~.
+
+#+begin_src agda :tangle Rewriting.agda
+subst : (P : B → Set) {x y : B} → x ≡ y → P x → P y
+subst P refl p = p
+#+end_src
+
+The only proof that ~x ≡ y~ is ~refl~, in which case ~x~ and ~y~ are the same, and so ~p~ will do. With this, we may move the longer list to where the shorter one lives:
+
+#+begin_src agda :tangle Rewriting.agda
+move-∷ : (eq : m ≡ n) (x : A) (xs : Vec A m) → subst (Vec A) (cong suc eq) (x ∷ xs) ≡ x ∷ subst (Vec A) eq xs
+move-∷ refl x xs = refl
+
+++-[]-by-moving : (xs : Vec A n) → subst (Vec A) (x+0 n) (xs ++ []) ≡ xs
+++-[]-by-moving []                   = refl
+++-[]-by-moving {n = suc n} (x ∷ xs) rewrite move-∷ (x+0 n) x (xs ++ []) = cong (x ∷_) (++-[]-by-moving xs)
+#+end_src
+
+It works, but the statement is ugly, and the proof can't start until ~move-∷~ has moved ~subst~ out of the way. In bigger proofs, this is most of the work.
+
+* Way 2: Teach Agda
+:PROPERTIES:
+:CUSTOM_ID: way-2-teach-agda
+:END:
+
+Alternatively, we ask Agda to add our equation to those it uses on its own:
+
+#+begin_src agda :tangle Rewriting.agda
+{-# REWRITE x+0 #-}
+#+end_src
+
+From this line on, ~x + 0~ /is/ ~x~. The statement that was refused is now fine, and its proof is what we'd have written on paper:
+
+#+begin_src agda :tangle Rewriting.agda
+++-[] : (xs : Vec A n) → xs ++ [] ≡ xs
+++-[] []       = refl
+++-[] (x ∷ xs) = cong (x ∷_) (++-[] xs)
+#+end_src
+
+And both sides of an addition may now be simplified:
+
+#+begin_src agda :tangle Rewriting.agda
+_ : ∀ x → (0 + x) + 0 ≡ x
+_ = λ x → refl
+#+end_src
+
+** With great power…
+:PROPERTIES:
+:CUSTOM_ID: with-great-power
+:END:
+
+Agda will believe any rule we give it. So here's a file that gives it a false one, that ~n + n~ is ~n~:
+
+#+begin_src agda :tangle BadRule.agda
+{-# OPTIONS --rewriting #-}
+module BadRule where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Equality.Rewrite
+open import Agda.Builtin.Nat using (_+_) renaming (Nat to ℕ)
+
+postulate bad : ∀ {n} → n + n ≡ n
+{-# REWRITE bad #-}
+
+three-for-one : ∀ {n} → n + (n + n) ≡ n
+three-for-one = refl
+#+end_src
+
+Curiously, the rule doesn't make ~1 + 1 ≡ 1~ hold by ~refl~: there, the definition of addition applies first, and once it has been used there's no ~n + n~ left. So whether a rule is used depends on what else could be; not a nice
+place to be. The false claim is false all the same, and a contradiction follows once we name ~bad~ ourselves:
+
+#+begin_src agda :tangle BadRule.agda
+data ⊥ : Set where
+
+two-isn't-one : 1 + 1 ≡ 1 → ⊥
+two-isn't-one ()
+
+oops : ⊥
+oops = two-isn't-one (bad {1})
+#+end_src
+
+Hence some advice:
+
++ *Prove your rules.* We had a proof of ~x+0~; ~bad~ was a postulate.
++ *Rules go from left to right, so the left should be the bigger side.* Would a rule ~n ≡ n + n~ go on forever? Agda won't let us try: a rule's left side must start with something defined, like ~_+_~, not with a variable.
++ *Ask Agda to check that the order of the rules doesn't matter.* That's the ~--local-confluence-check~ at the top of our first file. With it, ~bad~ would be refused: ~suc n + suc n~ could become either ~suc n~ or ~suc (n + suc n)~.
+
+* Way 3: Compare things of different types
+:PROPERTIES:
+:CUSTOM_ID: way-3-compare-things-of-different-types
+:END:
+
+A pragma is of no help if the equation isn't ours. Suppose that someone hands us an ~m~, an ~n~, and a proof that they're equal. Then a ~Vec A m~ and a ~Vec A n~ can only be compared by way of ~subst~; or else by an equality that
+doesn't mind the types:
+
+#+begin_src agda :tangle Rewriting.agda
+infix 4 _≅_
+
+data _≅_ {A : Set} (x : A) : {B : Set} → B → Set where
+  refl : x ≅ x
+#+end_src
+
+We may /ask/ whether any two things are equal, but we may only /answer/ yes when their types turn out to be the same. By way of example, adding an item to equal lists gives equal lists:
+
+#+begin_src agda :tangle Rewriting.agda
+∷-cong : m ≡ n → (x : A) {xs : Vec A m} {ys : Vec A n} → xs ≅ ys → x ∷ xs ≅ x ∷ ys
+∷-cong refl x refl = refl
+#+end_src
+
+That's how we'd show that appending is associative, whose two sides have lengths ~(k + m) + n~ and ~k + (m + n)~:
+
+#+begin_src agda :tangle Rewriting.agda
++-assoc : ∀ k m n → (k + m) + n ≡ k + (m + n)
++-assoc zero    m n = refl
++-assoc (suc k) m n = cong suc (+-assoc k m n)
+
+++-assoc : {k : ℕ} (xs : Vec A k) (ys : Vec A m) (zs : Vec A n) → (xs ++ ys) ++ zs ≅ xs ++ (ys ++ zs)
+++-assoc                                 []       ys zs = refl
+++-assoc {m = m} {n = n} {k = suc k} (x ∷ xs) ys zs = ∷-cong (+-assoc k m n) x (++-assoc xs ys zs)
+#+end_src
+
+In 2016 we wondered, “when is it a bad idea to use this equality?” Two answers. First, ~∷-cong~ had to be told that ~m ≡ n~: from the lists alone, Agda can't tell that their lengths agree. Second, to use such an equality one needs to know that equations have at most one
+proof, which some flavours of type theory, such as homotopy type theory, deny.
+
+* Way 4: The ~rewrite~ keyword
+:PROPERTIES:
+:CUSTOM_ID: way-4-the-rewrite-keyword
+:END:
+
+Not to be confused with the ~REWRITE~ pragma! The keyword is for use /within/ one proof. Given ~p : l ≡ r~, it replaces each ~l~ in what we have to show by ~r~.
+
+#+begin_src agda :tangle Rewriting.agda
+twice : (f : A → A) (a : A) → f a ≡ a → f (f a) ≡ a
+twice f a p rewrite p = p
+#+end_src
+
+Why not match on ~refl~, as we've done all along? Since then Agda needs to solve ~f a = a~ for one of its variables, and it can't. That's what the keyword is for: it first gives ~f a~ a name, a fresh variable, and that it /can/ solve for. We may do so by hand, using ~with~:
+
+#+begin_src agda :tangle Rewriting.agda
+transport : (F : A → B) (P : B → Set) {a b : A} → F a ≡ F b → P (F a) → P (F b)
+transport F P {a} eq p with F a | eq
+... | _ | refl = p
+#+end_src
+
+This example has a history. When Agda 2.4.2.5 came out, Aaron Stump reported on the mailing list that the above ~twice~ no longer worked: ~rewrite p~ would also rewrite ~p~ itself, to the useless ~a ≡ a~. Andreas Abel replied with the “Protect Pattern (TM)”,
+which mentions ~p~ so that a copy of it survives:
+
+#+begin_src agda :tangle Rewriting.agda
+data Protect {A : Set} : A → Set where
+  protect : ∀ x → Protect x
+
+twice′ : (f : A → A) (a : A) (p : f a ≡ a) → f (f a) ≡ a
+twice′ f a p with protect p | f a | p
+... | _ | _ | refl = p
+#+end_src
+
+Agda has since been fixed: both versions are checked, as is everything in this article, by a modern Agda.
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *There are two kinds of “equal”*: what Agda sees by simplifying, and what we have to prove.
++ *If a statement is refused, the types may be equal only by proof.* Start with ~subst~; once it gets in the way, teach Agda the rule, provided that it's proven.
++ *Often there's a fifth way: change the definitions,* so that the equation isn't needed. That's the topic of [[file:joining-paths.org][Joining Paths]].
+
+* Further reading
+:PROPERTIES:
+:CUSTOM_ID: further-reading
+:END:
+
++ [[https://agda.readthedocs.io/en/latest/language/rewriting.html][Rewriting]] and [[https://agda.readthedocs.io/en/latest/language/with-abstraction.html][With-abstraction]], in Agda's manual.
++ [[https://stackoverflow.com/questions/12498428/types-containing-with-rewrite-clauses-in-agda-or-how-to-use-rewrite-instead-of][How to use ~rewrite~ instead of ~with~?]], on Stack Overflow.

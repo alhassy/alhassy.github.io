@@ -1,0 +1,278 @@
+#+title: Correct by Construction: Four Small Programs That Cannot Be Wrong
+#+author: Musa Al-hassy
+#+date: January 16, 2016
+#+modified: 2026-12-31
+#+filetags: types agda program-proving
+#+agda: checked
+#+description: We write “first item”, “divide”, and “square root” so that their types say what they do, and so that a wrong program
+#+description: does not compile. The proofs are not extra work done afterwards: they tell us how to write the programs.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+Here's how we usually go about it: write a program, then test it, and, if it's important and we've time to spare, prove that it's correct. The program and the reason it works live in different places, and drift apart.
+
+In a language such as Agda, a type can say /what a program does/. Then to write the program is to prove it correct; and a wrong one doesn't compile.
+
+| Program  | Its usual type  | Its type here                                            |
+|----------+-----------------+----------------------------------------------------------|
+| ~head~     | ~List A → A~      | Takes lists of length ~suc n~                              |
+| ~divide~   | ~ℕ → ℕ → ℕ × ℕ~   | Returns ~q~ and ~r~ with ~a ≡ q * b + r~ and ~r < b~           |
+| ~sqrt~     | ~ℕ → ℕ~           | Returns an ~i~ with ~i * i ≤ n~ and ~n < suc i * suc i~        |
+| ~zipWith~  | One per length  | Works for any number of lists                            |
+
+This is the follow-up to [[file:../why-dependent-types.org][Why dependent types]], which left the second as an exercise and named the others in passing. Here are solutions.
+
+#+begin_details Agda preliminaries: Equality, order, and pairs
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module CorrectByConstruction where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat using (zero; suc; _+_; _*_) renaming (Nat to ℕ)
+
+infixr 4 _,_
+infixr 2 _×_
+infix  1 Pairs
+
+record Pairs (A : Set) (B : A → Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B fst
+
+open Pairs
+
+-- “An x of type A such that B”
+syntax Pairs A (λ x → B) = Σ x ∶ A • B
+
+_×_ : Set → Set → Set
+A × B = Σ _ ∶ A • B
+
+data _⊎_ (A B : Set) : Set where
+  left  : A → A ⊎ B
+  right : B → A ⊎ B
+
+sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+infix 4 _≤_ _<_
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+_<_ : ℕ → ℕ → Set
+m < n = suc m ≤ n
+
+≤-refl : ∀ n → n ≤ n
+≤-refl zero    = z≤n
+≤-refl (suc n) = s≤s (≤-refl n)
+
+≤-trans : ∀ {k m n} → k ≤ m → m ≤ n → k ≤ n
+≤-trans z≤n     q       = z≤n
+≤-trans (s≤s p) (s≤s q) = s≤s (≤-trans p q)
+
+≤-antisym : ∀ {m n} → m ≤ n → n ≤ m → m ≡ n
+≤-antisym z≤n     z≤n     = refl
+≤-antisym (s≤s p) (s≤s q) = cong suc (≤-antisym p q)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n     = z≤n
+≤-step (s≤s p) = s≤s (≤-step p)
+
+-- Either one number is smaller, or it isn't.
+compare : ∀ m n → (m < n) ⊎ (n ≤ m)
+compare m       zero    = right z≤n
+compare zero    (suc n) = left (s≤s z≤n)
+compare (suc m) (suc n) with compare m n
+... | left  m<n = left (s≤s m<n)
+... | right n≤m = right (s≤s n≤m)
+
++-zero : ∀ n → n + 0 ≡ n
++-zero zero    = refl
++-zero (suc n) = cong suc (+-zero n)
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero    n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
++-comm : ∀ m n → m + n ≡ n + m
++-comm zero    n = sym (+-zero n)
++-comm (suc m) n rewrite +-comm m n = sym (+-suc n m)
+
+n≤m+n : ∀ m n → n ≤ m + n
+n≤m+n zero    n = ≤-refl n
+n≤m+n (suc m) n = ≤-step (n≤m+n m n)
+
++-mono : ∀ {k l m n} → k ≤ l → m ≤ n → k + m ≤ l + n
++-mono {l = l} {n = n} z≤n q = ≤-trans q (n≤m+n l n)
++-mono (s≤s p) q = s≤s (+-mono p q)
+
+*-mono : ∀ k {m n} → m ≤ n → k * m ≤ k * n
+*-mono zero    p = z≤n
+*-mono (suc k) p = +-mono p (*-mono k p)
+#+end_src
+#+end_details
+
+* The first item of a list
+:PROPERTIES:
+:CUSTOM_ID: the-first-item-of-a-list
+:END:
+
+/Given an array that's neither null nor empty, return its first item./
+
+In a language without types, we write ~arr[0]~ and hope that whoever calls us has read the comment. We could add checks: is it null, is it an array, is it empty? Then the checks are longer than the program.
+
+With types, we can insist on an array. In a language without ~null~, such as Haskell, that worry is gone too. What's left is “not empty”, and for that the type has to know about /lengths/:
+
+#+begin_src agda
+infixr 5 _∷_
+data Vec (A : Set) : ℕ → Set where
+  []  : Vec A 0
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+head : ∀ {A n} → Vec A (suc n) → A
+head (x ∷ xs) = x
+#+end_src
+
+There's no case for ~[]~, and Agda doesn't miss it: no empty list has length ~suc n~. A caller who passes one gets an error before the program is ever run.
+
+* Division
+:PROPERTIES:
+:CUSTOM_ID: division
+:END:
+
+What does it /mean/ to divide ~a~ by ~b~? To find a quotient ~q~ and a remainder ~r~, such that ~a~ is ~q * b + r~ and ~r~ is smaller than ~b~. So let's say just that:
+
+#+begin_src agda
+Division : ℕ → ℕ → Set
+Division a b = Σ q ∶ ℕ • Σ r ∶ ℕ • (a ≡ q * b + r) × (r < b)
+#+end_src
+
+Now for the program. Suppose that we've already divided ~a~, and want to divide ~suc a~. The remainder grows by one. If it's still smaller than ~b~, fine. If not, then it's exactly ~b~; so we raise the quotient, and start over with remainder 0.
+
+#+begin_src agda
+divide : ∀ a b → 0 < b → Division a b
+divide zero    b 0<b = 0 , 0 , refl , 0<b
+divide (suc a) b 0<b with divide a b 0<b
+... | q , r , a≡ , r<b with compare (suc r) b
+...   | left  sr<b = q , suc r , suc-a≡ , sr<b
+  where suc-a≡ : suc a ≡ q * b + suc r
+        suc-a≡ rewrite a≡ = sym (+-suc (q * b) r)
+...   | right b≤sr = suc q , 0 , suc-a≡ , 0<b
+  where suc-a≡ : suc a ≡ suc q * b + 0
+        suc-a≡ rewrite ≤-antisym b≤sr r<b | a≡ | +-zero (r + q * suc r) = cong suc (+-comm (q * suc r) r)
+#+end_src
+
+The proof asked the question, “is ~suc r < b~?”, that the program branches on. And the type of the third argument, ~0 < b~, is how we say that one can't divide by zero: not by an exception, but by asking for a proof that the caller can't have.
+
+It's a program as any other, and so it runs. Here are 17 biscuits for 5 children:
+
+#+begin_src agda
+seventeen-by-five : Division 17 5
+seventeen-by-five = divide 17 5 (s≤s z≤n)
+
+_ : fst seventeen-by-five ≡ 3
+_ = refl
+
+_ : fst (snd seventeen-by-five) ≡ 2
+_ = refl
+#+end_src
+
+* Square roots
+:PROPERTIES:
+:CUSTOM_ID: square-roots
+:END:
+
+The square root of ~n~, rounded down, is the ~i~ whose square is still at most ~n~, while the next square is beyond it.
+
+#+begin_src agda
+Root : ℕ → Set
+Root n = Σ i ∶ ℕ • (i * i ≤ n) × (n < suc i * suc i)
+#+end_src
+
+We proceed as before. Knowing the root ~i~ of ~n~, what's that of ~suc n~? It's still ~i~, unless we've just reached the next square; and then we've surely not reached the one after that.
+
+#+begin_src agda
+next-square : ∀ i → i * i < suc i * suc i
+next-square i = s≤s (≤-trans (*-mono i (≤-step (≤-refl i))) (n≤m+n i (i * suc i)))
+
+sqrt : ∀ n → Root n
+sqrt zero    = 0 , z≤n , s≤s z≤n
+sqrt (suc n) with sqrt n
+... | i , i²≤n , n<next with compare (suc n) (suc i * suc i)
+...   | left  n+1<next = i , ≤-step i²≤n , n+1<next
+...   | right next≤n+1 = suc i , next≤n+1 , ≤-trans (s≤s n<next) (next-square (suc i))
+
+_ : fst (sqrt 80) ≡ 8
+_ = refl
+
+_ : fst (sqrt 81) ≡ 9
+_ = refl
+#+end_src
+
+These are slow programs: they count up from zero. But they're a /specification/ that runs. A faster ~sqrt~ would have the same type, and thus be just as correct.
+
+* Do we need all of this?
+:PROPERTIES:
+:CUSTOM_ID: do-we-need-all-of-this
+:END:
+
+Sometimes less will do. Consider applying a function of ~k~ arguments to ~k~ lists, item by item. In Haskell, there's a ~zipWith~, a ~zipWith3~, a ~zipWith4~, and so on, up to seven. A single one needs a type that depends on ~k~, it would seem:
+
+#+begin_src text
+zipWith : (A₁ → A₂ → ⋯ → Aₖ → B) → List A₁ → List A₂ → ⋯ → List Aₖ → List B
+#+end_src
+
+Yet there's [[https://www.brics.dk/RS/01/10/][a trick]], due to Daniel Fridlender and Mia Indrika, that needs no fancy types. Repeat the function forever, then feed it one list at a time:
+
+#+begin_src agda
+module _ {A B : Set} where
+  infixl 6 _⟨*⟩_
+  _⟨*⟩_ : ∀ {n} → Vec (A → B) n → Vec A n → Vec B n
+  []       ⟨*⟩ []       = []
+  (f ∷ fs) ⟨*⟩ (x ∷ xs) = f x ∷ (fs ⟨*⟩ xs)
+
+repeat : ∀ {A n} → A → Vec A n
+repeat {n = zero}  x = []
+repeat {n = suc n} x = x ∷ repeat x
+
+_ : repeat (λ x y z → x + y * z) ⟨*⟩ (1 ∷ 2 ∷ []) ⟨*⟩ (3 ∷ 4 ∷ []) ⟨*⟩ (5 ∷ 6 ∷ []) ≡ 16 ∷ 26 ∷ []
+_ = refl
+#+end_src
+
+Here we use lists that know their length, but only so that we needn't say what happens if one is shorter; the trick itself works for ordinary lists as well.
+
+* Why let a machine check our proofs?
+:PROPERTIES:
+:CUSTOM_ID: why-let-a-machine-check-our-proofs
+:END:
+
+#+begin_quote
+If you can't explain your mathematics to a machine it is an illusion to think you can explain it to a student.
+
+---N. G. de Bruijn, as quoted in [[http://www.cs.unibo.it/~asperti/SLIDES/itp.pdf][Andrea Asperti's slides]] on interactive theorem proving
+#+end_quote
+
+Two more reasons:
+
++ *People don't check.* Vladimir Voevodsky observed that a technical argument by a trusted author, which is hard to check and looks similar to arguments known to be correct, is hardly ever checked in detail. His own work had such an error, which went unnoticed for years.
++ *We may then leave proofs out.* If the machine has checked a proof, we can hide it when it's dull, or when each step is the only possible one. That's what the folded “preliminaries” above are. “Left to the reader” then means “I have it, and it's right; have a go”, rather than “I hope so”.
+
+And a last one: it's addictive fun. /I hear and forget, I see and remember, I do and understand./
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *Say what is wanted, before how to get it.* ~Division~ and ~Root~ are the specifications that we'd have put in a comment.
++ *The proof tells us what to do next.* Each ~compare~ above is there since the proof got stuck without it.
++ *Leave out what the type rules out:* the empty list, and division by zero.
+
+For programs with variables and loops, instead of functions, see our series on [[file:../sop1-assignment.org][The Science of Programming]].

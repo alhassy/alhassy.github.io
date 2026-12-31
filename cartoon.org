@@ -1,5 +1,6 @@
 #+title: Arabic Cartoons
 #+description: A tiny web app for my kids to watch cartoons in Arabic: a random episode of a random show, sans the clutter.
+#+date: 2023-12-25 Mon
 #+modified: 2026-12-31
 #+author: Musa Al-hassy
 #+email: alhassy@gmail.com
@@ -26,6 +27,10 @@
   // An absolute URL, so that this works in a local preview too.
   const shows = await (await fetch('https://alhassy.com/shows.json')).json()
 
+  // 'Masha and the Bear ≈ ماشا والدب' → 'masha-and-the-bear', for ?show=masha-and-the-bear
+  const slug = ({ title }) => title.split(' ≈ ')[0].toLowerCase().replaceAll("'", '').replaceAll(' ', '-')
+  const setURL = query => history.replaceState(null, '', location.pathname + query + location.hash)
+
   const play = () => player.src = 'https://www.youtube-nocookie.com/embed/' + shows[show.value].episodes[episode.value].id + '?rel=0'
   const pickEpisode = () => {
     const episodes = shows[show.value].episodes
@@ -35,14 +40,18 @@
   }
   const surprise = () => {
     show.value = random(shows.length)
+    setURL('') // Else, a refresh would no longer surprise us.
     pickEpisode()
   }
 
   fill(show, shows.map(s => s.title + (s.little ? ' 🧒🏾' : '')))
-  show.onchange = pickEpisode
+  show.onchange = () => { setURL('?show=' + slug(shows[show.value])); pickEpisode() }
   episode.onchange = play
   document.getElementById('surprise').onclick = surprise
-  surprise()
+
+  const asked = shows.findIndex(s => slug(s) === new URLSearchParams(location.search).get('show'))
+  if (asked < 0) surprise()
+  else { show.value = asked; pickEpisode() }
 })()
 </script>
 #+end_export
@@ -57,6 +66,7 @@ actually, too busy for me as a parent: other shows, comments, ads, and one tap l
 episode, and nothing else.
 
 + Whenever we open this page, or press 🎲, we get a random episode of a random show, whichever that may be.
++ Choosing a show puts it in the page's address, so we can bookmark a favourite: [[https://alhassy.com/cartoon?show=dora][alhassy.com/cartoon?show=dora]] is a random episode of Dora.
 + The shows marked 🧒🏾 are for little ones; SpongeBob and Avatar are for older kids.
 + Everything plays from YouTube, from Arabic channels such as Nick Jr. Arabia and Ahlan Simsim. (We couldn't tell whether that of The Fixies is official.) So YouTube may yet
   show an ad, or suggest a video at the end; it's best to watch along.

@@ -1039,16 +1039,35 @@ On each kbd:C-x_C-s, a standalone =foo.org= exports beside itself as =foo.html=,
 
 A preview must stay quick, so CI checks it: once a first preview of this very article warms its memos, the next
 must take at most =blog-slow-preview-seconds=.  A busy runner only ever adds time, so we time three warm previews and
-judge the fastest: noise passes, whereas a true regression slows all three.  Runners' CPUs differ, though: one
-VM's warm previews take 0.76s, another's 1.55s, so the budget is 2s, not 1s.  The check runs after the deploy, so a slow preview still publishes
-the site, yet turns the run red ---and so we hear of the regression.
+judge the fastest: noise passes, whereas a true regression slows all three.  Runners' CPUs differ, though: the same
+commit's warm previews take 1.1s on one VM, and 2.2s on another.  So we also time a chore that never changes ---parsing
+a made-up Org text--- and divide by how much slower than my laptop the machine is at it.  It gets an Emacs of its own,
+since previews slow down once other tests have run.  The check runs after the
+deploy, so a slow preview still publishes the site, yet turns the run red ---and so we hear of the regression.
 
 #+begin_src emacs-lisp :tangle AlBasmala-tests.el
 ;;; AlBasmala-tests.el --- Checks of AlBasmala, tangled from AlBasmala.org  -*- lexical-binding: t; -*-
 (require 'ert)
 
+(defconst blog-tests--laptop-chore-seconds 0.11
+  "Seconds that `blog-tests--chore-seconds' takes on my laptop, where a warm preview of AlBasmala.org takes 1.1s.")
+
+(defun blog-tests--chore-seconds ()
+  "Returns the seconds this machine needs, at its fastest of three tries, to parse a fixed made-up Org text."
+  (with-temp-buffer
+    (delay-mode-hooks (org-mode))
+    (dotimes (i 400)
+      (insert (format "* Heading %d :tag:\n:PROPERTIES:\n:CUSTOM_ID: heading-%d\n:END:\n" i i)
+              "Some *bold*, /italic/, and ~code~; a [[https://x.org][link]] too.\n+ One\n+ Two\n| a | b |\n| c | d |\n"
+              "#+begin_src emacs-lisp\n(+ 1 2)\n#+end_src\n"))
+    (cl-loop repeat 3
+             do (garbage-collect)
+             ;; Sans collecting garbage, whose cost depends on what the tests before us left in memory.
+             minimize (let ((gc-cons-threshold most-positive-fixnum)) (car (benchmark-run 1 (org-element-parse-buffer)))))))
+
 (ert-deftest blog-preview-is-fast ()
-  "Checks that the fastest of three warm previews of AlBasmala.org takes at most `blog-slow-preview-seconds'."
+  "Checks that the fastest of three warm previews of AlBasmala.org takes at most `blog-slow-preview-seconds',
+were this machine as fast as my laptop."
   (with-current-buffer (find-file-noselect (expand-file-name "AlBasmala.org" blog-posts-directory))
     (blog--refresh-posts)
     (let ((blog--previewing t) (inhibit-message t) (out (make-temp-file "preview" nil ".html")))
@@ -1056,10 +1075,12 @@ the site, yet turns the run red ---and so we hear of the regression.
       (let* ((runs (cl-loop repeat 3
                             do (garbage-collect)
                             collect (car (benchmark-run 1 (org-export-to-file 'blog out)))))
-             (seconds (apply #'min runs)))
+             ;; A faster machine gets no smaller a budget.
+             (slowness (max 1.0 (/ (blog-tests--chore-seconds) blog-tests--laptop-chore-seconds)))
+             (seconds (/ (apply #'min runs) slowness)))
         (let ((inhibit-message nil))
-          (message "Warm previews of AlBasmala.org took %s; the fastest, %.2fs"
-                   (mapconcat (lambda (s) (format "%.2fs" s)) runs ", ") seconds))
+          (message "Warm previews of AlBasmala.org took %s; this machine is %.2f× slower than my laptop, so %.2fs there"
+                   (mapconcat (lambda (s) (format "%.2fs" s)) runs ", ") slowness seconds))
         (should (<= seconds blog-slow-preview-seconds))))))
 
 (ert-deftest blog-cards-cover-every-article ()
@@ -1647,6 +1668,22 @@ the site, yet turns the run red ---and so we hear of the regression.
       (should-error (export "nonesuch") :type 'user-error)))
   (should (s-contains? "🎮" (blog--card '(("title" . "Quiz") ("tags" . "islam") ("date" . "2026-12-28") ("image" . "")
                                           ("url" . "https://alhassy.com/quiz") ("export_with" . "jeopardy"))))))
+
+(defvar holy-books-quran-cache)
+(ert-deftest blog-quran-links-show-their-verses ()
+  "Checks that a `Quran:' link has its verses on hover, all of a range's, and a link to quran.com in HTML and PDF alike."
+  (cl-letf* (((symbol-function 'holy-books-quran) (lambda (c v) (format "verse \"%s:%s\"" c v)))
+             (holy-books-quran-cache '(3 (:name "Ali 'Imran"))))
+    (let ((html (blog--quran-link "3:61-62" "⟨3:61⟩" 'html)))
+      (should (s-contains? "href=\"https://quran.com/3/61-62\"" html))
+      (should (s-contains? "verse &quot;3:61&quot; verse &quot;3:62&quot;" html))
+      (should (s-contains? ">⟨3:61⟩</a>" html)))
+    (should (s-contains? "3:11&quot; …</em>" (blog--quran-link "3:5-22" nil 'html)))
+    (should (equal "\\href{https://quran.com/3/61}{Quran 3:61}" (blog--quran-link "3:61" nil 'latex)))
+    (should-error (blog--quran-link "Badr" nil 'html) :type 'user-error)
+    ;; When quran.com is down.
+    (cl-letf (((symbol-function 'holy-books-quran) (lambda (&rest _) (error "Offline"))))
+      (should (equal "<a href=\"https://quran.com/3/61\">x</a>" (blog--quran-link "3:61" "x" 'html))))))
 
 (ert-deftest blog-resume-pdf-is-one-page ()
   "Checks that the published resume.pdf, which its page calls “1-page”, is a single page."
@@ -4210,13 +4247,37 @@ To support another backend, say =foo=, add a row below: its name, where =ox-foo.
   "The backends an article may name by `#+export_with:', each with the directory of its library and its badge on cards.")
 
 (defun blog--load-holy-books ()
-  "Loads the latest holy-books.el, for `quran:' and `Quran:' links, when the current buffer has some; else such a link is mere text."
-  (when (and (not (featurep 'holy-books))
-             (save-excursion (goto-char (point-min)) (re-search-forward "\\_<quran:[0-9]+:[0-9]" nil t)))
-    (load (expand-file-name (blog--vendor-one-redirect "holy-books-in-org-mode"
-                                                       "https://raw.githubusercontent.com/alhassy/holy-books/main/holy-books.el" ".el")
-                            blog-posts-directory)
-          nil t)))
+  "Readies `quran:' and `Quran:' links, by the latest holy-books.el, when the current buffer has some; else such a link is mere text."
+  (when (save-excursion (goto-char (point-min)) (re-search-forward "\\_<quran:[0-9]+:[0-9]" nil t))
+    (unless (featurep 'holy-books)
+      (load (expand-file-name (blog--vendor-one-redirect "holy-books-in-org-mode"
+                                                         "https://raw.githubusercontent.com/alhassy/holy-books/main/holy-books.el" ".el")
+                              blog-posts-directory)
+            nil t))
+    (org-link-set-parameters "Quran" :export #'blog--quran-link)))
+
+(defun blog--quran-link (label desc backend)
+  "Returns the BACKEND rendition of `[[Quran:LABEL][DESC]]', LABEL being CHAPTER:VERSE or CHAPTER:VERSE-VERSE.
+In HTML, hovering it shows the verses, at most 7 of them; and with a DESC, clicking it goes to quran.com."
+  (pcase-let* ((`(,_ ,chapter ,from ,to) (s-match "\\`\\([0-9]+\\):\\([0-9]+\\)\\(?:-\\([0-9]+\\)\\)?\\'" label)))
+    (unless chapter (user-error "“Quran:%s” should look like Quran:3:61, or Quran:3:121-127" label))
+    (let ((url  (format "https://quran.com/%s/%s%s" chapter from (if to (concat "-" to) "")))
+          (text (or desc (format "Quran %s" label))))
+      (cond
+       ((org-export-derived-backend-p backend 'latex) (format "\\href{%s}{%s}" url text))
+       ((org-export-derived-backend-p backend 'html)
+        (let* ((c (string-to-number chapter)) (v (string-to-number from)) (w (if to (string-to-number to) v))
+               ;; Were quran.com down, we'd rather have a link without its verses than no page.
+               (verses (ignore-errors (cl-loop for i from v to (min w (+ v 6)) collect (holy-books-quran c i))))
+               (tip (and verses
+                         (s-replace "\"" "&quot;"
+                                    (format "﴾<em> %s%s</em>﴿ <br><br> %s %s" (s-join " " verses) (if (> w (+ v 6)) " …" "")
+                                            (cl-getf (cl-getf holy-books-quran-cache c) :name) label)))))
+          (unless verses (message "⚠️ No verses for Quran:%s; is quran.com up?" label))
+          (cond (desc (format "<a href=\"%s\"%s>%s</a>" url (if tip (format " class=\"tooltip\" title=\"%s\"" tip) "") text))
+                (tip  (format "<abbr class=\"tooltip\" title=\"%s\">%s</abbr>&emsp13;" tip text))
+                (t    text))))
+       (t text)))))
 
 (defun blog--tooltips-elsewhere (html _backend _info)
   "Returns HTML, a page made by a backend other than `blog', with our tooltips' scripts if it has tooltips."
@@ -4807,6 +4868,7 @@ jobs:
         with:
           packages: |
             scheme-basic
+            arabtex
             standalone
             preview
             smartdiagram
@@ -4923,11 +4985,12 @@ jobs:
           publish_dir: ./public
           publish_branch: gh-pages  # Its CNAME, copied by blog--sync-assets, names our domain.
 
-      # A warm preview of AlBasmala.org must take at most a second; see blog-preview-is-fast.  We check after the
+      # A warm preview of AlBasmala.org must stay quick; see blog-preview-is-fast.  We check after the
       # deploy, so a slow preview still publishes the site, yet turns this run red: the regression is announced.
       - name: Check that previews stay fast
         run: |
-          emacs --batch \
+          # The speed test gets an Emacs of its own: after the other tests, previews take twice as long.
+          for tests in "'blog-preview-is-fast" "'(not blog-preview-is-fast)"; do emacs --batch \
             --eval "(require 'package)" \
             --eval "(package-initialize)" \
             --load ox-extra.el \
@@ -4939,7 +5002,8 @@ jobs:
             --eval "(setq blog-posts-directory \"./\")" \
             --eval "(load-file \"AlBasmala.el\")" \
             --load AlBasmala-tests.el \
-            -f ert-run-tests-batch-and-exit
+            --eval "(ert-run-tests-batch-and-exit $tests)" || failed=1; done
+          exit ${failed:-0}
 #+end_src
 
 

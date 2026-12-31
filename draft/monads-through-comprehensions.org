@@ -1,0 +1,479 @@
+#+title: Monads, Through Comprehensions
+#+author: Musa Al-hassy
+#+date: August 2015
+#+modified: 2026-12-31
+#+filetags: monads category-theory agda
+#+agda: checked
+#+description: In school we write { x² ∣ x ∈ S }. Which other things can stand in for the set S? Those that can are monads,
+#+description: and the monad laws are what we'd expect of the notation. All checked by Agda.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+In school we learn to write $\{ x^2 ∣ x ∈ S \}$. Programmers write ~[x * x for x in xs]~, where ~xs~ needn't be a set: a list will do. What else will?
+
+The usual definition of a /monad/ is a list of operations with strange names and stranger laws. Let's approach it from the notation instead, and ask what we need so that our habits from school still work:
+
+| To write…                | we need…                  | and expect…                                            | which makes ~M~ a… |
+|--------------------------+---------------------------+--------------------------------------------------------+------------------|
+| ~[ f x ∣ x ← e ]~          | ~map~, to act on each item  | ~[ x ∣ x ← e ]~ is ~e~                                     | functor          |
+| ~[ e ]~                    | ~unit~, for a single item   | ~[ f x ∣ x ← [ e ] ]~ is ~[ f e ]~                         | premonad         |
+| ~[ x ∣ xs ← e , x ← xs ]~  | ~join~, to flatten          | The order in which we flatten doesn't matter           | monad            |
+| ~[ x ∣ x ← e , p x ]~      | ~none~, for when ~p~ fails    | ~[ x ∣ x ← none ]~ is ~none~                               | monad with zero  |
+
+#+begin_details Agda preliminaries: Equality, pairs, and calculations
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module Comprehensions where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Bool using (true; false) renaming (Bool to 𝔹)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _*_; _<_) renaming (Nat to ℕ)
+
+private variable
+  A B C : Set
+
+infixr 4 _,_
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+open _×_
+
+id : A → A
+id x = x
+
+sym : {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+cong : (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+infixr 2 _≡⟨_⟩_
+infix  3 _∎
+_≡⟨_⟩_ : (x : A) {y z : A} → x ≡ y → y ≡ z → x ≡ z
+x ≡⟨ refl ⟩ q = q
+
+_∎ : (x : A) → x ≡ x
+x ∎ = refl
+#+end_src
+#+end_details
+
+* Functors: Do something to each item
+:PROPERTIES:
+:CUSTOM_ID: functors
+:END:
+
+Suppose that ~M A~ is some sort of collection of ~A~'s. To make sense of ~[ f x ∣ x ← e ]~, we need to apply ~f~ to each item of ~e~.
+
+#+begin_src agda
+record Functor (M : Set → Set) : Set₁ where
+  field
+    map      : (A → B) → M A → M B
+    map-id   : (e : M A) → map id e ≡ e
+    map-∘    : (f : B → C) (g : A → B) (e : M A) → map f (map g e) ≡ map (λ x → f (g x)) e
+    map-cong : {f g : A → B} → (∀ x → f x ≡ g x) → ∀ e → map f e ≡ map g e
+
+  syntax map (λ x → body) e = [ body ∣ x ← e ]
+#+end_src
+
+The last line introduces the notation. The laws, when written with it, look like nothing at all; and that's how we want it.
+
+#+begin_src agda -i
+  -- Cf. { x ∣ x ∈ S } = S
+  extensionality : (e : M A) → [ x ∣ x ← e ] ≡ e
+  extensionality = map-id
+
+  -- Do g, then f; or both at once.
+  trading : {f : B → C} {g : A → B} (e : M A) → [ f y ∣ y ← [ g x ∣ x ← e ] ] ≡ [ f (g x) ∣ x ← e ]
+  trading = map-∘ _ _
+
+  -- Equals may replace equals in the body.
+  body : {f g : A → B} → (∀ x → f x ≡ g x) → ∀ e → [ f x ∣ x ← e ] ≡ [ g x ∣ x ← e ]
+  body = map-cong
+#+end_src
+
+The law ~map-cong~ isn't in the textbooks, nor was it in our 2015 notes, which instead wondered whether a certain step “needs(?) equality to be extensional, and it is not”. On paper, two functions that agree everywhere are equal, so
+there's nothing to say. In Agda that isn't a given, so we ask for the one consequence that we need.
+
+* Monads: One item, and flattening
+:PROPERTIES:
+:CUSTOM_ID: monads
+:END:
+
+Next, we'd like to write ~[ e ]~, for the collection whose only item is ~e~. And we'd like to draw from a collection /of collections/, for which we need to flatten it.
+
+#+begin_src agda
+record Monad (M : Set → Set) : Set₁ where
+  field
+    functor : Functor M
+  open Functor functor public
+
+  field
+    unit : A → M A
+    join : M (M A) → M A
+
+    map-unit      : (f : A → B) (x : A)       → map f (unit x) ≡ unit (f x)
+    join-map-map  : (f : A → B) (e : M (M A)) → join (map (map f) e) ≡ map f (join e)
+    join-unit     : (e : M A)                 → join (unit e) ≡ e
+    join-map-unit : (e : M A)                 → join (map unit e) ≡ e
+    join-map-join : (e : M (M (M A)))         → join (map join e) ≡ join (join e)
+
+  syntax unit x = [ x ]
+#+end_src
+
+Now a comprehension may have two generators, where the second depends on the first. In Agda, we can use ~do~-notation for this, provided that we define ~_>>=_~:
+
+#+begin_src agda -i
+  infixl 1 _>>=_
+  _>>=_ : M A → (A → M B) → M B
+  e >>= f = join [ f x ∣ x ← e ]
+#+end_src
+
+What have the five laws become? Here they are, in the new notation:
+
+#+begin_src agda -i
+  -- Cf. { f x ∣ x ∈ {e} } = { f e }
+  one-point : (f : A → B) (e : A) → [ f x ∣ x ← [ e ] ] ≡ [ f e ]
+  one-point = map-unit
+
+  -- Cf. ⋃ S = { x ∣ xs ∈ S, x ∈ xs }
+  join-as-comprehension : (e : M (M A)) → join e ≡ (do
+    xs ← e
+    x  ← xs
+    [ x ])
+  join-as-comprehension e = sym (
+      join [ join [ [ x ] ∣ x ← xs ] ∣ xs ← e ]
+    ≡⟨ cong join (body join-map-unit e) ⟩
+      join [ xs ∣ xs ← e ]
+    ≡⟨ cong join (extensionality e) ⟩
+      join e
+    ∎)
+#+end_src
+
+And these are the three laws that Haskell programmers know. The first two say that drawing from, or into, a single item is no different from using the item itself.
+
+#+begin_src agda -i
+  draw-one : (a : A) (f : A → M B) → ([ a ] >>= f) ≡ f a
+  draw-one a f =
+      join [ f x ∣ x ← [ a ] ]
+    ≡⟨ cong join (one-point f a) ⟩
+      join [ f a ]
+    ≡⟨ join-unit (f a) ⟩
+      f a
+    ∎
+
+  give-one : (e : M A) → (e >>= λ x → [ x ]) ≡ e
+  give-one = join-map-unit
+#+end_src
+
+The third says that it doesn't matter how we nest: we may read a comprehension's generators one after the other, without parentheses.
+
+#+begin_src agda -i
+  nesting : (e : M A) (f : A → M B) (g : B → M C) → ((e >>= f) >>= g) ≡ (e >>= λ x → f x >>= g)
+  nesting e f g =
+      join [ g y ∣ y ← join [ f x ∣ x ← e ] ]
+    ≡⟨ cong join (sym (join-map-map g _)) ⟩
+      join (join [ [ g y ∣ y ← ys ] ∣ ys ← [ f x ∣ x ← e ] ])
+    ≡⟨ cong (λ z → join (join z)) (trading e) ⟩
+      join (join [ [ g y ∣ y ← f x ] ∣ x ← e ])
+    ≡⟨ sym (join-map-join _) ⟩
+      join [ join zs ∣ zs ← [ [ g y ∣ y ← f x ] ∣ x ← e ] ]
+    ≡⟨ cong join (trading e) ⟩
+      join [ join [ g y ∣ y ← f x ] ∣ x ← e ]
+    ∎
+#+end_src
+
+What we /can't/ expect is that generators may be swapped: ~x ← e; y ← d~ and ~y ← d; x ← e~ needn't be the same. They are for sets, but not for lists. When they are, we speak of a /commutative/ monad.
+
+* Four monads
+:PROPERTIES:
+:CUSTOM_ID: four-monads
+:END:
+
+** Lists
+:PROPERTIES:
+:CUSTOM_ID: lists
+:END:
+
+#+begin_src agda
+infixr 5 _∷_ _++_
+data List (A : Set) : Set where
+  []  : List A
+  _∷_ : A → List A → List A
+
+_++_ : List A → List A → List A
+[]       ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+module Lists where
+  maps : (A → B) → List A → List B
+  maps f []       = []
+  maps f (x ∷ xs) = f x ∷ maps f xs
+
+  concat : List (List A) → List A
+  concat []         = []
+  concat (xs ∷ xss) = xs ++ concat xss
+
+  ++-[] : (xs : List A) → xs ++ [] ≡ xs
+  ++-[] []       = refl
+  ++-[] (x ∷ xs) = cong (x ∷_) (++-[] xs)
+
+  ++-assoc : (xs ys zs : List A) → (xs ++ ys) ++ zs ≡ xs ++ (ys ++ zs)
+  ++-assoc []       ys zs = refl
+  ++-assoc (x ∷ xs) ys zs = cong (x ∷_) (++-assoc xs ys zs)
+
+  maps-++ : (f : A → B) (xs ys : List A) → maps f (xs ++ ys) ≡ maps f xs ++ maps f ys
+  maps-++ f []       ys = refl
+  maps-++ f (x ∷ xs) ys = cong (f x ∷_) (maps-++ f xs ys)
+
+  concat-++ : (xss yss : List (List A)) → concat (xss ++ yss) ≡ concat xss ++ concat yss
+  concat-++ []         yss = refl
+  concat-++ (xs ∷ xss) yss rewrite concat-++ xss yss = sym (++-assoc xs (concat xss) (concat yss))
+#+end_src
+
+With those, each law is by induction. Most are one line per case.
+
+#+begin_src agda
+list : Monad List
+list = record
+  { functor = record { map = maps ; map-id = map-id ; map-∘ = map-∘ ; map-cong = map-cong }
+  ; unit = _∷ [] ; join = concat
+  ; map-unit = λ f x → refl ; join-map-map = natural
+  ; join-unit = ++-[] ; join-map-unit = singletons ; join-map-join = flatten }
+  where
+    open Lists
+
+    map-id : (xs : List A) → maps id xs ≡ xs
+    map-id []       = refl
+    map-id (x ∷ xs) = cong (x ∷_) (map-id xs)
+
+    map-∘ : (f : B → C) (g : A → B) (xs : List A) → maps f (maps g xs) ≡ maps (λ x → f (g x)) xs
+    map-∘ f g []       = refl
+    map-∘ f g (x ∷ xs) = cong (f (g x) ∷_) (map-∘ f g xs)
+
+    map-cong : {f g : A → B} → (∀ x → f x ≡ g x) → ∀ xs → maps f xs ≡ maps g xs
+    map-cong f≈g []       = refl
+    map-cong f≈g (x ∷ xs) rewrite f≈g x = cong (_ ∷_) (map-cong f≈g xs)
+
+    natural : (f : A → B) (xss : List (List A)) → concat (maps (maps f) xss) ≡ maps f (concat xss)
+    natural f []         = refl
+    natural f (xs ∷ xss) rewrite natural f xss = sym (maps-++ f xs (concat xss))
+
+    singletons : (xs : List A) → concat (maps (_∷ []) xs) ≡ xs
+    singletons []       = refl
+    singletons (x ∷ xs) = cong (x ∷_) (singletons xs)
+
+    flatten : (xsss : List (List (List A))) → concat (maps concat xsss) ≡ concat (concat xsss)
+    flatten []           = refl
+    flatten (xss ∷ xsss) rewrite flatten xsss = sym (concat-++ xss (concat xsss))
+#+end_src
+
+By way of example, here are all ways to throw two dice with only the numbers 1 and 2:
+
+#+begin_src agda
+module _ where
+  open Monad list
+
+  throws : List (ℕ × ℕ)
+  throws = do
+    x ← 1 ∷ 2 ∷ []
+    y ← 1 ∷ 2 ∷ []
+    [ (x , y) ]
+
+  _ : throws ≡ (1 , 1) ∷ (1 , 2) ∷ (2 , 1) ∷ (2 , 2) ∷ []
+  _ = refl
+#+end_src
+
+** Maybe
+:PROPERTIES:
+:CUSTOM_ID: maybe
+:END:
+
+A collection with at most one item. Here, ~x ← e~ reads: “try ~e~; if there's a result, call it ~x~; or else give up”.
+
+#+begin_src agda
+data Maybe (A : Set) : Set where
+  nothing : Maybe A
+  just    : A → Maybe A
+
+maybe : Monad Maybe
+maybe = record
+  { functor = record
+    { map      = map
+    ; map-id   = λ { nothing → refl ; (just x) → refl }
+    ; map-∘    = λ { f g nothing → refl ; f g (just x) → refl }
+    ; map-cong = λ { f≈g nothing → refl ; f≈g (just x) → cong just (f≈g x) } }
+  ; unit = just
+  ; join = join
+  ; map-unit      = λ f x → refl
+  ; join-map-map  = λ { f nothing → refl ; f (just e) → refl }
+  ; join-unit     = λ e → refl
+  ; join-map-unit = λ { nothing → refl ; (just x) → refl }
+  ; join-map-join = λ { nothing → refl ; (just e) → refl } }
+  where
+    map : (A → B) → Maybe A → Maybe B
+    map f nothing  = nothing
+    map f (just x) = just (f x)
+
+    join : Maybe (Maybe A) → Maybe A
+    join nothing  = nothing
+    join (just e) = e
+#+end_src
+
+** Writer: Things with a note attached
+:PROPERTIES:
+:CUSTOM_ID: writer
+:END:
+
+Consider pairs ~(s , x)~, where ~s~ is a note about ~x~: a log, say, or what it cost to compute. To flatten ~(s , (t , x))~, we need to make one note out of two; and for ~unit~, we need a note that says nothing.
+For the monad laws to hold, how do these have to behave? Exactly as a /monoid/:
+
+#+begin_src agda
+record Monoid (S : Set) : Set where
+  infixl 7 _⊕_
+  field
+    _⊕_   : S → S → S
+    ε     : S
+    ε-⊕   : ∀ s → ε ⊕ s ≡ s
+    ⊕-ε   : ∀ s → s ⊕ ε ≡ s
+    assoc : ∀ s t u → (s ⊕ t) ⊕ u ≡ s ⊕ (t ⊕ u)
+
+writer : {S : Set} → Monoid S → Monad (λ A → S × A)
+writer M = record
+  { functor = record
+    { map      = λ f (s , x) → s , f x
+    ; map-id   = λ e → refl
+    ; map-∘    = λ f g e → refl
+    ; map-cong = λ f≈g (s , x) → cong (s ,_) (f≈g x) }
+  ; unit = λ x → ε , x
+  ; join = λ (s , (t , x)) → s ⊕ t , x
+  ; map-unit      = λ f x → refl
+  ; join-map-map  = λ f e → refl
+  ; join-unit     = λ (s , x) → cong (_, x) (ε-⊕ s)
+  ; join-map-unit = λ (s , x) → cong (_, x) (⊕-ε s)
+  ; join-map-join = λ (s , (t , (u , x))) → cong (_, x) (sym (assoc s t u)) }
+  where open Monoid M
+#+end_src
+
+Each law of the monoid is used once: the units for the units, and associativity for flattening three layers.
+
+** Reader: Things that depend on a setting
+:PROPERTIES:
+:CUSTOM_ID: reader
+:END:
+
+A function ~E → A~ can be seen as a collection too: one ~A~ for each setting in ~E~. Here, ~map-cong~ has us show that two /functions/ are equal, for which we need to assume that functions that agree everywhere are equal.
+
+#+begin_src agda
+reader : (∀ {A B : Set} {f g : A → B} → (∀ x → f x ≡ g x) → f ≡ g) → (E : Set) → Monad (λ A → E → A)
+reader funext E = record
+  { functor = record
+    { map      = λ f v e → f (v e)
+    ; map-id   = λ v → refl
+    ; map-∘    = λ f g v → refl
+    ; map-cong = λ f≈g v → funext (λ e → f≈g (v e)) }
+  ; unit = λ x e → x
+  ; join = λ v e → v e e
+  ; map-unit      = λ f x → refl
+  ; join-map-map  = λ f v → refl
+  ; join-unit     = λ v → refl
+  ; join-map-unit = λ v → refl
+  ; join-map-join = λ v → refl }
+#+end_src
+
+Where does this one come from? See [[file:reader-adjunction.org][The Reader Monad Falls Out of an Adjunction]].
+
+* Conditions, and totals
+:PROPERTIES:
+:CUSTOM_ID: conditions-and-totals
+:END:
+
+In school we also write $\{ x ∣ x ∈ S,\; x < 3 \}$. For that we need an empty collection, to use whenever the condition fails.
+
+#+begin_src agda
+record Zero {M : Set → Set} (monad : Monad M) : Set₁ where
+  open Monad monad
+  field
+    none     : M A
+    map-none : (f : A → B) → map f none ≡ none
+    join-none : join (none {M A}) ≡ none
+
+  infix 0 when_give_
+  when_give_ : 𝔹 → M A → M A
+  when true  give e = e
+  when false give e = none
+
+  -- Nothing comes from nothing.
+  from-none : (f : A → M B) → (none >>= f) ≡ none
+  from-none f rewrite map-none f = join-none
+#+end_src
+
+And with that we have a query language. In SQL, we'd write ~select name from people where age < 30~; and so do we, nearly:
+
+#+begin_src agda
+list-zero : Zero list
+list-zero = record { none = [] ; map-none = λ f → refl ; join-none = refl }
+
+select-where : {Person Name : Set} (name : Person → Name) (age : Person → ℕ) → List Person → List Name
+select-where name age people = do
+    p ← people
+    when age p < 30 give [ name p ]
+  where open Monad list
+        open Zero list-zero
+
+_ : select-where fst snd ((1 , 29) ∷ (2 , 31) ∷ (3 , 7) ∷ []) ≡ 1 ∷ 3 ∷ []
+_ = refl
+#+end_src
+
+What about ~sum~ and ~count~? They /leave/ the monad: they turn a collection of items into a single item. Given a way to combine items, a monoid, we have:
+
+#+begin_src agda
+module Totals {S : Set} (M : Monoid S) where
+  open Monoid M
+  open Monad list
+
+  total : List S → S
+  total []       = ε
+  total (x ∷ xs) = x ⊕ total xs
+#+end_src
+
+Our 2015 notes left these laws as a “to do in Agda ;)”. The total of one item is the item; and to total a flattened list, we may first total each part, and then total the totals.
+
+#+begin_src agda -i
+  total-one : ∀ x → total [ x ] ≡ x
+  total-one = ⊕-ε
+
+  total-++ : ∀ xs ys → total (xs ++ ys) ≡ total xs ⊕ total ys
+  total-++ []       ys = sym (ε-⊕ _)
+  total-++ (x ∷ xs) ys rewrite total-++ xs ys = sym (assoc x _ _)
+
+  total-join : ∀ xss → total (join xss) ≡ total [ total xs ∣ xs ← xss ]
+  total-join []         = refl
+  total-join (xs ∷ xss) rewrite total-++ xs (join xss) = cong (total xs ⊕_) (total-join xss)
+#+end_src
+
+A function with these two laws is called an /algebra/ of the monad. For lists, the algebras are the monoids. Ask that the order of the items not matter either, and we have bags in place of lists; ask that duplicates not matter, and we have sets. That's Richard Bird's
+/Boom hierarchy/; for more on it, see [[file:where-do-data-structures-come-from.org][Where Do Data Structures Come From?]]
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *A monad is whatever lets us keep our comprehension notation,* and its laws say that the notation behaves.
++ *It isn't about collections only.* “Try this”, “with a note”, and “given a setting” all read well as ~x ← e~.
++ *A query language is a monad with zero*, plus some algebras to compute totals with.
+
+* Further reading
+:PROPERTIES:
+:CUSTOM_ID: further-reading
+:END:
+
++ Philip Wadler, [[https://ncatlab.org/nlab/files/WadlerMonads.pdf][Comprehending Monads]]: where the notation comes from.
++ Jeremy Gibbons and Ralf Hinze, [[https://www.cs.ox.ac.uk/jeremy.gibbons/publications/mr.pdf][Just do It: Simple Monadic Equational Reasoning]].
++ Our [[file:continuations-as-comprehensions.org][Continuations as Comprehensions]], for a fifth monad.
