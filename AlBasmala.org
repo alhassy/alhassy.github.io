@@ -440,7 +440,7 @@ fixes them in the vendored copy:
    =[[file:/…/blog/.redirect-images/raw.githubusercontent.com/alhassy/org-special-block-extras/master/images/inference-rules.png]]=.
    That path is meaningless to a reader, so =blog--mirrored-images-online=, a final-output
    filter, turns each mirrored path back into its URL ---in the =<svg>='s =xlink:href=, for the
-   browser, and in a =:demo='s source, which then reads as any other re-rooted link.
+   browser, and in a =:showcase='s source, which then reads as any other re-rooted link.
 2. *File-level keywords.* The temp file already opens with the heading's =#+title:= and
    friends; an included =#+title: holy-books= would be concatenated onto ours, and
    =#+options: toc:nil= would hide our Ξ table of contents.  So we axe =#+title:=,
@@ -487,7 +487,7 @@ publish, with last time's clone as the offline fallback--- and load from there; 
 =:LOAD: lisp/examples.el=.  The directory is hidden, so it's neither scanned for articles
 nor copied to the site, where a nested =.git= would break GitHub Pages.  One-off link types
 thus stay with their article, rather than piling up in AlBasmala.org.
-(=org-special-block-extras.org= needs none: its =:demo= blocks carry their own snapshots,
+(=org-special-block-extras.org= needs none: its =:showcase= blocks carry their own snapshots,
 and CI installs the package itself.)
 
 Finally, a redirected article on GitHub opens with a banner inviting readers to star the
@@ -514,9 +514,9 @@ becomes its own article; its one =projects.org= heading still points at the whol
 :TITLE:       org-special-block-extras: Write Once, Export Everywhere
 :DESCRIPTION: A unified interface for special blocks and links, defblock, with Org markup honoured everywhere: in code, maths, graphs, and tooltips.
 :END:
-,* Block and link types provided by this package
+,* A user's guide ---Every block and link type
 :PROPERTIES:
-:CUSTOM_ID:   org-special-block-extras-blocks-and-links
+:CUSTOM_ID:   org-special-block-extras-user-guide
 ⋮
 #+end_src
 
@@ -530,7 +530,7 @@ becomes its own article; its one =projects.org= heading still points at the whol
   ---notably =:eval never-export=--- still apply.
 - *Cross-article links.* =[[#Boxed-Text]]= in the pitch targets a section of another
   article, so =blog--prepare-redirect= rewrites it to
-  =[[https://alhassy.com/org-special-block-extras-blocks-and-links#Boxed-Text][…]]=; a
+  =[[https://alhassy.com/org-special-block-extras-user-guide#Boxed-Text][…]]=; a
   link within its own article stays put.
 
 The first article reuses the heading's slug, so =alhassy.com/org-special-block-extras= still
@@ -602,7 +602,7 @@ e.g., https://raw…/images/x.png ↦ .redirect-images/raw…/images/x.png.")
 
 (defun blog--mirrored-images-online (output _backend _info)
   "OUTPUT whose mirrored images ↦ their URLs, for the browser; e.g., an <svg>'s xlink:href=\"/…/.redirect-images/raw…/x.png\"
-↦ xlink:href=\"https://raw…/x.png\", and a :demo's [[file:/…/.redirect-images/raw…/x.png]] ↦ [[https://raw…/x.png]].
+↦ xlink:href=\"https://raw…/x.png\", and a :showcase's [[file:/…/.redirect-images/raw…/x.png]] ↦ [[https://raw…/x.png]].
 Any machine's mirror, so a vendored copy kept from another machine's build reads right too."
   (with-temp-buffer
     (insert output)
@@ -633,7 +633,7 @@ that's another one; see §“Making a source include-ready”."
            (article (lambda (el) (when-let ((top (car (last (seq-filter (lambda (e) (eq 'headline (org-element-type e)))
                                                                          (org-element-lineage el))))))
                                    (org-element-property :CUSTOM_ID top))))
-           ;; id ↦ its heading's article, when this source is a container; e.g., "Boxed-Text" ↦ "org-special-block-extras-blocks-and-links".
+           ;; id ↦ its heading's article, when this source is a container; e.g., "Boxed-Text" ↦ "org-special-block-extras-user-guide".
            (homes   (when (blog--multiple-style-p file)
                       (org-element-map tree 'headline
                         (lambda (h) (when-let ((id (org-element-property :CUSTOM_ID h)))
@@ -1092,6 +1092,17 @@ were this machine as fast as my laptop."
     (dolist (p posts) (should (s-contains? (format "<h2><a href=\"%s\">" (@url p)) html)))
     (should (= (1- (length series)) (s-count-matches "data-tucked hidden" html)))))
 
+(ert-deftest blog-series-link-to-their-neighbours ()
+  "Checks that a series reads “⟨previous⟩ ⟵ Series ⟶ ⟨next⟩” in each of its articles, sans a side at either end."
+  (let* ((post  (lambda (slug title) `(("slug" . ,slug) ("title" . ,title) ("url" . ,(concat "https://x.org/" slug)) ("tags" . "t"))))
+         (a (funcall post "a" "t: first /one/")) (b (funcall post "b" "Second")) (c (funcall post "c" "t: third"))
+         (blog-series '(("t" "a" "b" "c")))
+         (text  (lambda (p) (string-trim (replace-regexp-in-string "<[^>]*>" "" (blog--series-nav p))))))
+    (cl-letf (((symbol-function 'blog--listed-posts) (lambda () (list c a b))))
+      (should (equal (mapcar text (list a b c)) '("Series ⟶ Second" "First one ⟵ Series ⟶ Third" "Second ⟵ Series")))
+      (should (s-contains? "<a rel=\"next\" href=\"https://x.org/c\">" (blog--series-nav b)))
+      (should (equal "" (blog--series-nav (funcall post "d" "Alone")))))))
+
 (ert-deftest blog-tags-look-alike-everywhere ()
   "Checks that a tag is the same link on a card, atop its article, and on the page of all tags."
   (blog--refresh-posts)
@@ -1151,17 +1162,17 @@ were this machine as fast as my laptop."
     (should-not (string-match-p "card-meta\\|tag-link" html))))
 
 (ert-deftest blog-folds-look-like-cards ()
-  "Checks that a fold has the blog's colors, unless given its own; and that other backends' exports keep the block's."
+  "Checks that a fold has the blog's colors, unless given its own; they are the block's own defaults, so other backends agree."
   (let ((folds (lambda (backend) (with-temp-buffer
                                    (insert "#+begin_details A\nx\n#+end_details\n#+begin_details B :title-color red\ny\n#+end_details")
                                    (delay-mode-hooks (org-mode))
                                    (org-special-block-extras-mode 1)
-                                   (blog--style-setup backend)
+                                   (blog--preview-setup backend)
                                    (org-export-as 'html nil nil t)))))
     (should (= 2 (s-count-matches "background-color: #fffdf8" (funcall folds 'blog))))
     (should (= 1 (s-count-matches "color=\"#1a1a1a\"" (funcall folds 'blog))))
     (should (= 1 (s-count-matches "color=\"red\"" (funcall folds 'blog))))
-    (should-not (s-contains? "#fffdf8" (funcall folds 'html)))))
+    (should (equal (funcall folds 'blog) (funcall folds 'html)))))
 
 (ert-deftest blog-boxes-look-like-cards ()
   "Checks that a box has the blog's color, unless given its own; and that __style.org's selector for boxes matches both."
@@ -1169,11 +1180,11 @@ were this machine as fast as my laptop."
     (insert "#+begin_box A\nx\n#+end_box\n\n#+begin_box B :background-color blue\ny\n#+end_box")
     (delay-mode-hooks (org-mode))
     (org-special-block-extras-mode 1)
-    (blog--style-setup 'blog)
+    (blog--preview-setup 'blog)
     (let ((html (org-export-as 'html nil nil t)))
       (should (= 1 (s-count-matches "background-color: #fffdf8" html)))
       (should (= 1 (s-count-matches "background-color: #CCFFFF" html)))
-      (should (= 2 (s-count-matches "border-radius: 15px;font-size: 0.9em" html))))))
+      (should (= 2 (s-count-matches "border-top: 3px double" html))))))
 
 (ert-deftest blog-blurbs-span-lines-and-have-markup ()
   "Checks that adjacent #+description: lines are one blurb, whose markup pages render and the <meta> tags omit."
@@ -2022,7 +2033,7 @@ From __index.org's “Topics”.")
 From __index.org's “Pages”.")
 
 (defvar blog-series nil
-  "Alist of each series' tag and the slug of its lead article, whose card stands for the whole series.
+  "Alist of each series' tag and the slugs of its articles, in reading order: the first's card stands for them all.
 From __index.org's “Series”.")
 
 (defvar blog-moved-addresses nil
@@ -2100,12 +2111,18 @@ From __index.org's “Moved addresses”.")
                                                                       (blog--index-error "the page “%s” needs a name" (car link))
                                                                     link)))
                                                               (items "Pages"))))
-                 (blog-series              . ,(mapcar (lambda (item)
-                                                        (cons (if-let ((tag (org-element-property :tag item)))
-                                                                  (string-trim (org-element-interpret-data tag))
-                                                                (blog--index-error "a series reads “- tag :: link”"))
-                                                              (car (blog--index-item-link item))))
-                                                      (items "Series")))
+                 (blog-series              . ,(let (series)
+                                                (dolist (item (items "Series") (reverse series))
+                                                  (let ((slug (car (blog--index-item-link item))))
+                                                    (cond
+                                                     ((org-element-property :tag item)
+                                                      (push (list (string-trim (org-element-interpret-data (org-element-property :tag item)))
+                                                                  slug)
+                                                            series))
+                                                     ;; The articles to read next are a list beneath the first.
+                                                     ((org-element-lineage (org-element-parent item) 'item)
+                                                      (setcdr (car series) (append (cdar series) (list slug))))
+                                                     (t (blog--index-error "a series reads “- tag :: link”")))))))
                  (blog-tag-images          . ,(mapcar (lambda (row)
                                                         (pcase row
                                                           ((and `(,tag ,image) (guard (not (member "" row)))) (cons tag image))
@@ -2126,7 +2143,7 @@ From __index.org's “Moved addresses”.")
 
 (defun blog--validate-index ()
   "Checks that every article and tag that __index.org names belongs to a listed article, and that its images exist."
-  (dolist (slug (append blog-start-here (mapcar #'car blog-pages) (mapcar #'cdr blog-series)))
+  (dolist (slug (append blog-start-here (mapcar #'car blog-pages) (mapcan (-compose #'copy-sequence #'cdr) blog-series)))
     (unless (blog--find-posts (list slug))
       (blog--index-error "“%s” is no listed article; is it a draft, renamed, or gone?" slug)))
   (pcase-dolist (`(,old . ,new) blog-moved-addresses)
@@ -2136,6 +2153,10 @@ From __index.org's “Moved addresses”.")
     (dolist (tag (append (mapcan (lambda (topic) (copy-sequence (cddr topic))) blog-topics)
                          (mapcar #'car blog-series) (mapcar #'car blog-tag-images)))
       (unless (member tag tags) (blog--index-error "no listed article has the tag “%s”" tag))))
+  (pcase-dolist (`(,tag . ,slugs) blog-series)
+    (dolist (post (blog--find-posts slugs))
+      (unless (member tag (mapcar #'blog--tag-slug (@tag-list post)))
+        (blog--index-error "“%s” is in the series “%s”, yet lacks its tag" (@slug post) tag))))
   (dolist (image (cl-list* blog-default-image blog-license-badge (mapcar #'cdr blog-tag-images)))
     (unless (file-exists-p (expand-file-name (concat "resources/" image) blog-posts-directory))
       (blog--index-error "there is no resources/%s" image))))
@@ -2835,7 +2856,7 @@ Its parent, =blog-page=, exports the index and tag pages with just the
 export, previews and CI alike; org-special-block-extras consults it too, so a =doc:= link to nothing
 errors rather than shipping an empty tooltip.  Two deliberate exceptions remain:
 - A narrowed preview, kbd:C-x_n_s, whose links to the rest of the file dangle by design;
-  =blog--style-setup= tolerates them there, buffer-locally in the export's own copy.
+  =blog--preview-setup= tolerates them there, buffer-locally in the export's own copy.
 - An article declaring =#+options: broken-links:t=; Org honours it, and none of ours does.
 That global aside, kbd:C-c_C-e_h_h on an unrelated Org file is untouched.
 
@@ -2978,9 +2999,11 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
                "max-width:40em;\">🚧 <b>Draft</b> &mdash;unlisted while I think it over; "
                "please don't share it just yet.</p></center>"))
      (blog--masthead post (blog--reading-minutes contents))
+     (blog--series-nav post)
      (replace-regexp-in-string "<h\\([0-9]\\)>Table of Contents</h\\1>"
                                (lambda (h) (s-replace "Table of Contents" (blog--toc-title) h))
                                (org-html-inner-template contents info) t t)
+     (blog--series-nav post)
      (blog--read-next-html post)
      (blog--footer post file))))
 
@@ -3022,24 +3045,12 @@ refuse to publish: its URL would change on every export."
   (let ((blog--current-headline headline))
     (org-html-headline headline contents info)))
 
-(defvar org-babel-default-header-args:details)
-(defvar org-babel-default-header-args:box)
-(defvar blog-fold-defaults '((:background-color . "#fffdf8") (:title-color . "#1a1a1a"))
-  "Default arguments of the details block in articles: the cards' paper and ink; __style.org has the folds' shape and font.")
-(defvar blog-box-defaults '((:background-color . "#fffdf8"))
-  "Default arguments of the box block in articles: the cards' paper; __style.org has the boxes' shape.")
+(defun blog--preview-setup (backend)
+  "Lets links dangle when we preview a narrowed subtree, by the =blog= BACKEND, as the rest of the file is then absent."
+  (when (and (org-export-derived-backend-p backend 'blog) (buffer-narrowed-p))
+    (setq-local org-export-with-broken-links t)))
 
-(defun blog--style-setup (backend)
-  "Dresses the current buffer's folds and boxes in the blog's look, for =blog= exports, by BACKEND, only."
-  (when (org-export-derived-backend-p backend 'blog)
-    ;; Folds and boxes take the blog's look by default; a file's #+property: header-args:details, or a block's own
-    ;; arguments, win.
-    (setq-local org-babel-default-header-args:details blog-fold-defaults
-                org-babel-default-header-args:box     blog-box-defaults)
-    ;; Previewing a narrowed subtree: links to the rest of the file are expected to dangle.
-    (when (buffer-narrowed-p) (setq-local org-export-with-broken-links t))))
-
-(add-hook 'org-export-before-processing-hook #'blog--style-setup)
+(add-hook 'org-export-before-processing-hook #'blog--preview-setup)
 #+end_src
 
 ** Article Footer: HTMLized Source and Git History :details:
@@ -3110,6 +3121,24 @@ A shared tag scores 1/n, where n articles carry it; so sharing `category-theory'
       (concat "<nav class=\"read-next\"><strong>Read next</strong>\n<div class=\"newspaper\">\n"
               (mapconcat (lambda (p) (blog--card p nil nil 'terse)) posts "") "</div>\n</nav>\n")
     ""))
+
+(defun blog--series-nav (post)
+  "Returns the HTML “⟨previous⟩ ⟵ Series ⟶ ⟨next⟩” linking POST to its neighbours in its series; empty when it's in none.
+“Series” links to all of its articles.  The articles of a series often open with its tag, as in “TAG: Maths”, so we drop that."
+  (or (cl-loop for (tag . slugs) in blog-series
+               for posts = (blog--find-posts slugs)
+               for at    = (seq-position (mapcar #'@url posts) (blog--article-url post))
+               for link  = (lambda (i rel arrowed)
+                             (if-let ((it (and (<= 0 i) (nth i posts))))
+                                 (format arrowed (format "<a rel=\"%s\" href=\"%s\">%s</a>" rel (@url it)
+                                                         (replace-regexp-in-string
+                                                          "\\`[a-z]" #'upcase
+                                                          (string-remove-prefix (concat tag ": ") (org-title-html (@title it))) t)))
+                               ""))
+               when at
+               return (format "<nav class=\"series\">%s<a href=\"%s\">Series</a>%s</nav>\n"
+                              (funcall link (1- at) "prev" "%s ⟵ ") (blog--url "tag-" tag ".html") (funcall link (1+ at) "next" " ⟶ %s")))
+      ""))
 
 (defun blog--links-list (posts)
   "Returns an HTML list linking to each of POSTS, with its description."
@@ -3821,15 +3850,20 @@ its title, date, description, and tags; and an image only when the article chose
 - /The opening/, topics, and series are data, from §[[#indexorg-the-settings-we-actually-change][=__index.org=]].
 - /Topics/ each name the tags they gather, and the menu links to their pages.
 - /Series/ take one card.  By way of example, a dozen articles document org-special-block-extras, so
-  =blog-series= has the home and topic pages show the lead article alone, linking to the rest.
+  =blog-series= has the home and topic pages show the lead article alone, linking to the rest; and each article, at its
+  top and its end, links to its neighbours, by =blog--series-nav=: ⟨previous⟩ ⟵ Series ⟶ ⟨next⟩.
 - /Every list of articles/ ---home, topic, tag, and drafts pages alike--- is a newspaper, by =blog--cards=.
 - /Filtering/ happens in the browser, by =resources/blog.js=: each card carries its searchable text.  A series' tucked-away articles are
   on the page too, merely hidden, so a filter finds them.
 
 #+begin_src emacs-lisp -n
+(defun blog--series-led-by (post)
+  "Returns the tag of the series whose first article is POST, if any."
+  (car (seq-find (lambda (it) (equal (cadr it) (or (@slug post) (@file post)))) blog-series)))
+
 (defun blog--series-rest (post posts)
   "Returns the POSTS that POST's card stands for: the rest of the series it leads, or nil when it leads none."
-  (when-let ((tag (car (rassoc (or (@slug post) (@file post)) blog-series))))
+  (when-let ((tag (blog--series-led-by post)))
     (seq-filter (lambda (p) (and (not (eq p post)) (member tag (mapcar #'blog--tag-slug (@tag-list p))))) posts)))
 
 (defun blog--card (post &optional rest tucked terse)
@@ -3853,7 +3887,7 @@ A TERSE card has neither date nor tags."
                (if-let ((badge (nth 2 (assoc (map-elt post "export_with") blog-export-backends)))) (concat " " badge) "")
                (mapconcat (lambda (tag) (concat " " (blog--tag-link tag))) tags "")))
      (if rest (format "<p class=\"card-series\"><a href=\"%s\">📚 %d more articles in this series</a></p>\n"
-                      (blog--url "tag-" (car (rassoc (or (@slug post) (@file post)) blog-series)) ".html") (length rest))
+                      (blog--url "tag-" (blog--series-led-by post) ".html") (length rest))
        "")
      "</div>\n"
      (if image (format "<a href=\"%s\"><img src=\"%s\" alt=\"\" loading=\"lazy\"%s></a>\n" (@url post) image
