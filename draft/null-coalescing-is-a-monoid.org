@@ -1,0 +1,526 @@
+#+title: Null-Coalescing is a Monoid
+#+author: Musa Al-hassy
+#+date: January 1, 2027
+#+modified: 2027-01-01
+#+filetags: monoids types agda javascript
+#+agda: checked
+#+description: The “??” of C#, JavaScript, Swift, and PHP is a monoid, with null as its unit. We prove it in Agda, and see what
+#+description: knowing so buys a programmer: loops we needn't write, work we may split, tests for free, and bugs we can smell.
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+#+begin_center
+badge:Agda|2.8.0|success|https://alhassy.com/AgdaCheatSheet/CheatSheet.pdf
+#+end_center
+
+What should we call a user? Their nickname, if they have one; else their first name, if they told us; else, “friend”.
+
+#+begin_src js
+user.nickname ?? user.firstName ?? "friend"
+#+end_src
+
+That's the /null-coalescing/ operator: ~x ?? y~ is ~x~, unless that's ~null~, in which case it's ~y~. It's in C#, JavaScript, Swift, and PHP; and, by other names, in many more languages. Everyone uses it, and
+few mention that it's a well-known piece of algebra, a /monoid/. So are adding numbers, joining strings, merging settings, and chaining comparisons; we meet [[#monoids-are-everywhere][a dozen of them]] on an ordinary day. What they share is three laws:
+
+| Law                              | What it says of our code                                          |
+|----------------------------------+-------------------------------------------------------------------|
+| ~null ?? y  =  y~                  | Starting with nothing does no harm                                |
+| ~x ?? null  =  x~                  | Falling back to nothing is no fallback; we may axe it              |
+| ~(x ?? y) ?? z  =  x ?? (y ?? z)~  | Brackets don't matter, so we don't write any                      |
+
+We prove these, then see [[#what-does-knowing-its-a-monoid-buy-us][what knowing so buys us]] as programmers. Along the way are a few more laws that are good to know, and a few that /fail/, which are better still. The code is self-contained, uses no library, and Agda has checked it all. Click on a name to see its definition, or on the badge above for
+our Agda cheat sheet.
+
+#+begin_details Agda preliminaries: Equality, calculations, and falsity
+Two expressions are equal, ~≡~, when they compute to the same thing; then ~refl~ is the proof. The remaining names let us write proofs as calculations, with a reason for each step.
+
+#+begin_src agda
+{-# OPTIONS --safe #-}
+module NullCoalescing where
+
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Bool   using (Bool; true; false)
+open import Agda.Builtin.List   using (List; []; _∷_)
+open import Agda.Builtin.Nat    using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.String using (String)
+
+private variable
+  A B X : Set
+
+sym : {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong : (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+infixr 2 _≡⟨_⟩_
+infix  3 _∎
+_≡⟨_⟩_ : (x : A) {y z : A} → x ≡ y → y ≡ z → x ≡ z
+x ≡⟨ p ⟩ q = trans p q
+
+_∎ : (x : A) → x ≡ x
+x ∎ = refl
+
+-- There is no proof of ⊥; so “P → ⊥” says that P is false.
+data ⊥ : Set where
+#+end_src
+#+end_details
+
+* The operator
+:PROPERTIES:
+:CUSTOM_ID: the-operator
+:END:
+
+Many languages write ~X?~ for the type of ~X~'s that may be missing. Such a value is either ~null~, or it's just an ~X~. Functional languages call this ~Maybe X~, or ~Option X~.
+
+#+begin_src agda
+data Nullable (X : Set) : Set where
+  null : Nullable X
+  just : X → Nullable X
+
+infixr 5 _??_
+_??_ : Nullable X → Nullable X → Nullable X
+null   ?? y = y
+just x ?? y = just x
+#+end_src
+
+Here are two examples. Agda computes both sides, and sees that they're the same:
+
+#+begin_src agda
+_ : null ?? just "Musa" ?? just "friend"  ≡  just "Musa"
+_ = refl
+
+_ : just 0 ?? just 5  ≡  just 0      -- Zero is a number like any other; it isn't missing.
+_ = refl
+#+end_src
+
+Without this operator, we'd write ~x~ twice: once to ask whether it's there, and once to use it. It's the same thing, yet longer; all the more so when ~x~ is itself long.
+
+#+begin_src agda
+if_then_else_ : Bool → A → A → A
+if true  then x else y = x
+if false then x else y = y
+
+isPresent : Nullable X → Bool
+isPresent null     = false
+isPresent (just _) = true
+
+say-it-once : (x y : Nullable X) →  x ?? y  ≡  (if isPresent x then x else y)
+say-it-once null     y = refl
+say-it-once (just x) y = refl
+#+end_src
+
+* The three laws
+:PROPERTIES:
+:CUSTOM_ID: the-three-laws
+:END:
+
+The first law is how we defined the operator, so there's nothing to do. For the other two, we ask whether ~x~ is there, and in each case both sides compute to the same thing.
+
+#+begin_src agda
+left-unit : (y : Nullable X) →  null ?? y  ≡  y
+left-unit y = refl
+
+right-unit : (x : Nullable X) →  x ?? null  ≡  x
+right-unit null     = refl
+right-unit (just x) = refl
+
+assoc : (x y z : Nullable X) →  (x ?? y) ?? z  ≡  x ?? (y ?? z)
+assoc null     y z = refl      -- Both sides are  y ?? z.
+assoc (just x) y z = refl      -- Both sides are  just x.
+#+end_src
+
+Notice that we never ask about ~y~ or ~z~. Neither does the operator: once we find a value, the rest is left alone. That's why most languages don't even evaluate the right side unless they need it.
+
+An operation with these three laws is called a *monoid*. Addition with 0 is one, as is joining strings with the empty string. Let's say so in Agda:
+
+#+begin_src agda
+record Monoid (M : Set) : Set where
+  infixr 5 _⊕_
+  field
+    _⊕_    : M → M → M
+    unit   : M
+    unitˡ  : ∀ y → unit ⊕ y ≡ y
+    unitʳ  : ∀ x → x ⊕ unit ≡ x
+    assoc′ : ∀ x y z → (x ⊕ y) ⊕ z ≡ x ⊕ (y ⊕ z)
+
+Coalescing : (X : Set) → Monoid (Nullable X)
+Coalescing X = record
+  { _⊕_ = _??_ ; unit = null ; unitˡ = left-unit ; unitʳ = right-unit ; assoc′ = assoc }
+#+end_src
+
+** Brackets among friends
+:PROPERTIES:
+:CUSTOM_ID: brackets-among-friends
+:END:
+
+How does ~a ?? b ?? c~ get its brackets? In C#, Swift, and PHP, it's ~a ?? (b ?? c)~; in JavaScript, it's ~(a ?? b) ?? c~. Two camps, and no one has noticed, thanks to our third law.
+
+That's only for brackets among ~??~'s. Next to other operators, they do matter: ~n ?? 0 + 1~ is ~n ?? (0 + 1)~, so if ~n~ is 5 then we get 5, and not 6.
+
+* What does knowing it's a monoid buy us?
+:PROPERTIES:
+:CUSTOM_ID: what-does-knowing-its-a-monoid-buy-us
+:END:
+
+A name for three laws is nice, but what do we /do/ with it? Quite a bit, it turns out.
+
+** One loop, written once
+:PROPERTIES:
+:CUSTOM_ID: one-loop-written-once
+:END:
+
+How many times have we written “start with something, then for each item, combine”? It's one function, for every monoid there is. And there's no fretting over an empty list: that's what the unit is for.
+
+#+begin_src agda
+combine : Monoid A → List A → A
+combine 𝑴 []       = unit             where open Monoid 𝑴
+combine 𝑴 (x ∷ xs) = x ⊕ combine 𝑴 xs where open Monoid 𝑴
+#+end_src
+
+For addition, this is ~sum~. For ~??~, it's “the first that's there”, which SQL calls ~COALESCE~:
+
+#+begin_src agda
+coalesce : List (Nullable X) → Nullable X
+coalesce = combine (Coalescing _)
+
+_ : coalesce (null ∷ just 3 ∷ null ∷ just 7 ∷ [])  ≡  just 3
+_ = refl
+#+end_src
+
+** Cut the work anywhere
+:PROPERTIES:
+:CUSTOM_ID: cut-the-work-anywhere
+:END:
+
+Cut a list in two, wherever we please, combine each part, then combine the two answers: it's as though we never cut.
+
+#+begin_src agda
+infixr 5 _++_
+_++_ : List A → List A → List A
+[]       ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+module _ (𝑴 : Monoid A) where
+  open Monoid 𝑴
+
+  cut-anywhere : ∀ xs ys → combine 𝑴 (xs ++ ys)  ≡  combine 𝑴 xs ⊕ combine 𝑴 ys
+  cut-anywhere [] ys = sym (unitˡ _)
+  cut-anywhere (x ∷ xs) ys =
+      x ⊕ combine 𝑴 (xs ++ ys)
+    ≡⟨ cong (x ⊕_) (cut-anywhere xs ys) ⟩
+      x ⊕ (combine 𝑴 xs ⊕ combine 𝑴 ys)
+    ≡⟨ sym (assoc′ x (combine 𝑴 xs) (combine 𝑴 ys)) ⟩
+      (x ⊕ combine 𝑴 xs) ⊕ combine 𝑴 ys
+    ∎
+#+end_src
+
+We proved this once, and every monoid has it. In practice, that's three things:
++ *In parallel:* give each machine a part of the list. This is the “reduce” of MapReduce, and it's why Java's ~Stream.reduce~ asks for an associative operation and its unit.
++ *Little by little:* ten new orders came in? Combine them with yesterday's total; there's no need to revisit yesterday.
++ *Picking up where we left off:* save the answer so far, and go on from there after a crash.
+
+** Small monoids make big ones
+:PROPERTIES:
+:CUSTOM_ID: small-monoids-make-big-ones
+:END:
+
+A pair of monoids is a monoid: work on each side separately. So we get two answers in a single pass over our data.
+
+#+begin_src agda
+infixr 4 _,_
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+open _×_
+
+_both_ : Monoid A → Monoid B → Monoid (A × B)
+𝑨 both 𝑩 = record
+  { _⊕_    = λ p q → (fst p A.⊕ fst q) , (snd p B.⊕ snd q)
+  ; unit   = A.unit , B.unit
+  ; unitˡ  = λ y → pair (A.unitˡ _) (B.unitˡ _)
+  ; unitʳ  = λ x → pair (A.unitʳ _) (B.unitʳ _)
+  ; assoc′ = λ x y z → pair (A.assoc′ (fst x) _ _) (B.assoc′ (snd x) _ _)
+  }
+  where
+    module A = Monoid 𝑨
+    module B = Monoid 𝑩
+    pair : ∀ {a a′ b b′} → a ≡ a′ → b ≡ b′ → (a , b) ≡ (a′ , b′)
+    pair refl refl = refl
+#+end_src
+
+This rescues the average. We can't combine averages: that of 1, 2, 3 is 2; yet the average of 1 and 2 is 1.5, and that with 3 gives 2.25. So averages can't be split among machines, can they? Keep a total /and/ a count, which are both sums, and divide only at the very end:
+
+#+begin_src agda
+Addition : Monoid ℕ
+Addition = record { _⊕_ = _+_ ; unit = 0 ; unitˡ = λ _ → refl ; unitʳ = +-zero ; assoc′ = +-assoc }
+  where
+    +-zero : ∀ n → n + 0 ≡ n
+    +-zero zero    = refl
+    +-zero (suc n) = cong suc (+-zero n)
+
+    +-assoc : ∀ k m n → (k + m) + n ≡ k + (m + n)
+    +-assoc zero    m n = refl
+    +-assoc (suc k) m n = cong suc (+-assoc k m n)
+
+total-and-count : List (ℕ × ℕ) → ℕ × ℕ
+total-and-count = combine (Addition both Addition)
+
+_ : total-and-count ((1 , 1) ∷ (2 , 1) ∷ (3 , 1) ∷ [])  ≡  (6 , 3)     -- So the average is 6 ÷ 3.
+_ = refl
+#+end_src
+
+** Tests, refactorings, and a good question
+:PROPERTIES:
+:CUSTOM_ID: tests-refactorings-and-a-good-question
+:END:
+
++ *Tests for free.* Most of us don't prove our code, but the three laws make three tests, to run on random inputs. We needn't think up what to test.
++ *Safe refactorings.* Each law says that two programs are the same, so we may swap the one for the other, and no reviewer need wonder.
++ *A vocabulary.* “Settings are a monoid, and later ones win” says how they merge, that no settings at all is fine, and that they may be merged in stages.
++ *A question to ask of every “combine” we write:* what's the unit, and do brackets matter? When there's no good answer, there's often a bug; [[#or-isnt-good-enough][here's a famous one]].
+
+* Ending with a sure thing
+:PROPERTIES:
+:CUSTOM_ID: ending-with-a-sure-thing
+:END:
+
+Look again at our opening example: “friend” is never missing, and so neither is the result. That last ~??~ has another type! It takes an ~X?~ and an ~X~, and gives an ~X~. Languages use one symbol for both; here, we call the second one ~or~.
+
+#+begin_src agda
+infixr 5 _or_
+_or_ : Nullable X → X → X
+null   or d = d
+just x or d = x
+
+-- It's the same operator, except that it knows that the result is there.
+or-is-?? : (x : Nullable X) (d : X) →  just (x or d)  ≡  x ?? just d
+or-is-?? null     d = refl
+or-is-?? (just x) d = refl
+
+-- Fallbacks may be tried one by one, or coalesced first.
+or-assoc : (x y : Nullable X) (d : X) →  (x ?? y) or d  ≡  x or (y or d)
+or-assoc null     y d = refl
+or-assoc (just x) y d = refl
+#+end_src
+
+With ~null or d ≡ d~, which holds by definition, these say that the monoid ~X?~ /acts/ on ~X~: each nullable is a way to change a default, where ~null~ changes nothing, and ~x ?? y~ makes the change of ~y~ and then that of ~x~.
+
+* Order matters, repetition doesn't
+:PROPERTIES:
+:CUSTOM_ID: order-matters-repetition-doesnt
+:END:
+
+Unlike addition, we can't swap the two sides: the first one wins. If we could, Agda would have to believe that 1 is 2.
+
+#+begin_src agda
+can't-swap : (∀ (x y : Nullable ℕ) → x ?? y ≡ y ?? x) → ⊥
+can't-swap swap with swap (just 1) (just 2)
+... | ()
+#+end_src
+
+Also unlike addition, saying something twice is no better than saying it once. In a chain of fallbacks, trying one that we've already tried is pointless, since we only got this far because it was missing:
+
+#+begin_src agda
+once-is-enough : (x y : Nullable X) →  x ?? y ?? x  ≡  x ?? y
+once-is-enough null     y = right-unit y
+once-is-enough (just x) y = refl
+#+end_src
+
+* “Or” isn't good enough
+:PROPERTIES:
+:CUSTOM_ID: or-isnt-good-enough
+:END:
+
+Before 2020, JavaScript had no ~??~, so people wrote ~x || y~ instead. That gives ~y~ when ~x~ is anything “falsy”: not only ~null~, but also ~0~, ~false~, and the empty string.
+
+#+begin_src js
+volume ?? 5   // If the volume is 0, this is 0.
+volume || 5   // If the volume is 0, this is 5. Surprise!
+#+end_src
+
+Many a muted user was surprised. The algebra could have warned us. Here's that operator, on numbers that may be missing:
+
+#+begin_src agda
+infixr 5 _∥_
+_∥_ : Nullable ℕ → Nullable ℕ → Nullable ℕ
+null         ∥ y = y
+just zero    ∥ y = y
+just (suc n) ∥ y = just (suc n)
+
+∥-assoc : ∀ x y z → (x ∥ y) ∥ z  ≡  x ∥ (y ∥ z)
+∥-assoc null           y z = refl
+∥-assoc (just zero)    y z = refl
+∥-assoc (just (suc n)) y z = refl
+#+end_src
+
+So far, so good. But is there a fallback that changes nothing, as ~null~ is for ~??~? Say there were one, ~e~. Then ~null ∥ e~ would be ~null~; yet it's ~e~, so ~e~ is ~null~. And ~just 0 ∥ e~ would be ~just 0~; yet it, too, is ~e~. So ~null~ is ~just 0~, which is absurd.
+
+#+begin_src agda
+no-unit : (e : Nullable ℕ) → (∀ x → x ∥ e ≡ x) → ⊥
+no-unit e nothing-changes with trans (sym (nothing-changes null)) (nothing-changes (just 0))
+... | ()
+#+end_src
+
+Whatever we write to the right of ~||~, some value gets lost. It isn't a monoid, and the law that it breaks is precisely the bug: it can't tell “nothing” from “zero”.
+It was fine all along where only one value is falsy, such as among ~true~ and ~false~, for which it was made.
+
+* Fetching before or after
+:PROPERTIES:
+:CUSTOM_ID: fetching-before-or-after
+:END:
+
+The operator ~??~ is often seen with its friend, ~?.~, which gets a field of something that may be missing. May we rewrite one of these as the other?
+
+#+begin_src js
+(home ?? work)?.city
+home?.city ?? work?.city
+#+end_src
+
+It depends on whether the /field/ may be missing. If every address has a city, then the two are the same. In that case, ~x?.f~ is known as ~map f x~:
+
+#+begin_src agda
+map : (A → B) → Nullable A → Nullable B
+map f null     = null
+map f (just x) = just (f x)
+
+map-?? : (f : A → B) (x y : Nullable A) →  map f (x ?? y)  ≡  map f x ?? map f y
+map-?? f null     y = refl
+map-?? f (just x) y = refl
+#+end_src
+
+But if an address needn't have a city, then ~x?.f~ is something else, known as ~bind f x~, and the two differ: the first settles on ~home~, then finds that it has no city; the second keeps looking.
+
+#+begin_src agda
+bind : (A → Nullable B) → Nullable A → Nullable B
+bind f null     = null
+bind f (just x) = f x
+
+record Address : Set where
+  constructor in-city
+  field city : Nullable String
+open Address
+
+home work : Nullable Address
+home = just (in-city null)
+work = just (in-city (just "Toronto"))
+
+_ : bind city (home ?? work)  ≡  null
+_ = refl
+
+_ : bind city home ?? bind city work  ≡  just "Toronto"
+_ = refl
+#+end_src
+
+So which do we want: the city of the best address, or the best city that we can find? Both are reasonable, and the types are what tell us that there's a choice to make.
+
+* Monoids are everywhere
+:PROPERTIES:
+:CUSTOM_ID: monoids-are-everywhere
+:END:
+
+Once we know the shape, we see it all day long:
+
+| We combine…               | by…                         | and nothing is…   | as when we…                         |
+|---------------------------+-----------------------------+-------------------+-------------------------------------|
+| Numbers                   | ~+~                           | ~0~                 | total a shopping cart               |
+| Numbers                   | ~×~                           | ~1~                 | apply one discount after another    |
+| Numbers                   | the larger of the two       | ~-Infinity~         | find the high score                 |
+| Strings                   | joining                     | ~""~                | build a message                     |
+| Lists                     | joining                     | ~[]~                | gather pages of search results      |
+| Sets                      | union                       | ~{}~                | collect everyone's permissions      |
+| Yes-or-no's               | “and”                       | ~true~              | check that a form is valid          |
+| Yes-or-no's               | “or”                        | ~false~             | look for any error                  |
+| Settings                  | merging, where one side wins | ~{}~               | put a user's choices atop our defaults |
+| Functions ~A → A~           | one after the other         | ~x => x~            | chain middleware, or edits to an image |
+| Shell filters             | a pipe                      | ~cat~               | search, then sort, then count       |
+| Statements                | a semicolon                 | the empty statement | write a program at all            |
+| Comparisons               | the second breaks ties      | “it's a tie”      | sort by last name, then first       |
+| *Values that may be missing* | ~??~                       | ~null~              | fall back to a default              |
+
+This table answers a few old riddles. Why is “all of these are valid” /true/ of an empty form? Why is the product of no numbers 1? Since combining nothing should give the unit.
+
+A word of caution: for decimals, such as ~0.1~, addition is only /nearly/ associative, so there a split sum may differ in its last digits; see [[file:order-does-not-matter-prove-it.org][Order Doesn't Matter? Prove It!]]
+
+** Two of those are ~??~ in disguise
+:PROPERTIES:
+:CUSTOM_ID: two-of-those-are-in-disguise
+:END:
+
+*Settings:* they're a function from names to values that may be missing. To merge two of them, we ~??~ at each name; whence the laws hold at each name, with nothing left to prove.
+
+#+begin_src agda
+Settings : Set → Set
+Settings X = String → Nullable X
+
+infixr 5 _atop_
+_atop_ : Settings X → Settings X → Settings X
+(mine atop theirs) name = mine name ?? theirs name
+
+none : Settings X
+none name = null
+
+atop-unitʳ : (s : Settings X) → ∀ name → (s atop none) name  ≡  s name
+atop-unitʳ s name = right-unit (s name)
+
+atop-assoc : (r s t : Settings X) → ∀ name → ((r atop s) atop t) name  ≡  (r atop (s atop t)) name
+atop-assoc r s t name = assoc (r name) (s name) (t name)
+#+end_src
+
+In JavaScript, that's ~{...theirs, ...mine}~, where the winner is written last. CSS, and ~git config~'s files for a machine, a user, and a project, work likewise.
+
+*Comparisons:* which of two people comes first? One of them, or else it's a tie. Call the tie ~null~, and “by last name, then by first name” is ~??~ yet again.
+
+#+begin_src agda
+data Winner : Set where
+  left right : Winner
+
+Comparison : Set → Set
+Comparison X = X → X → Nullable Winner
+
+infixr 5 _then-by_
+_then-by_ : Comparison X → Comparison X → Comparison X
+(p then-by q) x y = p x y ?? q x y
+
+then-by-assoc : (p q r : Comparison X) → ∀ x y →
+                ((p then-by q) then-by r) x y  ≡  (p then-by (q then-by r)) x y
+then-by-assoc p q r x y = assoc (p x y) (q x y) (r x y)
+#+end_src
+
+Java calls this ~thenComparing~. So sorting a table by any number of columns is but ~combine~, and with no columns, everything is a tie.
+
+* By any other name
+:PROPERTIES:
+:CUSTOM_ID: by-any-other-name
+:END:
+
+Here's how to write ~x ?? y~ elsewhere:
+
+| Language                   | ~x ?? y~                            |
+|----------------------------+-----------------------------------|
+| C#, JavaScript, Swift, PHP | ~x ?? y~                            |
+| Kotlin                     | =x ?: y=                            |
+| Java                       | =x.or(() -> y)=, on an ~Optional~     |
+| SQL                        | ~COALESCE(x, y)~                    |
+| Haskell                    | =mplus x y=                         |
+| Lisp                       | ~(or x y)~, where ~nil~ is missing    |
+
+* What did we learn?
+:PROPERTIES:
+:CUSTOM_ID: what-did-we-learn
+:END:
+
++ *~??~ is a monoid, with ~null~ as its unit.* Each of the three proofs is at most two cases.
++ *So we get a toolkit, for free:* one loop for everything, work that we may split or resume, and tests.
++ *Laws are refactorings.* We may drop a ~?? null~, move brackets, axe a repeated fallback, or split a long chain in two; and we may not swap.
++ *A missing law is a bug.* ~||~ has no unit, and that's the muted user.
+
+For how ~Maybe~ itself arises, as the least way to add a default to a type, see [[file:where-do-data-structures-come-from.org][Where Do Data Structures Come From?]]; and for what we get by nesting it forever, [[file:numbers-from-maybe.org][Numbers are Maybe, Over and Over]].
