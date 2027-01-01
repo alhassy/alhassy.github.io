@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2027-01-01 Fri 15:08 -->
+<!-- 2027-01-01 Fri 15:29 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>org-special-block-extras: Make your own blocks and links</title>
@@ -695,7 +695,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the
@@ -1199,8 +1199,8 @@ ITS TEXT IS SHOUTED.
 A link, too, is a function: from its label, and its description if there's one, to the text we get. When a link is all we
 want, <abbr class="tooltip" tabindex="0">org-deflink<template><pre>Make a new Org-link NAME that exports using form BODY.
 
-ARGLIST names the link’s label, description, and export backend ---in that
-order--- for use in BODY and DISPLAY:
+ARGLIST names the link’s label, then its description, for use in BODY and
+DISPLAY:
 
    (org-deflink shout (label &amp;optional description)
      "Shout the description, else the label."
@@ -1208,13 +1208,13 @@ order--- for use in BODY and DISPLAY:
      :export (upcase (or description label)))
 
 An argument written (NAME DEFAULT) falls back to DEFAULT when absent; e.g.,
-(label &amp;optional (description "…")).  A link that needs none of them
+(label &amp;optional (description "…")).  A link that needs neither
 has the ARGLIST ().
 
 After &amp;key come named arguments, each NAME or (NAME DEFAULT), which a
 use gives in its label, as on a block’s #+begin_ line; e.g.,
 
-   (org-deflink shout (label &amp;optional description backend &amp;key (end "!"))
+   (org-deflink shout (label &amp;optional description &amp;key (end "!"))
      "Shout the description, else the label."
      :export (concat (upcase (or description label)) end))
 
@@ -1224,6 +1224,21 @@ There, label is what precedes them.  An unknown key is an error, yet one
 before any we declare is just text.  An ‘org-defblock’ takes its keys
 in this way too: [[box:Title :background-color pink][contents]].
 
+After &amp;context come the names of whatever else the link asks for, as in an
+‘org-defblock’; e.g.,
+
+   (org-deflink loud (label &amp;optional description &amp;context backend)
+     "Embolden the description, else the label."
+     :export (format (if (eq backend =’html) "&lt;b&gt;%s&lt;/b&gt;" "\\textbf{%s}") (or description label)))
+
+On offer, as ‘org--link-context-keys’ lists them:
++ backend      ⇒ within :export, the export backend: html or latex, if it derives from either.
++ format       ⇒ within :help-echo, one of ‘plain’, ‘angle’, ‘bracket’: how the link is written.
++ prefix       ⇒ within :follow, the prefix argument with which the link was followed.
++ label, description ⇒ as the positional arguments are, should only one be wanted.
+Elsewhere, each is nil; e.g., a :face is asked for before there is any backend.  An item
+may be bound under another name, ((:ITEM VAR)), and one not on offer is an error at once.
+
 Since Org links are essentially string-valued functions,
 a function ‘org--NAME-link’ is created.
 
@@ -1231,8 +1246,7 @@ DOCSTRING is optional; it is visible with
    (documentation ’org--NAME-link)
 
 BODY is a string-valued expression, that may make use of ARGLIST’s names.
-The backend is, e.g., =’html or =’latex; the label and description are
-obtained from uses:
+The label and description are obtained from uses:
 
    [[name:label][description]]
 
@@ -1285,9 +1299,8 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
 [:help-echo (format "%s" label)].
 
 + :help-echo is a string-valued expression of the tooltip that should accompany
-  the new link in Org buffers. It has access to o-format being one of ‘plain’,
-  ‘angle’, ‘bracket’ which indicates the format of the link, as shown above.
-  It also has access to ARGLIST’s label and description.
+  the new link in Org buffers. It has access to ARGLIST’s label and description,
+  and may ask, by &amp;context, for the ‘format’ of the link.
 
   By default, the tooltip is the link name followed by the documentation
   of the link, and, finally, the HTML export of the link.
@@ -1295,7 +1308,7 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
   know what/how the link exports, and actually see the HTML export.
 
   That is to say, for the ‘shout’ example above, the default display is essentially:
-  :help-echo (org--shout-link o-label o-description ’html)
+  :help-echo (org--shout-link label description ’html)
 
   You may want to add the following to your Emacs init file:
 
@@ -1321,7 +1334,7 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
    a URL in a browser.
 
    If you are in need of providing similar, related, actions on a single link
-   then your :follow can condition on the current prefix argument via ‘o-prefix’
+   then your :follow can condition on the current prefix argument, by &amp;context prefix
    (which is essentially ‘current-prefix-arg’).
    For instance, a user presses “C-u RET” on your link to do one thing
    but “C-u 72 RET” to do another action.
@@ -1351,11 +1364,13 @@ flat top-level plist with no enclosing vector:
 (fn NAME ARGLIST &amp;optional DOCSTRING DISPLAY &amp;rest BODY)</pre></template></abbr> makes just that:
 </p>
 
-<div class="osbe-showcase" style="display: flex; flex-wrap: wrap; gap: 1em; margin: 1em 0;"><div style="flex: 1 1 min(46.0em, 45%); min-width: 0;"><div style="font-weight: bold;">We write Org …</div><div style="overflow-x: auto; padding: 1em;background-color: #fffdf8;border: 1px solid #ddd;border-top: 3px double #444;font-size: 0.9em;"> <pre class="src src-org" style="margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;"><span style="color: #8a8674">#+begin_src emacs-lisp :exports results :results none
-</span>(<span style="color: #7a3e9d">org-deflink</span> wiki (topic <span style="color: #b5651d">&amp;optional</span> words)
+<div class="osbe-showcase" style="display: flex; flex-wrap: wrap; gap: 1em; margin: 1em 0;"><div style="flex: 1 1 min(47.8em, 45%); min-width: 0;"><div style="font-weight: bold;">We write Org …</div><div style="overflow-x: auto; padding: 1em;background-color: #fffdf8;border: 1px solid #ddd;border-top: 3px double #444;font-size: 0.9em;"> <pre class="src src-org" style="margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;"><span style="color: #8a8674">#+begin_src emacs-lisp :exports results :results none
+</span>(<span style="color: #7a3e9d">org-deflink</span> wiki (topic <span style="color: #b5651d">&amp;optional</span> words <span style="color: #b5651d">&amp;context</span> backend)
   <span style="color: #4d7a1f">"Link to Wikipedia's article on TOPIC."</span>
   <span style="color: #7a3e9d">:follow</span> (browse-url (concat <span style="color: #4d7a1f">"https://en.wikipedia.org/wiki/"</span> topic))
-  <span style="color: #7a3e9d">:export</span> (format <span style="color: #4d7a1f">"&lt;a href='</span><span style="color: #b5651d; color: #4d7a1f">https://en.wikipedia.org/wiki/%s</span><span style="color: #4d7a1f">'&gt;%s&lt;/a&gt;"</span>
+  <span style="color: #7a3e9d">:export</span> (format (<span style="color: #7a3e9d">if</span> (eq backend 'html)
+                      <span style="color: #4d7a1f">"&lt;a href='</span><span style="color: #b5651d; color: #4d7a1f">https://en.wikipedia.org/wiki/%s</span><span style="color: #4d7a1f">'&gt;%s&lt;/a&gt;"</span>
+                    <span style="color: #4d7a1f">"\\href{https://en.wikipedia.org/wiki/%s}{%s}"</span>)
                   topic (<span style="color: #7a3e9d">or</span> words topic)))
 <span style="color: #8a8674">#+end_src
 </span>
@@ -1364,7 +1379,8 @@ We love <a href='https://en.wikipedia.org/wiki/Lisp'>Lisp</a>, and <a href='http
 </p> </div></div></div>
 
 <ul class="org-ul">
-<li><code>:export</code> is what we get in the document.</li>
+<li><code>:export</code> is what we get in the document. A web page and a PDF write their links differently, so, as a block does, we
+ask for the <code>backend</code> by <code>&amp;context</code>.</li>
 <li><code>:follow</code> is what happens when we click on the link within Emacs; see <abbr class="tooltip" tabindex="0">browse-url<template><pre>Open URL using a configurable method.
 This will typically (by default) open URL with an external web
 browser, but a wide variety of different methods can be used,
@@ -1404,11 +1420,11 @@ And a tag? That's a function on a section. With <abbr class="tooltip" tabindex="
 A tag is to a section what a special block is to a region: a function on it.
 For example, the following renders a section as a &lt;details&gt; element.
 
-   (org-deftag fold (&amp;optional (color "pink"))
+   (org-deftag fold (&amp;optional (color "pink") &amp;context heading)
      "HTML export a section as a &lt;details&gt; block, tinted COLOR."
      (insert "\n#+html:"
              (format "&lt;details style=\"background-color: %s\"&gt;" color)
-             "&lt;summary&gt;" (string-trim-left o-heading "\\*+ ")
+             "&lt;summary&gt;" (string-trim-left heading "\\*+ ")
              "&lt;/summary&gt;")
      (org-next-visible-heading 1)
      (insert "#+html: &lt;/details&gt;"))
@@ -1430,13 +1446,20 @@ from the tag falls back to the section’s property of the same name ---e.g.,
 by properties, then defaults.  See ‘org--deftag-parse-args’.
 
 BODY runs with point at the start of the heading’s line, which has been
-erased along with any property drawer beneath it; BODY may anaphorically mention
-- O-BACKEND:    the export backend, such as ‘html’ or ‘latex’, or the one it derives from;
-- O-HEADING:    the heading’s text, sans the :NAME…: tag;
-- O-TAG-ARGS:   the tag’s underscore-separated items after NAME, e.g. ("pink");
-- O-PROPERTIES: the section’s properties as a plist, e.g. (:color "pink"); and
-- O-DRAWER:     the erased property drawer, as text, or nil; reinsert it with
-                O-HEADING to keep the section’s properties, such as CUSTOM_ID.
+erased along with any property drawer beneath it.  It sees ARGS’ arguments, and
+whatever else it asks for after &amp;context in ARGS, as an ‘org-defblock’ does:
+
+   (org-deftag wip (&amp;context heading drawer)
+     "Say, beneath the heading, that its section is unfinished."
+     (insert heading "\n" (or drawer "") "/To be continued!/\n"))
+
+On offer, as ‘org--tag-context-keys’ lists them:
+- backend:    the export backend, such as ‘html’ or ‘latex’, or the one it derives from;
+- heading:    the heading’s text, stars included, sans the :NAME…: tag;
+- tag-args:   the tag’s underscore-separated items after NAME, e.g. ("pink");
+- properties: the section’s properties as a plist, e.g. (:color "pink"); and
+- drawer:     the erased property drawer, as text, or nil; reinsert it with
+              the heading to keep the section’s properties, such as CUSTOM_ID.
 
 The result is the function ‘org--NAME-tag’, added to
 ‘org-export-before-parsing-functions’ at depth -50, so that tags run before
@@ -1447,9 +1470,9 @@ should be there instead:
 </p>
 
 <div class="osbe-showcase" style="display: flex; flex-wrap: wrap; gap: 1em; margin: 1em 0;"><div style="flex: 1 1 min(37.0em, 45%); min-width: 0;"><div style="font-weight: bold;">We write Org …</div><div style="overflow-x: auto; padding: 1em;background-color: #fffdf8;border: 1px solid #ddd;border-top: 3px double #444;font-size: 0.9em;"> <pre class="src src-org" style="margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;"><span style="color: #8a8674">#+begin_src emacs-lisp :exports results :results none
-</span>(<span style="color: #7a3e9d">org-deftag</span> wip ()
+</span>(<span style="color: #7a3e9d">org-deftag</span> wip (<span style="color: #b5651d">&amp;context</span> heading)
   "Warn that the section is a work in progress."
-  (insert o-heading <span style="color: #4d7a1f">"\n"</span>
+  (insert heading <span style="color: #4d7a1f">"\n"</span>
           <span style="color: #4d7a1f">"/Work in progress ---come back soon!/\n\n"</span>))
 <span style="color: #8a8674">#+end_src
 </span>
@@ -1800,7 +1823,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the

@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2027-01-01 Fri 15:08 -->
+<!-- 2027-01-01 Fri 15:29 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>org-special-block-extras: Your own blocks and links, in full</title>
@@ -484,7 +484,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the
@@ -1177,7 +1177,7 @@ within Emacs.
 </p>
 
 <div class="osbe-showcase" style="display: flex; flex-wrap: wrap; gap: 1em; margin: 1em 0;"><div style="flex: 1 1 min(45.4em, 45%); min-width: 0;"><div style="font-weight: bold;">We write Org …</div><div style="overflow-x: auto; padding: 1em;background-color: #fffdf8;border: 1px solid #ddd;border-top: 3px double #444;font-size: 0.9em;"> <pre class="src src-org" style="margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;"><span style="color: #8a8674">#+begin_src emacs-lisp :exports results :results none
-</span>(<span style="color: #7a3e9d">org-deflink</span> shout (label <span style="color: #b5651d">&amp;optional</span> description backend)
+</span>(<span style="color: #7a3e9d">org-deflink</span> shout (label <span style="color: #b5651d">&amp;optional</span> description <span style="color: #b5651d">&amp;context</span> backend)
   <span style="color: #4d7a1f">"Shout the description, else the label."</span>
   <span style="color: #7a3e9d">:face</span> '(<span style="color: #7a3e9d">:weight</span> bold <span style="color: #7a3e9d">:foreground</span> <span style="color: #4d7a1f">"red"</span>)
   <span style="color: #7a3e9d">:help-echo</span> (format <span style="color: #4d7a1f">"I'll shout %s"</span> (<span style="color: #7a3e9d">or</span> description label))
@@ -1194,7 +1194,7 @@ Named arguments follow a <code>&amp;key</code>, and are given as on a block's fi
 </p>
 
 <div class="osbe-showcase" style="display: flex; flex-wrap: wrap; gap: 1em; margin: 1em 0;"><div style="flex: 1 1 min(41.2em, 45%); min-width: 0;"><div style="font-weight: bold;">We write Org …</div><div style="overflow-x: auto; padding: 1em;background-color: #fffdf8;border: 1px solid #ddd;border-top: 3px double #444;font-size: 0.9em;"> <pre class="src src-org" style="margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;"><span style="color: #8a8674">#+begin_src emacs-lisp :exports results :results none
-</span>(<span style="color: #7a3e9d">org-deflink</span> shout (label <span style="color: #b5651d">&amp;optional</span> description backend
+</span>(<span style="color: #7a3e9d">org-deflink</span> shout (label <span style="color: #b5651d">&amp;optional</span> description
                     <span style="color: #b5651d">&amp;key</span> (end <span style="color: #4d7a1f">"!"</span>) (color <span style="color: #4d7a1f">"red"</span>))
   <span style="color: #4d7a1f">"Shout the description, else the label."</span>
   <span style="color: #7a3e9d">:face</span> (list <span style="color: #7a3e9d">:foreground</span> (format <span style="color: #4d7a1f">"%s"</span> color))
@@ -1212,9 +1212,18 @@ the label's own text; after it, one we don't declare is an error. As with a bloc
 </p>
 
 <p>
-The arglist names the label, description, and export backend, in that order; any may be
-omitted from the end &#x2014;a link that needs none has the arglist <code>()</code>&#x2014; and <code>(description "…")</code>
-gives a default. Besides <code>:export</code>, the
+The arglist names the label, then the description; either may be
+omitted &#x2014;a link that needs neither has the arglist <code>()</code>&#x2014; and <code>(description "…")</code>
+gives a default. After <code>&amp;context</code> come the names of whatever else the link needs, as with a block:
+</p>
+<ul class="org-ul">
+<li><code>backend</code> &#x2014;within <code>:export</code>, the export backend, <code>html</code> or <code>latex</code>, or the one it derives from;</li>
+<li><code>format</code> &#x2014;within <code>:help-echo</code>, how the link was written: <code>plain</code>, <code>angle</code>, or <code>bracket</code>; and</li>
+<li><code>prefix</code> &#x2014;within <code>:follow</code>, the prefix argument, should <code>C-u</code> do something else.</li>
+</ul>
+
+<p>
+Besides <code>:export</code>, the
 keys <code>:face</code>, <code>:help-echo</code>, <code>:follow</code>, <code>:keymap</code>, <code>:display</code> and <code>:let</code> customise the link
 within Emacs; <code>C-h o org-deflink</code> has the details.
 </p>
@@ -1355,13 +1364,15 @@ properties only &#x2014;handy for lots of named info. When both the tag and a pr
 
 <p>
 The body runs at export time, with point where the heading used to be &#x2014;it has been
-erased, along with its property drawer, so we reinsert <code>o-heading</code> if we want it. The body may mention
+erased, along with its property drawer, so we reinsert the heading if we want it. As with a block, the body asks for
+what it needs by <code>&amp;context</code>, as in <code>(org-deftag wip (&amp;context heading drawer) …)</code>; on offer are
 </p>
 <ul class="org-ul">
-<li><code>o-backend</code> &#x2014;the export backend, such as <code>html</code> or <code>latex</code>, or the one it derives from, as a blog's does;</li>
-<li><code>o-heading</code> &#x2014;the heading's text, sans the tag;</li>
-<li><code>o-properties</code> &#x2014;all of the section's properties, as a plist such as <code>(:color "blue")</code>; and</li>
-<li><code>o-drawer</code> &#x2014;the erased property drawer, as text, should we want it back.</li>
+<li><code>backend</code> &#x2014;the export backend, such as <code>html</code> or <code>latex</code>, or the one it derives from, as a blog's does;</li>
+<li><code>heading</code> &#x2014;the heading's text, sans the tag;</li>
+<li><code>tag-args</code> &#x2014;the tag's underscore-separated items, as a list such as <code>("blue")</code>;</li>
+<li><code>properties</code> &#x2014;all of the section's properties, as a plist such as <code>(:color "blue")</code>; and</li>
+<li><code>drawer</code> &#x2014;the erased property drawer, as text, should we want it back.</li>
 </ul>
 
 <p>
@@ -1408,7 +1419,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the
@@ -1617,7 +1628,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the
@@ -1849,7 +1860,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the
@@ -2052,7 +2063,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the
@@ -2675,7 +2686,7 @@ KWDS may also carry options, which are not arguments:
   link and tag still work, through ‘org--NAME-block’.
 + ‘:link nil’ declines the link type NAME:; ‘:link t’ makes it; and ‘:link
   [:face … :display …]’ makes it with that ‘org-deflink’ display, which sees
-  the link’s arglist (label &amp;optional description backend); e.g.,
+  the link’s arglist (label &amp;optional description &amp;context backend); e.g.,
   [:face =’(:foreground "red")] shows such links in red.
 + ‘:tag nil’ declines the tag: otherwise a section tagged :NAME: exports as a
   NAME block around its text; the tag’s underscore-separated items form the

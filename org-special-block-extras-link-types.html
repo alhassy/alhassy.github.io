@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2027-01-01 Fri 15:08 -->
+<!-- 2027-01-01 Fri 15:29 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>org-special-block-extras: How do I make a new link type?</title>
@@ -665,8 +665,8 @@ The return value is undefined.
 (fn NAME ARGLIST [DOCSTRING] [DECL] BODY...)</pre></template></abbr> for
 “def”ining “mac”ros, there is also <abbr class="tooltip" tabindex="0">org-deflink<template><pre>Make a new Org-link NAME that exports using form BODY.
 
-ARGLIST names the link’s label, description, and export backend ---in that
-order--- for use in BODY and DISPLAY:
+ARGLIST names the link’s label, then its description, for use in BODY and
+DISPLAY:
 
    (org-deflink shout (label &amp;optional description)
      "Shout the description, else the label."
@@ -674,13 +674,13 @@ order--- for use in BODY and DISPLAY:
      :export (upcase (or description label)))
 
 An argument written (NAME DEFAULT) falls back to DEFAULT when absent; e.g.,
-(label &amp;optional (description "…")).  A link that needs none of them
+(label &amp;optional (description "…")).  A link that needs neither
 has the ARGLIST ().
 
 After &amp;key come named arguments, each NAME or (NAME DEFAULT), which a
 use gives in its label, as on a block’s #+begin_ line; e.g.,
 
-   (org-deflink shout (label &amp;optional description backend &amp;key (end "!"))
+   (org-deflink shout (label &amp;optional description &amp;key (end "!"))
      "Shout the description, else the label."
      :export (concat (upcase (or description label)) end))
 
@@ -690,6 +690,21 @@ There, label is what precedes them.  An unknown key is an error, yet one
 before any we declare is just text.  An ‘org-defblock’ takes its keys
 in this way too: [[box:Title :background-color pink][contents]].
 
+After &amp;context come the names of whatever else the link asks for, as in an
+‘org-defblock’; e.g.,
+
+   (org-deflink loud (label &amp;optional description &amp;context backend)
+     "Embolden the description, else the label."
+     :export (format (if (eq backend =’html) "&lt;b&gt;%s&lt;/b&gt;" "\\textbf{%s}") (or description label)))
+
+On offer, as ‘org--link-context-keys’ lists them:
++ backend      ⇒ within :export, the export backend: html or latex, if it derives from either.
++ format       ⇒ within :help-echo, one of ‘plain’, ‘angle’, ‘bracket’: how the link is written.
++ prefix       ⇒ within :follow, the prefix argument with which the link was followed.
++ label, description ⇒ as the positional arguments are, should only one be wanted.
+Elsewhere, each is nil; e.g., a :face is asked for before there is any backend.  An item
+may be bound under another name, ((:ITEM VAR)), and one not on offer is an error at once.
+
 Since Org links are essentially string-valued functions,
 a function ‘org--NAME-link’ is created.
 
@@ -697,8 +712,7 @@ DOCSTRING is optional; it is visible with
    (documentation ’org--NAME-link)
 
 BODY is a string-valued expression, that may make use of ARGLIST’s names.
-The backend is, e.g., =’html or =’latex; the label and description are
-obtained from uses:
+The label and description are obtained from uses:
 
    [[name:label][description]]
 
@@ -751,9 +765,8 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
 [:help-echo (format "%s" label)].
 
 + :help-echo is a string-valued expression of the tooltip that should accompany
-  the new link in Org buffers. It has access to o-format being one of ‘plain’,
-  ‘angle’, ‘bracket’ which indicates the format of the link, as shown above.
-  It also has access to ARGLIST’s label and description.
+  the new link in Org buffers. It has access to ARGLIST’s label and description,
+  and may ask, by &amp;context, for the ‘format’ of the link.
 
   By default, the tooltip is the link name followed by the documentation
   of the link, and, finally, the HTML export of the link.
@@ -761,7 +774,7 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
   know what/how the link exports, and actually see the HTML export.
 
   That is to say, for the ‘shout’ example above, the default display is essentially:
-  :help-echo (org--shout-link o-label o-description ’html)
+  :help-echo (org--shout-link label description ’html)
 
   You may want to add the following to your Emacs init file:
 
@@ -787,7 +800,7 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
    a URL in a browser.
 
    If you are in need of providing similar, related, actions on a single link
-   then your :follow can condition on the current prefix argument via ‘o-prefix’
+   then your :follow can condition on the current prefix argument, by &amp;context prefix
    (which is essentially ‘current-prefix-arg’).
    For instance, a user presses “C-u RET” on your link to do one thing
    but “C-u 72 RET” to do another action.
@@ -845,8 +858,8 @@ PARAMETERS should be keyword value pairs.  See
 
 (fn TYPE &amp;rest PARAMETERS)</pre></template></abbr> &#x2014;which, unlike <abbr class="tooltip" tabindex="0">org-deflink<template><pre>Make a new Org-link NAME that exports using form BODY.
 
-ARGLIST names the link’s label, description, and export backend ---in that
-order--- for use in BODY and DISPLAY:
+ARGLIST names the link’s label, then its description, for use in BODY and
+DISPLAY:
 
    (org-deflink shout (label &amp;optional description)
      "Shout the description, else the label."
@@ -854,13 +867,13 @@ order--- for use in BODY and DISPLAY:
      :export (upcase (or description label)))
 
 An argument written (NAME DEFAULT) falls back to DEFAULT when absent; e.g.,
-(label &amp;optional (description "…")).  A link that needs none of them
+(label &amp;optional (description "…")).  A link that needs neither
 has the ARGLIST ().
 
 After &amp;key come named arguments, each NAME or (NAME DEFAULT), which a
 use gives in its label, as on a block’s #+begin_ line; e.g.,
 
-   (org-deflink shout (label &amp;optional description backend &amp;key (end "!"))
+   (org-deflink shout (label &amp;optional description &amp;key (end "!"))
      "Shout the description, else the label."
      :export (concat (upcase (or description label)) end))
 
@@ -870,6 +883,21 @@ There, label is what precedes them.  An unknown key is an error, yet one
 before any we declare is just text.  An ‘org-defblock’ takes its keys
 in this way too: [[box:Title :background-color pink][contents]].
 
+After &amp;context come the names of whatever else the link asks for, as in an
+‘org-defblock’; e.g.,
+
+   (org-deflink loud (label &amp;optional description &amp;context backend)
+     "Embolden the description, else the label."
+     :export (format (if (eq backend =’html) "&lt;b&gt;%s&lt;/b&gt;" "\\textbf{%s}") (or description label)))
+
+On offer, as ‘org--link-context-keys’ lists them:
++ backend      ⇒ within :export, the export backend: html or latex, if it derives from either.
++ format       ⇒ within :help-echo, one of ‘plain’, ‘angle’, ‘bracket’: how the link is written.
++ prefix       ⇒ within :follow, the prefix argument with which the link was followed.
++ label, description ⇒ as the positional arguments are, should only one be wanted.
+Elsewhere, each is nil; e.g., a :face is asked for before there is any backend.  An item
+may be bound under another name, ((:ITEM VAR)), and one not on offer is an error at once.
+
 Since Org links are essentially string-valued functions,
 a function ‘org--NAME-link’ is created.
 
@@ -877,8 +905,7 @@ DOCSTRING is optional; it is visible with
    (documentation ’org--NAME-link)
 
 BODY is a string-valued expression, that may make use of ARGLIST’s names.
-The backend is, e.g., =’html or =’latex; the label and description are
-obtained from uses:
+The label and description are obtained from uses:
 
    [[name:label][description]]
 
@@ -931,9 +958,8 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
 [:help-echo (format "%s" label)].
 
 + :help-echo is a string-valued expression of the tooltip that should accompany
-  the new link in Org buffers. It has access to o-format being one of ‘plain’,
-  ‘angle’, ‘bracket’ which indicates the format of the link, as shown above.
-  It also has access to ARGLIST’s label and description.
+  the new link in Org buffers. It has access to ARGLIST’s label and description,
+  and may ask, by &amp;context, for the ‘format’ of the link.
 
   By default, the tooltip is the link name followed by the documentation
   of the link, and, finally, the HTML export of the link.
@@ -941,7 +967,7 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
   know what/how the link exports, and actually see the HTML export.
 
   That is to say, for the ‘shout’ example above, the default display is essentially:
-  :help-echo (org--shout-link o-label o-description ’html)
+  :help-echo (org--shout-link label description ’html)
 
   You may want to add the following to your Emacs init file:
 
@@ -967,7 +993,7 @@ style, they form a vector DISPLAY between the docstring and BODY, such as
    a URL in a browser.
 
    If you are in need of providing similar, related, actions on a single link
-   then your :follow can condition on the current prefix argument via ‘o-prefix’
+   then your :follow can condition on the current prefix argument, by &amp;context prefix
    (which is essentially ‘current-prefix-arg’).
    For instance, a user presses “C-u RET” on your link to do one thing
    but “C-u 72 RET” to do another action.
@@ -1365,14 +1391,15 @@ to the link's label &#x2014;which is what we will do for the <code>color</code> 
 <div class="outline-text-2" id="text-the-short-way-org-deflink">
 <p>
 For export purposes, a link is a string-valued function whose inputs are its label, its description, and the export
-backend. So <code>org-deflink</code> takes a name, and an arglist of those inputs, as <code>cl-defun</code> does; the rest says how the link
+backend. So <code>org-deflink</code> takes a name, and an arglist of those inputs, as <code>cl-defun</code> does: the label and description are
+what we write, and the backend is asked for by <code>&amp;context</code>. The rest says how the link
 looks and behaves. By way of example, here is the above again, tooltip and next/previous keys included for free:
 </p>
 
 <div class="osbe-copy" style="position: relative;">
 <button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
 <div class="org-src-container">
-<pre class="src src-emacs-lisp"><span style="color: #707183;">(</span><span style="color: #0000FF;">org-deflink</span> example <span style="color: #7388D6;">(</span>label <span style="color: #6434A3;">&amp;optional</span> description backend<span style="color: #7388D6;">)</span>
+<pre class="src src-emacs-lisp"><span style="color: #707183;">(</span><span style="color: #0000FF;">org-deflink</span> example <span style="color: #7388D6;">(</span>label <span style="color: #6434A3;">&amp;optional</span> description <span style="color: #6434A3;">&amp;context</span> backend<span style="color: #7388D6;">)</span>
   <span style="color: #0E700E;">"Let me google that for you."</span>
   <span style="color: #006FE0;">:face</span> '<span style="color: #7388D6;">(</span><span style="color: #006FE0;">:foreground</span> <span style="color: #0E700E;">"red"</span> <span style="color: #006FE0;">:weight</span> bold <span style="color: #006FE0;">:underline</span> <span style="color: #0E700E;">"orange"</span> <span style="color: #006FE0;">:overline</span> <span style="color: #0E700E;">"orange"</span><span style="color: #7388D6;">)</span>
   <span style="color: #006FE0;">:follow</span> <span style="color: #7388D6;">(</span>browse-url <span style="color: #909183;">(</span>concat <span style="color: #0E700E;">"https://lmgtfy.com/?q="</span> label<span style="color: #909183;">)</span><span style="color: #7388D6;">)</span>
