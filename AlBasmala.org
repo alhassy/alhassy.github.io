@@ -1517,6 +1517,32 @@ were this machine as fast as my laptop."
         (should-not (s-contains? "The next block" html)))
       (should-error (export "two") :type 'user-error))))
 
+(ert-deftest blog-agda-articles-say-which-agda-checked-them ()
+  "Checks that an Agda article's badge has our Agda's version, or the one it names; and that there's none sans Agda, or for a broken proof."
+  (let ((blog--agda-version "2.8.0"))
+    (pcase-dolist (`(,keyword ,checked? ,version) '(("#+agda: checked" t "2.8.0") ("#+agda: checked" nil nil)
+                                                    ("#+agda: 2.6.0" nil "2.6.0") ("#+title: Hi" nil nil)))
+      (with-temp-buffer
+        (insert keyword "\n")
+        (let* ((blog--agda-html (and checked? (make-hash-table)))
+               (badge (blog--agda-badge)))
+          (if (not version) (should (equal "" badge))
+            (should (s-contains? (format "badge/Agda-%s-success" version) badge))
+            (should (s-contains? (format "<a href=\"%s\">" blog-agda-cheat-sheet) badge))))
+        (unless checked? (when (equal version "2.6.0") (should-not (blog--agda-html))))))))
+
+(ert-deftest blog-agda-articles-name-their-agda ()
+  "Checks that every article with Agda code says which Agda checks it, whence its badge; drafts, and those of containers, included."
+  (let ((case-fold-search t) offenders)
+    (dolist (file (seq-remove (lambda (it) (equal (f-filename it) "AlBasmala.org")) (blog--org-files))) ;; It merely tests Agda's colours.
+      (let* ((text       (f-read-text file))
+             (container? (string-match-p "^#\\+article_style: +multiple" text)))
+        (dolist (article (if container? (split-string text "^\\* ") (list text)))
+          (when (and (string-match-p "^[ \t]*#\\+begin_src +agda" article)
+                     (not (string-match-p (if container? "^[ \t]*:AGDA: +[^ ]" "^#\\+agda: +[^ ]") article)))
+            (push (cons (f-filename file) (car (split-string article "\n"))) offenders)))))
+    (should-not offenders)))
+
 (ert-deftest blog-checked-agda-may-import-other-modules ()
   "Checks that a checked article may import its own modules and those of another checked article, yet not an unchecked one's."
   (skip-unless (executable-find "agda"))
@@ -2623,6 +2649,7 @@ Returns an alist with the same keys as blog--info plus \"slug\" and \"container\
               (cons "redirect"    redirect)
               (cons "load"        (org-element-property :LOAD headline-node))
               (cons "export_with" (org-element-property :EXPORT_WITH headline-node))
+              (cons "agda"        (org-element-property :AGDA headline-node))
               (cons "pdf"         (org-element-property :PDF headline-node))
               (cons "modified"    (org-element-property :MODIFIED headline-node)))))))
 
@@ -3018,6 +3045,7 @@ the blog keep their links as written.  Radio links point at their =<<<target>>>=
                "max-width:40em;\">🚧 <b>Draft</b> &mdash;unlisted while I think it over; "
                "please don't share it just yet.</p></center>"))
      (blog--masthead post (blog--reading-minutes contents))
+     (blog--agda-badge)
      (blog--series-nav post)
      (replace-regexp-in-string "<h\\([0-9]\\)>Table of Contents</h\\1>"
                                (lambda (h) (s-replace "Table of Contents" (blog--toc-title) h))
@@ -4176,6 +4204,9 @@ definition, on the same page.  If a proof is broken, so is the build: we never p
 + An article may import a module of another checked article, by name; e.g., [[file:sop3-guarded-commands.org][SoP3]] builds on [[file:sop2-interpreted-function-symbols.org][SoP2]], which builds on [[file:sop1-assignment.org][SoP1]].
 + Agda sees /every/ =agda= block, so informal code, or code that Agda should refuse, goes in a =text= block.
 + A block that continues a module is indented, and Org's tangling axes that indentation; unless we write =#+begin_src agda -i=.
++ Beneath its title, a badge says which Agda checked it, by asking Agda; so it's never stale. It leads to [[https://alhassy.com/AgdaCheatSheet/CheatSheet.pdf][our Agda cheat sheet]].
+  An article that needs a library may instead say by which Agda we've checked it ourselves, as in =#+agda: 2.6.0=, for the badge alone; see [[file:PathCat.org][PathCat]].
++ An article of a container says =:AGDA: checked= in its heading's drawer, as do [[file:3ea3/lectures-2019.org][our 2019 lectures]].
 + In my Emacs, a preview of a proof in progress merely says what's wrong, and falls back to the usual colours; as it does if there's no Agda.
 #+begin_src emacs-lisp
 (defconst blog--agda-seam "-- The next block of our article.\n"
@@ -4292,7 +4323,7 @@ IMPORTS are the other modules it needs, as `blog--agda-imports' returns them."
   "Returns the value of `blog--agda-html' for the current buffer's article; nil unless it has “#+agda: checked”.
 A problem is an error on CI, else a mere message."
   (pcase (blog--file-keyword nil "agda")
-    ('nil nil)
+    ((or 'nil (rx bos digit)) nil) ;; A version, such as 2.6.0, is but for `blog--agda-badge'.
     ("checked"
      (condition-case problem
          (let* ((modules (blog--agda-modules))
@@ -4313,7 +4344,26 @@ A problem is an error on CI, else a mere message."
        (error (if (getenv "CI") (signal (car problem) (cdr problem))
                 (message "%s: %s" (buffer-name) (error-message-string problem))
                 nil))))
-    (other (user-error "%s has “#+agda: %s”, yet we only know “checked”" (buffer-name) other))))
+    (other (user-error "%s has “#+agda: %s”, yet we only know “checked”, or a version such as 2.6.0" (buffer-name) other))))
+
+(defconst blog-agda-cheat-sheet "https://alhassy.com/AgdaCheatSheet/CheatSheet.pdf"
+  "Where the badge atop an Agda article leads.")
+
+(defvar blog--agda-version nil
+  "The version of our Agda, once `blog--agda-version' has asked it.")
+
+(defun blog--agda-version ()
+  "Returns the version of the Agda that checks our articles; e.g., 2.8.0."
+  (with-memoization blog--agda-version
+    (cadr (s-match "version \\([0-9.]+\\)" (shell-command-to-string "agda --version")))))
+
+(defun blog--agda-badge ()
+  "Returns the HTML of a badge saying which Agda checked the article being exported; empty if none did, as when a proof is broken."
+  (let* ((agda    (blog--file-keyword nil "agda"))
+         (version (if (equal agda "checked") (and blog--agda-html (blog--agda-version)) agda)))
+    (if (not version) ""
+      (format "<p style=\"text-align: center\"><a href=\"%s\"><img src=\"https://img.shields.io/badge/Agda-%s-success\" alt=\"Checked by Agda %s; see our cheat sheet\"></a></p>\n"
+              blog-agda-cheat-sheet version version))))
 
 (define-advice org-html-fontify-code (:around (orig code lang) blog--agda-by-agda)
   "Returns CODE's HTML by Agda itself, when we have it, else ORIG's."
@@ -4612,6 +4662,7 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
              (if-let ((page (@listed-by info))) (format "#+listed_by: %s\n" page) "")
              (if-let ((backend (cdr (assoc "export_with" info)))) (format "#+export_with: %s\n" backend) "")
              (if-let ((backend (cdr (assoc "pdf" info)))) (format "#+pdf: %s\n" backend) "")
+             (if-let ((agda (cdr (assoc "agda" info)))) (format "#+agda: %s\n" agda) "")
              ;; Synthetic overrides ---blog--info prefers these over auto-derived values.
              "#+history_url: "         (cdr (assoc "history"      info)) "\n"
              "#+htmlized_source_url: " (blog--url slug ".org.html") "\n"
