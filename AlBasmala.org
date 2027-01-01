@@ -1300,7 +1300,7 @@ were this machine as fast as my laptop."
   (blog--refresh-posts)
   (let* ((source   (f-read-text (blog--index-file)))
          (settings (lambda () (list blog-title blog-author blog-license blog-default-image blog-introduction blog-start-here
-                                    blog-topics blog-pages blog-series blog-tag-images)))
+                                    blog-topics blog-pages blog-series blog-tag-images blog-moved-addresses)))
          (images   (expand-file-name "resources" blog-posts-directory))
          (checks   (lambda (text)
                      (let ((blog-posts-directory (make-temp-file "blog" t)))
@@ -1312,14 +1312,15 @@ were this machine as fast as my laptop."
     (pcase-dolist (`(,right . ,wrong) '(("#+title:" . "#+tittle:") ("* Series" . "* Serious") ("* Topics" . "* Topics\n* Extra")
                                         ("- [[file:test.org]]" . "- test") ("| topic-arabic " . "|              ")
                                         (" :: " . " ") ("|--" . "| -")
-                                        ("][About]]" . "]]") ("#+license: [[" . "#+license: ") ("| karate " . "|        ")))
+                                        ("][About]]" . "]]") ("#+license: [[" . "#+license: ") ("| karate " . "|        ")
+                                        ("| /elisp-cheat-sheet " . "| elisp-cheat-sheet  ") ("| /ElispCheatSheet  " . "|                   ")))
       (let ((before (funcall settings)))
         (should (s-contains? right source))
         (should-error (funcall checks (string-replace right wrong source)) :type 'user-error)
         (should (equal before (funcall settings)))))
     ;; Well-formed, yet naming nothing.
     (pcase-dolist (`(,right . ,wrong) '(("file:test.org" . "file:tset.org") ("karate" . "karaet") ("file:about.org" . "file:abuot.org")
-                                        ("org_logo.png" . "org_lgoo.png")))
+                                        ("org_logo.png" . "org_lgoo.png") ("/elisp-cheat-sheet" . "/elisp-cheet-sheat")))
       (should-error (funcall checks (string-replace right wrong source)) :type 'user-error))
     (blog--refresh-posts)))
 
@@ -1967,8 +1968,8 @@ Skips private files, hidden directories, `blog-publish-directory', and resources
 :CUSTOM_ID: indexorg-the-settings-we-actually-change
 :END:
 
-Who we are, where to start, the menu's topics and pages, the series, and the licence are prose and data, not code.
-So it lives in [[https://github.com/alhassy/alhassy.github.io/blob/master/__index.org][=__index.org=]], and is written in Org.  By way of example, its =Series= heading reads:
+Who we are, where to start, the menu's topics and pages, the series, where old addresses lead, and the licence are prose and
+data, not code.  So it lives in [[https://github.com/alhassy/alhassy.github.io/blob/master/__index.org][=__index.org=]], and is written in Org.  By way of example, its =Series= heading reads:
 
 #+begin_src org :tangle no
 - org-special-block-extras :: [[file:projects.org::#org-special-block-extras]]
@@ -2024,6 +2025,10 @@ From __index.org's “Pages”.")
   "Alist of each series' tag and the slug of its lead article, whose card stands for the whole series.
 From __index.org's “Series”.")
 
+(defvar blog-moved-addresses nil
+  "Alist of the start of each old address, sans our domain, and the address it's now at; the first match wins.
+From __index.org's “Moved addresses”.")
+
 (defun blog--index-file ()
   "Returns the path of __index.org, the site's settings."
   (expand-file-name "__index.org" blog-posts-directory))
@@ -2061,7 +2066,7 @@ From __index.org's “Series”.")
   (with-temp-buffer
     (insert-file-contents (blog--index-file))
     (delay-mode-hooks (org-mode))
-    (let* ((expected '("Introduction" "Start here" "Topics" "Pages" "Series" "Images"))
+    (let* ((expected '("Introduction" "Start here" "Topics" "Pages" "Series" "Images" "Moved addresses"))
            (sections (org-element-map (org-element-parse-buffer) 'headline
                        (lambda (h) (cons (org-element-property :raw-value h) h)))))
       (unless (equal expected (mapcar #'car sections))
@@ -2106,7 +2111,13 @@ From __index.org's “Series”.")
                                                           ((and `(,tag ,image) (guard (not (member "" row)))) (cons tag image))
                                                           (_ (blog--index-error "an image needs a tag and a file, unlike “%s”"
                                                                                 (s-join " | " row)))))
-                                                      (filled "Images" (rows "Images")))))))
+                                                      (filled "Images" (rows "Images"))))
+                 (blog-moved-addresses     . ,(mapcar (lambda (row)
+                                                        (pcase row
+                                                          (`(,(and old (rx bos "/" nonl)) ,(and new (rx bos "/" nonl))) (cons old new))
+                                                          (_ (blog--index-error "a move is from one /address to another, unlike “%s”"
+                                                                                (s-join " | " row)))))
+                                                      (rows "Moved addresses"))))))
           ;; Cached infos hold the old defaults.
           (unless (seq-every-p (lambda (var) (equal (symbol-value var) (map-elt settings var)))
                                '(blog-default-description blog-default-image blog-tag-images))
@@ -2118,6 +2129,9 @@ From __index.org's “Series”.")
   (dolist (slug (append blog-start-here (mapcar #'car blog-pages) (mapcar #'cdr blog-series)))
     (unless (blog--find-posts (list slug))
       (blog--index-error "“%s” is no listed article; is it a draft, renamed, or gone?" slug)))
+  (pcase-dolist (`(,old . ,new) blog-moved-addresses)
+    (unless (blog--find-posts (list (string-remove-suffix ".pdf" (substring new 1))))
+      (blog--index-error "“%s” leads to “%s”, which is no listed article, nor its PDF" old new)))
   (let ((tags (mapcar #'blog--tag-slug blog-tags)))
     (dolist (tag (append (mapcan (lambda (topic) (copy-sequence (cddr topic))) blog-topics)
                          (mapcar #'car blog-series) (mapcar #'car blog-tag-images)))
@@ -4350,7 +4364,7 @@ With =#+pdf: cheat-sheet= instead, as in [[file:goju-ryu-cheat-sheet.org][goju-r
 =ox-cheat-sheet= of our [[https://github.com/alhassy/ox-cheat-sheet][repo of that name]].  The article says =#+cheatsheet_url:= and such, and tags what's only for its page =:web:=.
 
 Likewise for a repo's file to which a heading =:REDIRECT:=s: =#+pdf:= is then said by the repo's file, and the PDF is named after
-our article; e.g., [[https://github.com/alhassy/ElispCheatSheet][ElispCheatSheet]]'s =CheatSheet.org= ↦ =elisp-cheat-sheet.html= and =elisp-cheat-sheet.pdf=.  Its images, if any, are
+our article; e.g., [[https://github.com/alhassy/elisp-cheat-sheet][elisp-cheat-sheet]]'s =CheatSheet.org= ↦ =elisp-cheat-sheet.html= and =elisp-cheat-sheet.pdf=.  Its images, if any, are
 by then URLs, which LaTeX can't draw.
 #+begin_src emacs-lisp
 (defconst blog-pdf-backends
@@ -4715,16 +4729,16 @@ Hence, as with articles, file names must be unique: a clash is an error.
 An address that we no longer have, say of an article we've since split up, leads home: GitHub Pages serves our =404.html= for any
 page it lacks, and ours forwards the reader to our main page. (The status is still 404, so search engines forget the address.)
 
-Better yet, when we know where a page went, we lead there: =blog-moved-addresses= has, by way of example, the old address of our
-Elisp cheat sheet, whose repo used to have a GitHub Pages site of its own. Once a repo's Pages is off, its old addresses are ours to
-answer, so the repo needs no forwarding files.
+Better yet, when we know where a page went, we lead there: the =Moved addresses= table of
+§[[#indexorg-the-settings-we-actually-change][=__index.org=]] has, by way of example, the old address of our Elisp cheat sheet,
+whose repo used to have a GitHub Pages site of its own. Once a repo's Pages is off, its old addresses are ours to answer, so the
+repo needs no forwarding files.
+
+That repo was =ElispCheatSheet= and is now =elisp-cheat-sheet=, as is its article. GitHub itself leads the repo's old name to its
+new one, but not so for the old name on our domain; hence its rows in the table stay. Beware: a repo named as one of our articles must
+have its Pages off, lest GitHub serve the repo's site in place of our article.
 
 #+begin_src emacs-lisp
-(defconst blog-moved-addresses
-  '(("/ElispCheatSheet/CheatSheet.pdf" . "/elisp-cheat-sheet.pdf")
-    ("/ElispCheatSheet"                . "/elisp-cheat-sheet"))
-  "An alist of the start of each old address, sans our domain, and the address it's now at; the first match wins.")
-
 (defun blog--404-page ()
   "Returns the HTML of the page for any address that we lack; it forwards to where `blog-moved-addresses' says, else to our main page."
   (format "<!DOCTYPE html>
