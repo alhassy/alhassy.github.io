@@ -1745,6 +1745,18 @@ were this machine as fast as my laptop."
       (should (s-contains? (json-encode (vector old new)) (f-read-text page)))
       (should (file-exists-p (expand-file-name (concat (substring new 1) (if (s-ends-with? ".pdf" new) "" ".html")) blog-publish-directory))))))
 
+(ert-deftest blog-article-with-a-pdf-links-to-it-and-back ()
+  "Checks that the page of a container's article with :PDF: links to its PDF, which has its symbols, and leads back to the page."
+  (let* ((slug "org-special-block-extras-user-guide")
+         (page (expand-file-name (concat slug ".html") blog-publish-directory))
+         (pdf (expand-file-name (concat slug ".pdf") blog-publish-directory)))
+    (skip-unless (and (file-exists-p page) (executable-find "pdftotext")))
+    (should (s-contains? (format "href=\"%s\"" (blog--url slug ".pdf")) (f-read-text page)))
+    (let ((text (shell-command-to-string (format "pdftotext %s -" (shell-quote-argument pdf)))))
+      (should (s-contains? (blog--url slug) text))
+      (should-not (s-contains? "Prefer paper?" text))
+      (dolist (symbols '("21 · 19 = 400" "cos θ" "red:x ≤")) (should (s-contains? symbols text))))))
+
 (ert-deftest blog-unknown-pdf-backends-are-errors ()
   "Checks that `#+pdf:' names a known backend, or is absent."
   (with-temp-buffer
@@ -2605,6 +2617,7 @@ Returns an alist with the same keys as blog--info plus \"slug\" and \"container\
               (cons "redirect"    redirect)
               (cons "load"        (org-element-property :LOAD headline-node))
               (cons "export_with" (org-element-property :EXPORT_WITH headline-node))
+              (cons "pdf"         (org-element-property :PDF headline-node))
               (cons "modified"    (org-element-property :MODIFIED headline-node)))))))
 
 (defun blog--info-multiple (container-file)
@@ -4397,6 +4410,10 @@ loads must be among those of §[[#ci-workflow-githubworkflowsciyml][our CI workf
 With =#+pdf: cheat-sheet= instead, as in [[file:goju-ryu-cheat-sheet.org][goju-ryu-cheat-sheet.org]], the PDF is a two-column reference sheet, by the backend
 =ox-cheat-sheet= of our [[https://github.com/alhassy/ox-cheat-sheet][repo of that name]].  The article says =#+cheatsheet_url:= and such, and tags what's only for its page =:web:=.
 
+An article of a container says =:PDF: t= in its heading's drawer, as does [[https://alhassy.com/org-special-block-extras-user-guide][OSBE's user's guide]]; its page then opens with a link to the
+PDF, and the PDF's subtitle leads back to the page.  A =#+latex_compiler:= is obeyed; else it's =pdflatex=, which needs a
+=\newunicodechar= for each symbol, lest the PDF go without.
+
 Likewise for a repo's file to which a heading =:REDIRECT:=s: =#+pdf:= is then said by the repo's file, and the PDF is named after
 our article; e.g., [[https://github.com/alhassy/elisp-cheat-sheet][elisp-cheat-sheet]]'s =CheatSheet.org= ↦ =elisp-cheat-sheet.html= and =elisp-cheat-sheet.pdf=.  Its images, if any, are
 by then URLs, which LaTeX can't draw.
@@ -4411,11 +4428,15 @@ by then URLs, which LaTeX can't draw.
     (or (assoc name blog-pdf-backends)
         (user-error "%s has “#+pdf: %s”, yet that's not among `blog-pdf-backends'" (or file (buffer-name)) name))))
 
-(defun blog--publish-pdf (file)
-  "Typesets the current buffer, that of article FILE, as a PDF in `blog-publish-directory'; an error if LaTeX makes none."
+(defun blog--pdf-banner (slug)
+  "Returns Org text that links to the PDF of the article named SLUG."
+  (format "#+begin_center\n📄 Prefer paper? The same source makes this [[%s][PDF]], too.\n#+end_center\n\n" (blog--url slug ".pdf")))
+
+(defun blog--publish-pdf (file &optional name)
+  "Typesets the current buffer, that of article FILE, as NAME.pdf, or FILE's own name, in `blog-publish-directory'; an error if LaTeX makes none."
   ;; LaTeX runs beside FILE, so its images and classes resolve; only the PDF is moved to the site.
   (let* ((default-directory (file-name-directory (expand-file-name file)))
-         (org-latex-pdf-process (make-list 2 "pdflatex -interaction nonstopmode -output-directory %o %f"))
+         (org-latex-pdf-process (make-list 2 "%latex -interaction nonstopmode -output-directory %o %f"))
          (backend (blog--pdf-backend))
          (tex (progn
                 (when-let ((dir (nth 2 backend)))
@@ -4423,7 +4444,7 @@ by then URLs, which LaTeX can't draw.
                   (require (intern (concat "ox-" (car backend)))))
                 (org-export-to-file (nth 1 backend) (concat (f-base file) ".tex")))))
     (rename-file (expand-file-name (org-latex-compile tex))
-                 (expand-file-name (concat (f-base file) ".pdf") blog-publish-directory) t)))
+                 (expand-file-name (concat (or name (f-base file)) ".pdf") blog-publish-directory) t)))
 
 (defun blog--publish-redirect-pdf (slug)
   "Typesets the vendored :REDIRECT: source named SLUG, if there's one with a `#+pdf:', as SLUG.pdf in `blog-publish-directory'."
@@ -4584,6 +4605,7 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
              (if (equal "t" (cdr (assoc "draft" info))) "#+draft: t\n" "")
              (if-let ((page (@listed-by info))) (format "#+listed_by: %s\n" page) "")
              (if-let ((backend (cdr (assoc "export_with" info)))) (format "#+export_with: %s\n" backend) "")
+             (if-let ((backend (cdr (assoc "pdf" info)))) (format "#+pdf: %s\n" backend) "")
              ;; Synthetic overrides ---blog--info prefers these over auto-derived values.
              "#+history_url: "         (cdr (assoc "history"      info)) "\n"
              "#+htmlized_source_url: " (blog--url slug ".org.html") "\n"
@@ -4619,6 +4641,7 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
                   (let ((vendored (expand-file-name (blog--vendor-one-redirect redirect-slug redirect) blog-posts-directory)))
                     ;; A game's page is its board, whose footer already credits the repo.
                     (insert (if (cdr (assoc "export_with" info)) "" (blog--redirect-banner redirect))
+                            (if (cdr (assoc "pdf" info)) (blog--pdf-banner slug) "")
                             (if (assoc "redirect-slug" info)
                                 (format "#+setupfile: %s\n#+include: \"%s::#%s\" :only-contents t :minlevel 1\n"
                                         vendored vendored slug)
@@ -4651,8 +4674,19 @@ file-level keywords so that the `blog' backend exports it as a standalone articl
                                                     blog-posts-directory))
             (blog--htmlize-subtree heading-point slug))
 
-          ;; 5. The PDF, if the repo's file asks for one by #+pdf:.
-          (when (assoc "redirect" info) (blog--publish-redirect-pdf slug)))
+          ;; 5. The PDF, if the heading asks for one by :PDF:, or else the repo's file by #+pdf:.
+          (if (cdr (assoc "pdf" info))
+              (with-current-buffer tmp-buf
+                (org-special-block-extras-mode 1)
+                ;; The banners are for the page; the PDF leads back to it instead.
+                (dolist (banner (list (blog--redirect-banner (or (cdr (assoc "redirect" info)) "")) (blog--pdf-banner slug)))
+                  (goto-char (point-min))
+                  (when (and (not (string-empty-p banner)) (search-forward banner nil t)) (replace-match "")))
+                (goto-char (point-min))
+                (insert (format "#+subtitle: [[%1$s][%1$s]]\n" (blog--url slug)))
+                (save-buffer)
+                (blog--publish-pdf tmp-org slug))
+            (when (cdr (assoc "redirect" info)) (blog--publish-redirect-pdf slug))))
 
       ;; Cleanup temp files regardless of errors.
       ;; Mark the buffer unmodified before killing ---this is the only reliable way
@@ -5004,12 +5038,14 @@ jobs:
             etoolbox
             varwidth
             xcolor
+            cancel
             capt-of
             clearsans
             enumitem
             fontaxes
             ifmtarg
             lm
+            marginnote
             marvosym
             mweights
             newunicodechar
