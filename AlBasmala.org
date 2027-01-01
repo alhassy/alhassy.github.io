@@ -1725,6 +1725,14 @@ were this machine as fast as my laptop."
     (skip-unless (file-exists-p page))
     (should (s-contains? "http-equiv=\"refresh\" content=\"0; url=https://alhassy.com/\"" (f-read-text page)))))
 
+(ert-deftest blog-moved-addresses-lead-to-our-pages ()
+  "Checks that each address in `blog-moved-addresses' leads to a page or PDF that we publish, by the published 404.html."
+  (let ((page (expand-file-name "404.html" blog-publish-directory)))
+    (skip-unless (and (file-exists-p page) (file-exists-p (expand-file-name "elisp-cheat-sheet.pdf" blog-publish-directory))))
+    (pcase-dolist (`(,old . ,new) blog-moved-addresses)
+      (should (s-contains? (json-encode (vector old new)) (f-read-text page)))
+      (should (file-exists-p (expand-file-name (concat (substring new 1) (if (s-ends-with? ".pdf" new) "" ".html")) blog-publish-directory))))))
+
 (ert-deftest blog-unknown-pdf-backends-are-errors ()
   "Checks that `#+pdf:' names a known backend, or is absent."
   (with-temp-buffer
@@ -4707,27 +4715,41 @@ Hence, as with articles, file names must be unique: a clash is an error.
 An address that we no longer have, say of an article we've since split up, leads home: GitHub Pages serves our =404.html= for any
 page it lacks, and ours forwards the reader to our main page. (The status is still 404, so search engines forget the address.)
 
+Better yet, when we know where a page went, we lead there: =blog-moved-addresses= has, by way of example, the old address of our
+Elisp cheat sheet, whose repo used to have a GitHub Pages site of its own. Once a repo's Pages is off, its old addresses are ours to
+answer, so the repo needs no forwarding files.
+
 #+begin_src emacs-lisp
-(defconst blog-404-page "<!DOCTYPE html>
+(defconst blog-moved-addresses
+  '(("/ElispCheatSheet/CheatSheet.pdf" . "/elisp-cheat-sheet.pdf")
+    ("/ElispCheatSheet"                . "/elisp-cheat-sheet"))
+  "An alist of the start of each old address, sans our domain, and the address it's now at; the first match wins.")
+
+(defun blog--404-page ()
+  "Returns the HTML of the page for any address that we lack; it forwards to where `blog-moved-addresses' says, else to our main page."
+  (format "<!DOCTYPE html>
 <html lang=\"en\">
 <head>
 <meta charset=\"utf-8\">
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
 <meta name=\"robots\" content=\"noindex\">
-<meta http-equiv=\"refresh\" content=\"0; url=https://alhassy.com/\">
 <title>That page has moved</title>
+<script>
+const moved = %s;
+location.replace((moved.find(([old]) => location.pathname === old || location.pathname.startsWith(old + '/')) ?? ['', '/'])[1]);
+</script>
+<noscript><meta http-equiv=\"refresh\" content=\"0; url=https://alhassy.com/\"></noscript>
 </head>
 <body><p>That page is no longer here; off we go to <a href=\"https://alhassy.com/\">our main page</a>.</p></body>
 </html>
-"
-  "The page for any address that we lack; it forwards to our main page.")
+" (json-encode (mapcar (lambda (it) (vector (car it) (cdr it))) blog-moved-addresses))))
 
 (defun blog--sync-assets ()
   "Tangles __style.org's CSS, then copies CNAME and our files into `blog-publish-directory', so it's deployable as is."
   (org-babel-tangle-file (expand-file-name "__style.org" blog-posts-directory))
   ;; GitHub Pages reads our domain from the deployed copy.
   (copy-file (expand-file-name "CNAME" blog-posts-directory) (expand-file-name "CNAME" blog-publish-directory) t)
-  (f-write-text blog-404-page 'utf-8 (expand-file-name "404.html" blog-publish-directory))
+  (f-write-text (blog--404-page) 'utf-8 (expand-file-name "404.html" blog-publish-directory))
   (blog--surface-files))
 
 (defvar blog-code-extensions '("h")
