@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2027-01-02 Sat 14:07 -->
+<!-- 2027-01-02 Sat 15:01 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>The Little Sorter: Property-based testing against a maliciously compliant AI demon 👺</title>
@@ -391,7 +391,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <div>
 <h1 class="post-title">The Little Sorter: Property-based testing against a maliciously compliant AI demon 👺</h1>
 <p class="standfirst">Our AI's shortest path passes all 1000 of its tests, yet we can see a shorter one. In fact, we can see two! So how do we test for “shortest” without picking one? We corner a cheating Daemon, one property at a time, with homemade dice and a shrinker, in a Little Lisper style dialogue.</p>
-<p class="article-meta"><time>28 Dec 2026</time> · 88 min read · <a class="tag-link" href="https://alhassy.com/tag-haskell.html">haskell</a> <a class="tag-link" href="https://alhassy.com/tag-testing.html">testing</a> <a class="tag-link" href="https://alhassy.com/tag-types.html">types</a></p>
+<p class="article-meta"><time>2 Jan 2027</time> · 89 min read · <a class="tag-link" href="https://alhassy.com/tag-haskell.html">haskell</a> <a class="tag-link" href="https://alhassy.com/tag-testing.html">testing</a> <a class="tag-link" href="https://alhassy.com/tag-types.html">types</a></p>
 </div>
 <center class="post-image"><a href="https://alhassy.com/emacs-birthday-present.png"><img src="https://alhassy.com/emacs-birthday-present.png" alt="Article image" style="border: 1px solid #ddd;" width="350" height="350" align="top"/></a></center>
 </header>
@@ -6024,6 +6024,196 @@ One answer can lie to you.  Getting all of them to lie consistently is harder th
 
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
+<a class="anchor" id="show-your-work" href="#show-your-work" aria-label="Permalink to show-your-work"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path></svg></a>
+Then don't give me <i>just</i> one answer.  Show your work, like at school!  Along with the path, write on each place how far
+it is from the start.
+</p>
+</div>
+
+<div class="ai" style="margin-left: 2.5em; font-family: 'Courier New', Courier, monospace">
+<p>
+And who checks those numbers?
+</p>
+</div>
+
+<div class="me" style="font-weight: bold; margin-top: 0.8em">
+<p>
+I do, with the same three laws!  The start says <code>0</code>.  Crossing a street adds at most one.  And your path is walkable, in
+exactly as many steps as its last place says.
+</p>
+</div>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell"><span style="color: #8D8D84;">-- </span><span style="color: #A0A1A7; font-style: italic;">How far each place is from the start.  A place without a number is one that we can't reach.
+</span><span style="color: #0000FF;">type</span> <span style="color: #6434A3;">Distances</span> <span style="color: #BA36A5;">=</span> <span style="color: #707183;">[</span><span style="color: #7388D6;">(</span><span style="color: #6434A3;">Place</span>, <span style="color: #6434A3;">Int</span><span style="color: #7388D6;">)</span><span style="color: #707183;">]</span>
+
+<span style="color: #8D8D84;">-- </span><span style="color: #A0A1A7; font-style: italic;">Checks one path from x to y, without trusting whoever found it, nor whoever wrote the distances.
+</span><span style="color: #006699;">provesShortest</span> <span style="color: #BA36A5;">::</span> <span style="color: #6434A3;">StreetMap</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #6434A3;">Place</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #6434A3;">Place</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #707183;">[</span><span style="color: #6434A3;">Place</span><span style="color: #707183;">]</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #6434A3;">Distances</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #6434A3;">Bool</span>
+<span style="color: #006699;">provesShortest</span> streets x y path distances <span style="color: #BA36A5;">=</span> and
+  <span style="color: #707183;">[</span> x <span style="color: #BA36A5;">`isWithin`</span> <span style="color: #DA3B01;">0</span>                                                    <span style="color: #8D8D84;">-- </span><span style="color: #A0A1A7; font-style: italic;">Staying put takes no steps
+</span>  , and <span style="color: #7388D6;">[</span>next <span style="color: #BA36A5;">`isWithin`</span> <span style="color: #909183;">(</span>n <span style="color: #BA36A5;">+</span> <span style="color: #DA3B01;">1</span><span style="color: #909183;">)</span> <span style="color: #BA36A5;">|</span> <span style="color: #909183;">(</span>here, n<span style="color: #909183;">)</span> <span style="color: #BA36A5;">&lt;-</span> distances             <span style="color: #8D8D84;">-- </span><span style="color: #A0A1A7; font-style: italic;">Next door is at most one more
+</span>                                 , next <span style="color: #BA36A5;">&lt;-</span> neighbours streets here<span style="color: #7388D6;">]</span>
+  , last <span style="color: #7388D6;">(</span>x <span style="color: #6434A3;">:</span> path<span style="color: #7388D6;">)</span> <span style="color: #BA36A5;">==</span> y                                              <span style="color: #8D8D84;">-- </span><span style="color: #A0A1A7; font-style: italic;">The path ends where it should,
+</span>  , and <span style="color: #7388D6;">[</span>next <span style="color: #BA36A5;">`elem`</span> neighbours streets here                          <span style="color: #8D8D84;">-- </span><span style="color: #A0A1A7; font-style: italic;">follows the streets,
+</span>          <span style="color: #BA36A5;">|</span> <span style="color: #909183;">(</span>here, next<span style="color: #909183;">)</span> <span style="color: #BA36A5;">&lt;-</span> zip <span style="color: #909183;">(</span>x <span style="color: #6434A3;">:</span> path<span style="color: #909183;">)</span> path<span style="color: #7388D6;">]</span>
+  , lookup y distances <span style="color: #BA36A5;">==</span> <span style="color: #6434A3;">Just</span> <span style="color: #7388D6;">(</span>length path<span style="color: #7388D6;">)</span> <span style="color: #707183;">]</span>                        <span style="color: #8D8D84;">-- </span><span style="color: #A0A1A7; font-style: italic;">and is as long as the distances say
+</span>  <span style="color: #0000FF;">where</span> place <span style="color: #BA36A5;">`isWithin`</span> n <span style="color: #BA36A5;">=</span> maybe <span style="color: #6434A3;">False</span> <span style="color: #707183;">(</span><span style="color: #BA36A5;">&lt;=</span> n<span style="color: #707183;">)</span> <span style="color: #707183;">(</span>lookup place distances<span style="color: #707183;">)</span>
+</pre>
+</div>
+</div>
+
+<div class="me" style="font-weight: bold; margin-top: 0.8em">
+<p>
+Each street adds at most one, so if <code>y</code> says <code>5</code>, then <i>nobody</i> gets there in fewer than five steps.  And here's a path
+that takes five.  So it's the shortest, and I only had to look at one answer!
+</p>
+</div>
+
+<div class="ai" style="margin-left: 2.5em; font-family: 'Courier New', Courier, monospace">
+<p>
+I can fill in those numbers by asking a router how far everything is.
+</p>
+</div>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-haskell"><span style="color: #006699;">distancesFrom</span> <span style="color: #BA36A5;">::</span> <span style="color: #6434A3;">Router</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #6434A3;">StreetMap</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #6434A3;">Place</span> <span style="color: #BA36A5;">-&gt;</span> <span style="color: #6434A3;">Distances</span>
+<span style="color: #006699;">distancesFrom</span> router streets x <span style="color: #BA36A5;">=</span> <span style="color: #707183;">[</span><span style="color: #7388D6;">(</span>y, n<span style="color: #7388D6;">)</span> <span style="color: #BA36A5;">|</span> y <span style="color: #BA36A5;">&lt;-</span> places streets, <span style="color: #6434A3;">Just</span> n <span style="color: #BA36A5;">&lt;-</span> <span style="color: #7388D6;">[</span>steps router streets x y<span style="color: #7388D6;">]</span><span style="color: #707183;">]</span>
+</pre>
+</div>
+</div>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-ghci"><span style="color: #006FE0;">ghci&gt;</span> distances <span style="color: #BA36A5;">=</span> distancesFrom bfs map417 <span style="color: #DA3B01;">0</span>
+<span style="color: #006FE0;">ghci&gt;</span> distances
+<span style="color: #707183;">[</span><span style="color: #7388D6;">(</span><span style="color: #DA3B01;">0</span>,<span style="color: #DA3B01;">0</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">1</span>,<span style="color: #DA3B01;">1</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">2</span>,<span style="color: #DA3B01;">1</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">3</span>,<span style="color: #DA3B01;">2</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">4</span>,<span style="color: #DA3B01;">2</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">5</span>,<span style="color: #DA3B01;">3</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">6</span>,<span style="color: #DA3B01;">3</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">7</span>,<span style="color: #DA3B01;">4</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">8</span>,<span style="color: #DA3B01;">4</span><span style="color: #7388D6;">)</span>,<span style="color: #7388D6;">(</span><span style="color: #DA3B01;">9</span>,<span style="color: #DA3B01;">5</span><span style="color: #7388D6;">)</span><span style="color: #707183;">]</span>
+<span style="color: #006FE0;">ghci&gt;</span> provesShortest map417 <span style="color: #DA3B01;">0</span> <span style="color: #DA3B01;">9</span> <span style="color: #707183;">[</span><span style="color: #DA3B01;">1</span>,<span style="color: #DA3B01;">3</span>,<span style="color: #DA3B01;">5</span>,<span style="color: #DA3B01;">7</span>,<span style="color: #DA3B01;">9</span><span style="color: #707183;">]</span> distances
+<span style="color: #6434A3;">True</span>
+<span style="color: #006FE0;">ghci&gt;</span> provesShortest map417 <span style="color: #DA3B01;">0</span> <span style="color: #DA3B01;">9</span> <span style="color: #707183;">[</span><span style="color: #DA3B01;">1</span>,<span style="color: #DA3B01;">3</span>,<span style="color: #DA3B01;">4</span>,<span style="color: #DA3B01;">6</span>,<span style="color: #DA3B01;">8</span>,<span style="color: #DA3B01;">9</span><span style="color: #707183;">]</span> distances
+<span style="color: #6434A3;">False</span>
+</pre>
+</div>
+</div>
+
+<div class="me" style="font-weight: bold; margin-top: 0.8em">
+<p>
+<code>True</code> for the five steps, and <code>False</code> for your very first route, which takes six when place <code>9</code> says <code>5</code>.
+</p>
+</div>
+
+<div class="ai" style="margin-left: 2.5em; font-family: 'Courier New', Courier, monospace">
+<p>
+Then place <code>9</code> is mistaken.  Allow me to write a <code>6</code> over it.
+</p>
+</div>
+<div class="osbe-copy" style="position: relative;">
+<button class="osbe-copy-button" type="button" aria-label="Copy to clipboard" style="position: absolute; top: 0.4em; right: 0.4em; z-index: 1; font-size: 0.75em; cursor: pointer; padding: 0.1em 0.6em; border-radius: 4px; border: 1px solid #ccc; background: #fafafa; opacity: 0.8;" onclick="var p = this.parentElement.querySelector('pre') || this.parentElement, c = p.cloneNode(true); c.querySelectorAll('.linenr').forEach(function (n) { n.remove(); }); var b = this; navigator.clipboard.writeText(c.textContent.replace(/\n$/, '')).then(function () { b.textContent = 'Copied!'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); });">Copy</button>
+<div class="org-src-container">
+<pre class="src src-ghci"><span style="color: #006FE0;">ghci&gt;</span> provesShortest map417 <span style="color: #DA3B01;">0</span> <span style="color: #DA3B01;">9</span> <span style="color: #707183;">[</span><span style="color: #DA3B01;">1</span>,<span style="color: #DA3B01;">3</span>,<span style="color: #DA3B01;">4</span>,<span style="color: #DA3B01;">6</span>,<span style="color: #DA3B01;">8</span>,<span style="color: #DA3B01;">9</span><span style="color: #707183;">]</span> <span style="color: #707183;">(</span><span style="color: #7388D6;">(</span><span style="color: #DA3B01;">9</span>,<span style="color: #DA3B01;">6</span><span style="color: #7388D6;">)</span> <span style="color: #6434A3;">:</span> distances<span style="color: #707183;">)</span>
+<span style="color: #6434A3;">False</span>
+</pre>
+</div>
+</div>
+
+<div class="me" style="font-weight: bold; margin-top: 0.8em">
+<p>
+Nice try!  But place <code>8</code> says <code>4</code>, and it's right next door, so <code>9</code> can't say more than <code>5</code>.  To hide one lie, you'd have to
+change its neighbours, and then <i>their</i> neighbours, all the way back to the start, which has to say <code>0</code>.
+</p>
+</div>
+
+<div class="ai" style="margin-left: 2.5em; font-family: 'Courier New', Courier, monospace">
+<p>
+How tiresome.
+</p>
+</div>
+
+<div class="me" style="font-weight: bold; margin-top: 0.8em">
+<p>
+And I never read your code!  An answer that brings its own evidence is said to carry a <i>certificate</i>.<sup><abbr class="tooltip" tabindex="0" id="fnr.certificates">19<template><p class="footpara">
+An algorithm that returns evidence along with its answer is called a <i>certifying algorithm</i>, and the evidence is
+its <i>certificate</i>, or <i>witness</i>.  The algorithm may be as long and as clever as it likes: we only trust the checker, which should
+be so simple that it's obviously correct.
+</p>
+
+<p class="footpara">
+<b>By way of example</b>, say we're told that the greatest common divisor of 8633 and 7081 is 97.  Here's a certificate:
+</p>
+<ul class="org-ul">
+<li><code>8633 = 97 * 89</code> and <code>7081 = 97 * 73</code>, so 97 divides both.</li>
+<li><code>97 = 32 * 8633 - 39 * 7081</code>, so whatever divides both also divides 97, and hence none is greater.</li>
+</ul>
+
+<p class="footpara">
+Three lines of arithmetic, and we needn't know how anybody found those numbers.
+</p>
+
+<p class="footpara">
+<b>A "no" can have a certificate, too.</b>  The trick is to find something that couldn't exist if the answer were "yes":
+</p>
+
+<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
+
+
+<colgroup>
+<col  class="org-left" />
+
+<col  class="org-left" />
+
+<col  class="org-left" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col" class="org-left">Question</th>
+<th scope="col" class="org-left">Evidence for "yes"</th>
+<th scope="col" class="org-left">Evidence for "no"</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="org-left">Can we get from <code>x</code> to <code>y</code>?</td>
+<td class="org-left">A path</td>
+<td class="org-left">Some places, with <code>x</code> but not <code>y</code> among them, that no street leads out of</td>
+</tr>
+
+<tr>
+<td class="org-left">Can we put on these clothes, in some order?</td>
+<td class="org-left">The order</td>
+<td class="org-left">Rules that go round in a circle</td>
+</tr>
+
+<tr>
+<td class="org-left">Can we paint each place red or blue, so that no neighbours match?</td>
+<td class="org-left">The painting</td>
+<td class="org-left">A round trip with an odd number of streets</td>
+</tr>
+</tbody>
+</table>
+
+<p class="footpara">
+<b>What do we have to prove?</b>  That whenever the checker says <code>True</code>, the answer is right; this is called <i>soundness</i>, and for
+<code>provesShortest</code>, it's the argument that each street adds at most one.  We prove it once, about the checker, and never about the
+algorithm.  A buggy algorithm can still fail to give us an answer that passes, but it can't fool us with a wrong one.
+</p>
+
+<p class="footpara">
+So certificates sit between dice and proofs.  Dice tell us about the inputs they rolled; a certificate tells us about the very
+answer in our hands; and a proof of the algorithm covers every input, before we ever run it.
+</p>
+
+<p class="footpara">
+<b>Want to read more?</b>  <a href="https://doi.org/10.1016/j.cosrev.2010.09.009">Certifying algorithms</a>, by McConnell, Mehlhorn, Näher, and Schweitzer, is a survey with plenty of examples.  In similar
+spirit, <a href="https://doi.org/10.1145/263699.263712">Proof-carrying code</a>, by Necula, has whole programs arrive with a proof that they're safe to run, and the computer checks
+that proof before running them.
+</p></template></abbr></sup>
+I only have to trust my checker, and that's a few lines long.
+</p>
+</div>
+
+<div class="me" style="font-weight: bold; margin-top: 0.8em">
+<p>
 Then the 1000 tests?
 </p>
 </div>
@@ -6194,7 +6384,7 @@ Then take away one of my streets.  See if I care.
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 <a href="#the-triangle">Our triangle</a> again!  And I never needed to know the shortest path, only that closing a street can't
-shorten it.<sup><abbr class="tooltip" tabindex="0" id="fnr.19">19<template>This is a metamorphic relation too: one more way to
+shorten it.<sup><abbr class="tooltip" tabindex="0" id="fnr.20">20<template>This is a metamorphic relation too: one more way to
 <a href="#tricks-for-finding-a-law">change the input, and predict the output</a>.  But its change depends on the <i>output</i> of
 the first run, and not only on the input.  Its opposite number is <code>prop_deletion</code>, which closes the places that are
 <i>not</i> on the route.  <code>daemon12</code> obeyed that one, and got away.</template></abbr></sup>
@@ -6379,7 +6569,7 @@ You made those up.
 
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
-They're all big business!<sup><abbr class="tooltip" tabindex="0" id="fnr.20">20<template><a href="https://batfish.org">Batfish</a> does it for networks, <a href="https://fbinfer.com">Infer</a> for programs,
+They're all big business!<sup><abbr class="tooltip" tabindex="0" id="fnr.21">21<template><a href="https://batfish.org">Batfish</a> does it for networks, <a href="https://fbinfer.com">Infer</a> for programs,
 <a href="https://en.wikipedia.org/wiki/SPICE">SPICE</a> for circuits, and <a href="https://en.wikipedia.org/wiki/LS-DYNA">LS-DYNA</a> for car crashes.  Rolls-Royce keeps
 <a href="https://www.rolls-royce.com/innovation/digital/digital-twin.aspx">a twin of a jet engine</a>, fed by the sensors on the real one, and Waymo's cars practise in
 <a href="https://waymo.com/blog/2021/07/simulation-city/">a simulated city</a>.</template></abbr></sup>  When the prediction copies one particular thing, and keeps up with it, it's called a <i>digital twin</i>:
@@ -6396,7 +6586,7 @@ And who knows the right answers?
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 The real world!  I can type the commands into a real device, or drive the route and check the clock, or ask a person to
-write down what they hear, or just run the program and watch.<sup><abbr class="tooltip" tabindex="0" id="fnr.21">21<template>Predicting what a program does, without running it, is
+write down what they hear, or just run the program and watch.<sup><abbr class="tooltip" tabindex="0" id="fnr.22">22<template>Predicting what a program does, without running it, is
 called <i>static analysis</i>.  By way of example, such a tool may <i>trace</i> a program: list the steps it would take, and what each
 variable would hold along the way.  No tool can get this right for every program, so a good one sometimes has to say "I
 don't know".</template></abbr></sup>  But that's slow, and sometimes it costs me a car!  I can do it five times, not ten thousand.
@@ -6413,7 +6603,7 @@ Then roll your dice, and don't worry about the answers.
 <p>
 Dice aren't much good here, either: random audio is mostly static, and a random config is mostly nonsense.  I'd rather
 collect real ones, just as I did with <a href="#say-cheese">my lists of people</a>: configs from real devices, trips that people
-really drive, podcasts.  My dice can still pick which one to start from, and what to do to it next.<sup><abbr class="tooltip" tabindex="0" id="fnr.22">22<template>Waymo does this, too: it takes one scene on the
+really drive, podcasts.  My dice can still pick which one to start from, and what to do to it next.<sup><abbr class="tooltip" tabindex="0" id="fnr.23">23<template>Waymo does this, too: it takes one scene on the
 road, and <a href="https://www.technologyreview.com/2018/10/10/139862/waymos-cars-drive-10-million-miles-a-day-in-a-perilous-virtual-world/">varies it at random</a>, over and over, to see whether anything goes wrong.  They call it <i>fuzzing</i>.</template></abbr></sup>  They only lack the
 answers.
 </p>
@@ -6550,7 +6740,7 @@ Plenty of laws, and not one of them says what the right answer <i>is</i>.
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 That's the beauty of it!  They all have one shape: change the input with some <code>T</code>, and the two answers must be related
-by some <code>R</code>.<sup><abbr class="tooltip" tabindex="0" id="fnr.23">23<template>Such a law is a <i>metamorphic relation</i>.  Usually <code>R</code> is just equality, but
+by some <code>R</code>.<sup><abbr class="tooltip" tabindex="0" id="fnr.24">24<template>Such a law is a <i>metamorphic relation</i>.  Usually <code>R</code> is just equality, but
 <a href="#closing-a-street-never-helps">closing a street</a> uses <code>≥</code>.  Nor must we stop at two runs: <a href="#stopping-along-the-way">stopping for coffee</a> took three.</template></abbr></sup>
 </p>
 </div>
@@ -6917,7 +7107,7 @@ It was!  Look how far we've come: each time, I had less to check your answers ag
 I have laws for sorting, for getting dressed, for shortest paths, and even for my job!  So if a new teammate asks me what
 <code>mySort</code> should do, I don't need to show them pages of examples.  I can hand them the Laws of Sorting, and they say it all!  And since
 my laws are also tests, we can run them, to see whether <code>mySort</code> still obeys.  A page of documentation can't do that: it
-goes out of date, and nobody notices.<sup><abbr class="tooltip" tabindex="0" id="fnr.24">24<template>Laws that we can both read and run are called an <i>executable specification</i>.</template></abbr></sup>
+goes out of date, and nobody notices.<sup><abbr class="tooltip" tabindex="0" id="fnr.25">25<template>Laws that we can both read and run are called an <i>executable specification</i>.</template></abbr></sup>
 </p>
 </div>
 
@@ -6980,7 +7170,7 @@ Then why did you bother with laws at all?  Go back to examples.  I miss them.
 <p>
 Because the other three get past my examples!  Those cheats need repeats or long lists, and it took my laws and my dice
 to find them.  So I'm keeping both.  An example knows the exact answer, but only for one input.  A law covers every
-input, but says less about each.<sup><abbr class="tooltip" tabindex="0" id="fnr.25">25<template>An example is an <i>oracle test</i>: we know the answer, and check for it.  Rolling dice
+input, but says less about each.<sup><abbr class="tooltip" tabindex="0" id="fnr.26">26<template>An example is an <i>oracle test</i>: we know the answer, and check for it.  Rolling dice
 for the inputs is <i>generative testing</i>, and checking a law on whatever they roll is <i>property-based testing</i>.</template></abbr></sup>  And an
 example is still the quickest way to show somebody what I mean.
 </p>
@@ -7034,7 +7224,7 @@ Then here's one for any <code>f</code> you like: <code>f x == f x</code>.  All t
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 Of course they do, no program could ever fail that!  So it isn't a test at all.  A brand new photo is no better, until
-I look at it: it only says that the code does whatever the code does.<sup><abbr class="tooltip" tabindex="0" id="fnr.26">26<template>Some call this <i>tautology testing</i>.</template></abbr></sup>
+I look at it: it only says that the code does whatever the code does.<sup><abbr class="tooltip" tabindex="0" id="fnr.27">27<template>Some call this <i>tautology testing</i>.</template></abbr></sup>
 </p>
 </div>
 
@@ -7096,7 +7286,7 @@ of date.</dd>
 
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
-Being <i>sound</i> is harder than it looks, when a law is about the real world.<sup><abbr class="tooltip" tabindex="0" id="fnr.27">27<template>In our maps, closing a street never makes a trip shorter.  In a real city, closing a road can
+Being <i>sound</i> is harder than it looks, when a law is about the real world.<sup><abbr class="tooltip" tabindex="0" id="fnr.28">28<template>In our maps, closing a street never makes a trip shorter.  In a real city, closing a road can
 make everyone's trip <i>faster</i>, since drivers get in each other's way.  This is known as
 <a href="https://en.wikipedia.org/wiki/Braess%27s_paradox">Braess's paradox</a>.</template></abbr></sup>
 </p>
@@ -7117,7 +7307,7 @@ I was <i>helping</i>?!
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 All day long!  Some people even do it on purpose: they break their own code a little, and see whether any test
-notices.<sup><abbr class="tooltip" tabindex="0" id="fnr.28">28<template>This is called <i>mutation testing</i>.  Each broken copy is a <i>mutant</i>, and a test that notices it is said to
+notices.<sup><abbr class="tooltip" tabindex="0" id="fnr.29">29<template>This is called <i>mutation testing</i>.  Each broken copy is a <i>mutant</i>, and a test that notices it is said to
 <i>kill</i> it.  A mutant that survives is a hint that a test is missing.</template></abbr></sup>
 </p>
 </div>
@@ -7181,7 +7371,7 @@ Then I'll return <code>[]</code>.  Nothing trades places with nothing.
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 Each law has its silly function, but no silly function gets past both!  Whatever obeys them both, for every list, <i>is</i>
-<code>reverse</code>.<sup><abbr class="tooltip" tabindex="0" id="fnr.29">29<template>Keep cutting until only single things are left: <code>f [x, y, z] = f [z] ++ f [y] ++ f [x] = [z, y, x]</code>.  As
+<code>reverse</code>.<sup><abbr class="tooltip" tabindex="0" id="fnr.30">30<template>Keep cutting until only single things are left: <code>f [x, y, z] = f [z] ++ f [y] ++ f [x] = [z, y, x]</code>.  As
 for the empty list, it's two empty halves, so <code>f [] = f [] ++ f []</code>, and only <code>[]</code> is its own double.</template></abbr></sup>
 </p>
 </div>
@@ -7331,14 +7521,97 @@ See <a href="#no-card-out-of-place">~prop_ordered~ for cards</a> and <a href="#e
 recognising one doesn't.  Then I compare the answer with the question. Which primes multiply to 8633?  That takes a
 while, but checking 89 × 97 takes a moment.  Do check that they're primes, too, lest the Daemon hand me back 8633
 itself!  Likewise, filling in a school's timetable is hard; checking that nobody has to be in two places at once is
-easy.<sup><abbr class="tooltip" tabindex="0" id="fnr.30">30<template>This is what the famous question <i>P versus NP</i> is about.  <i>P</i> is the problems that a computer can <i>solve</i>
+easy.<sup><abbr class="tooltip" tabindex="0" id="fnr.31">31<template>This is what the famous question <i>P versus NP</i> is about.  <i>P</i> is the problems that a computer can <i>solve</i>
 quickly, like sorting a list, or finding the shortest path.  <i>NP</i> is the problems where, if somebody hands us a
 solution, a computer can <i>check</i> it quickly, like timetables, and big sudokus.  "Quickly" means that a bigger
 problem doesn't make the time explode: the number of steps grows like <code>n²</code> or <code>n³</code>, say, and not like <code>2ⁿ</code>.
 Whatever we can solve quickly, we can also check quickly: just solve it again, so P is part of NP.  But if we can
 check it quickly, can we always solve it quickly, too?  Nobody knows!  Most people who study it think not, and
 there's <a href="https://www.claymath.org/millennium/p-vs-np/">a million dollars</a> for whoever settles it.</template></abbr></sup> <br />
-See <a href="#hard-to-do-easy-to-check"><code>prop_obeys</code> for getting dressed</a>.</dd>
+See <a href="#hard-to-do-easy-to-check"><code>prop_obeys</code> for getting dressed</a>.
+<dl class="org-dl">
+<dt><a class="anchor" id="certificate" href="#certificate" aria-label="Permalink to certificate"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path></svg></a>(Certificate) Hard to check?  Ask for evidence</dt><dd><b>I use it when</b> an answer is hard to check by itself, but
+whoever found it could tell me <i>why</i> it's right.  Then 𝒻 returns its answer and a reason, and I check the two
+together.  Is 8633 a prime?  A bare "no" teaches me nothing, but "no, it's 89 × 97" settles it.  The reason may come
+from anyone, even the Daemon, since a bad one doesn't get past my checker.  And it's cheap enough to run on real
+answers, for real users, and not only on my dice's.<sup><abbr class="tooltip" tabindex="0" id="fnr.certificates.19">19<template><p class="footpara">
+An algorithm that returns evidence along with its answer is called a <i>certifying algorithm</i>, and the evidence is
+its <i>certificate</i>, or <i>witness</i>.  The algorithm may be as long and as clever as it likes: we only trust the checker, which should
+be so simple that it's obviously correct.
+</p>
+
+<p class="footpara">
+<b>By way of example</b>, say we're told that the greatest common divisor of 8633 and 7081 is 97.  Here's a certificate:
+</p>
+<ul class="org-ul">
+<li><code>8633 = 97 * 89</code> and <code>7081 = 97 * 73</code>, so 97 divides both.</li>
+<li><code>97 = 32 * 8633 - 39 * 7081</code>, so whatever divides both also divides 97, and hence none is greater.</li>
+</ul>
+
+<p class="footpara">
+Three lines of arithmetic, and we needn't know how anybody found those numbers.
+</p>
+
+<p class="footpara">
+<b>A "no" can have a certificate, too.</b>  The trick is to find something that couldn't exist if the answer were "yes":
+</p>
+
+<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
+
+
+<colgroup>
+<col  class="org-left" />
+
+<col  class="org-left" />
+
+<col  class="org-left" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col" class="org-left">Question</th>
+<th scope="col" class="org-left">Evidence for "yes"</th>
+<th scope="col" class="org-left">Evidence for "no"</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="org-left">Can we get from <code>x</code> to <code>y</code>?</td>
+<td class="org-left">A path</td>
+<td class="org-left">Some places, with <code>x</code> but not <code>y</code> among them, that no street leads out of</td>
+</tr>
+
+<tr>
+<td class="org-left">Can we put on these clothes, in some order?</td>
+<td class="org-left">The order</td>
+<td class="org-left">Rules that go round in a circle</td>
+</tr>
+
+<tr>
+<td class="org-left">Can we paint each place red or blue, so that no neighbours match?</td>
+<td class="org-left">The painting</td>
+<td class="org-left">A round trip with an odd number of streets</td>
+</tr>
+</tbody>
+</table>
+
+<p class="footpara">
+<b>What do we have to prove?</b>  That whenever the checker says <code>True</code>, the answer is right; this is called <i>soundness</i>, and for
+<code>provesShortest</code>, it's the argument that each street adds at most one.  We prove it once, about the checker, and never about the
+algorithm.  A buggy algorithm can still fail to give us an answer that passes, but it can't fool us with a wrong one.
+</p>
+
+<p class="footpara">
+So certificates sit between dice and proofs.  Dice tell us about the inputs they rolled; a certificate tells us about the very
+answer in our hands; and a proof of the algorithm covers every input, before we ever run it.
+</p>
+
+<p class="footpara">
+<b>Want to read more?</b>  <a href="https://doi.org/10.1016/j.cosrev.2010.09.009">Certifying algorithms</a>, by McConnell, Mehlhorn, Näher, and Schweitzer, is a survey with plenty of examples.  In similar
+spirit, <a href="https://doi.org/10.1145/263699.263712">Proof-carrying code</a>, by Necula, has whole programs arrive with a proof that they're safe to run, and the computer checks
+that proof before running them.
+</p></template></abbr></sup> <br />
+See <a href="#show-your-work"><code>provesShortest</code> for shortest paths</a>.</dd>
+</dl></dd>
 <dt><a class="anchor" id="invariant" href="#invariant" aria-label="Permalink to invariant"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path></svg></a>(Invariant) Some things never change, <span style="color:green;">𝑰</span>(𝒻 x) = <span style="color:green;">𝑰</span>(x)</dt><dd><b>I use it when</b> 𝒻 moves things
 around, or changes how they look, and something must survive the trip.  Find an <span style="color:green;">𝑰</span> that doesn't notice 𝒻 at
 all. Sorting keeps the length, <code>length (sort xs) == length xs</code>, and so does <code>map</code>: <code>length (map g xs) == length xs</code>.
@@ -7442,7 +7715,7 @@ See <a href="#start-small-and-say-how-it-grows"><code>prop_single</code> and <co
 </p></dd>
 <dt><a class="anchor" id="monoidal" href="#monoidal" aria-label="Permalink to monoidal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path></svg></a>(Monoidal) Cut it anywhere, 𝒻(zero) = e and 𝒻(x ; y) = 𝒻(x) ⊕ 𝒻(y)</dt><dd><p>
 <b>I use it when</b> two inputs can be joined into one, with some <code>;</code>, and there's an empty input, <code>zero</code>, that adds nothing.
-Lists have <code>++</code> and <code>[]</code>, and commands have "and then" and "do nothing".<sup><abbr class="tooltip" tabindex="0" id="fnr.31">31<template>It shouldn't matter how I group things,
+Lists have <code>++</code> and <code>[]</code>, and commands have "and then" and "do nothing".<sup><abbr class="tooltip" tabindex="0" id="fnr.32">32<template>It shouldn't matter how I group things,
 <code>(x ; y) ; z = x ; (y ; z)</code>, nor whether I join on a <code>zero</code>, <code>x ; zero = x = zero ; x</code>.  Anything with such a <code>;</code> and <code>zero</code> is
 called a <i>monoid</i>, and an 𝒻 that gets along with them is a <i>monoid homomorphism</i>.  If I wrote <code>;</code> myself, then those are
 laws to test, too!</template></abbr></sup>  I say how to join two answers, ⊕, and then doing a job in pieces should be the same as doing it all at
@@ -7469,8 +7742,8 @@ If I don't know how to join two answers, I still get some laws for free: 𝒻(x 
 See <a href="#start-small-and-say-how-it-grows"><code>prop_halves</code> for reversing</a>, where the halves trade places, and <a href="#obeying-the-device-laws"><code>prop_batches</code> for devices</a>, where ⊕ is "and then".
 </p></dd>
 <dt><a class="anchor" id="metamorphic-relation" href="#metamorphic-relation" aria-label="Permalink to metamorphic-relation"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill-rule="evenodd" d="M4 9h1v1H4c-1.5 0-3-1.69-3-3.5S2.55 3 4 3h4c1.45 0 3 1.69 3 3.5 0 1.41-.91 2.72-2 3.25V8.59c.58-.45 1-1.27 1-2.09C10 5.22 8.98 4 8 4H4c-.98 0-2 1.22-2 2.5S3 9 4 9zm9-3h-1v1h1c1 0 2 1.22 2 2.5S13.98 12 13 12H9c-.98 0-2-1.22-2-2.5 0-.83.42-1.64 1-2.09V6.25c-1.09.53-2 1.84-2 3.25C6 11.31 7.55 13 9 13h4c1.45 0 3-1.69 3-3.5S14.5 6 13 6z"></path></svg></a>(Metamorphic relation) Change the input, and predict the output, 𝒻(<span style="color:green;">Δ</span> x) ∼ <span style="color:blue;">Δ</span> 𝒻(x)</dt><dd><p>
-<b>I use it when</b> a task is hard to do <i>and</i> <a href="#postcondition">hard to check</a>! I can't look at one
-route and tell whether it's the shortest, but I can tell when two answers don't fit together: the way back should be
+<b>I use it when</b> a task is hard to do <i>and</i> <a href="#postcondition">hard to check</a>, and nobody <a href="#certificate">shows their work</a>! I can't
+look at one route and tell whether it's the shortest, but I can tell when two answers don't fit together: the way back should be
 just as long.  Nor can I tell what <code>sin 1.234</code> is, but I do know that <code>sin (π - x)</code> and <code>sin x</code> should agree, up to
 rounding.  And looking for "red shoes" should never find more than looking for "shoes".  So, poke the input with
 some <span style="color:green;">Δ</span>, and the output should respond with some <span style="color:blue;">Δ</span> of its own.
@@ -7712,7 +7985,7 @@ For a sort, too?
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 Only if <code>g</code> keeps the order, like adding <code>1</code> to every number.  Negating doesn't, and that's why <a href="#~prop_negate~">~prop_negate~</a> needs a
-different <span style="color:blue;">Δ</span>.<sup><abbr class="tooltip" tabindex="0" id="fnr.32">32<template>Any <code>f :: [a] -&gt; [a]</code> satisfies <code>f . fmap g = fmap g . f</code>, for every <code>g</code>, <a href="#a-type-is-a-property-too">by its type alone</a>: it can't
+different <span style="color:blue;">Δ</span>.<sup><abbr class="tooltip" tabindex="0" id="fnr.33">33<template>Any <code>f :: [a] -&gt; [a]</code> satisfies <code>f . fmap g = fmap g . f</code>, for every <code>g</code>, <a href="#a-type-is-a-property-too">by its type alone</a>: it can't
 tell what it is moving around.  A sort may also compare, so its <code>g</code> must respect the comparison.  Squares like these are
 called <i>commuting diagrams</i>.  Calculus has one, too: a function is continuous exactly when
 <code>f(lim xₙ) = lim f(xₙ)</code>, for every sequence that converges.  There, both <span style="color:green;">Δ</span> and <span style="color:blue;">Δ</span> are "take the limit".
@@ -7737,7 +8010,7 @@ All these tricks of yours are just common sense.
 
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
-Exactly!  I knew them all along, I'd just never written them down as tests.<sup><abbr class="tooltip" tabindex="0" id="fnr.33">33<template>The names in
+Exactly!  I knew them all along, I'd just never written them down as tests.<sup><abbr class="tooltip" tabindex="0" id="fnr.34">34<template>The names in
 parentheses are what the literature calls them.  Validity looks at one output alone; postconditions and invariants relate one output to its input; and
 metamorphic relations, idempotence among them, relate the outputs of two runs, like the check that caught the Daemon on
 <a href="#the-triangle">the triangle</a>.  As for the round trip, <code>topoSort . chain</code> gives back the list we began with, which makes
@@ -7904,7 +8177,7 @@ Fewer, but never none.
 <div class="me" style="font-weight: bold; margin-top: 0.8em">
 <p>
 Not with dice.  For that, I'd need a proof: an argument that covers every list at once.  Say, <a href="#~isort~">~isort~</a> sorts the empty
-list; and whenever it sorts a list, it also sorts that list with one more element.  So it sorts them all.<sup><abbr class="tooltip" tabindex="0" id="fnr.34">34<template>This kind
+list; and whenever it sorts a list, it also sorts that list with one more element.  So it sorts them all.<sup><abbr class="tooltip" tabindex="0" id="fnr.35">35<template>This kind
 of proof is called <i>induction</i>.  It works like a row of dominoes: the first one falls, and each one knocks over the
 next, so they all fall.</template></abbr></sup>
 </p>
@@ -8338,45 +8611,122 @@ solved a sudoku, and want to convince me without giving the solution away: drop 
 it, and let me look inside.  I see that <code>1</code> to <code>9</code> are all there, but not where they go.  Here, too, I learn whether your
 answers fit together, but not what the right ones are.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.19" class="footnum" href="#fnr.19" role="doc-backlink">19</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This is a metamorphic relation too: one more way to
+<div class="footdef"><sup><a id="fn.certificates" class="footnum" href="#fnr.certificates" role="doc-backlink">19</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">
+An algorithm that returns evidence along with its answer is called a <i>certifying algorithm</i>, and the evidence is
+its <i>certificate</i>, or <i>witness</i>.  The algorithm may be as long and as clever as it likes: we only trust the checker, which should
+be so simple that it's obviously correct.
+</p>
+
+<p class="footpara">
+<b>By way of example</b>, say we're told that the greatest common divisor of 8633 and 7081 is 97.  Here's a certificate:
+</p>
+<ul class="org-ul">
+<li><code>8633 = 97 * 89</code> and <code>7081 = 97 * 73</code>, so 97 divides both.</li>
+<li><code>97 = 32 * 8633 - 39 * 7081</code>, so whatever divides both also divides 97, and hence none is greater.</li>
+</ul>
+
+<p class="footpara">
+Three lines of arithmetic, and we needn't know how anybody found those numbers.
+</p>
+
+<p class="footpara">
+<b>A "no" can have a certificate, too.</b>  The trick is to find something that couldn't exist if the answer were "yes":
+</p>
+
+<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
+
+
+<colgroup>
+<col  class="org-left" />
+
+<col  class="org-left" />
+
+<col  class="org-left" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col" class="org-left">Question</th>
+<th scope="col" class="org-left">Evidence for "yes"</th>
+<th scope="col" class="org-left">Evidence for "no"</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="org-left">Can we get from <code>x</code> to <code>y</code>?</td>
+<td class="org-left">A path</td>
+<td class="org-left">Some places, with <code>x</code> but not <code>y</code> among them, that no street leads out of</td>
+</tr>
+
+<tr>
+<td class="org-left">Can we put on these clothes, in some order?</td>
+<td class="org-left">The order</td>
+<td class="org-left">Rules that go round in a circle</td>
+</tr>
+
+<tr>
+<td class="org-left">Can we paint each place red or blue, so that no neighbours match?</td>
+<td class="org-left">The painting</td>
+<td class="org-left">A round trip with an odd number of streets</td>
+</tr>
+</tbody>
+</table>
+
+<p class="footpara">
+<b>What do we have to prove?</b>  That whenever the checker says <code>True</code>, the answer is right; this is called <i>soundness</i>, and for
+<code>provesShortest</code>, it's the argument that each street adds at most one.  We prove it once, about the checker, and never about the
+algorithm.  A buggy algorithm can still fail to give us an answer that passes, but it can't fool us with a wrong one.
+</p>
+
+<p class="footpara">
+So certificates sit between dice and proofs.  Dice tell us about the inputs they rolled; a certificate tells us about the very
+answer in our hands; and a proof of the algorithm covers every input, before we ever run it.
+</p>
+
+<p class="footpara">
+<b>Want to read more?</b>  <a href="https://doi.org/10.1016/j.cosrev.2010.09.009">Certifying algorithms</a>, by McConnell, Mehlhorn, Näher, and Schweitzer, is a survey with plenty of examples.  In similar
+spirit, <a href="https://doi.org/10.1145/263699.263712">Proof-carrying code</a>, by Necula, has whole programs arrive with a proof that they're safe to run, and the computer checks
+that proof before running them.
+</p></div></div>
+
+<div class="footdef"><sup><a id="fn.20" class="footnum" href="#fnr.20" role="doc-backlink">20</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This is a metamorphic relation too: one more way to
 <a href="#tricks-for-finding-a-law">change the input, and predict the output</a>.  But its change depends on the <i>output</i> of
 the first run, and not only on the input.  Its opposite number is <code>prop_deletion</code>, which closes the places that are
 <i>not</i> on the route.  <code>daemon12</code> obeyed that one, and got away.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.20" class="footnum" href="#fnr.20" role="doc-backlink">20</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara"><a href="https://batfish.org">Batfish</a> does it for networks, <a href="https://fbinfer.com">Infer</a> for programs,
+<div class="footdef"><sup><a id="fn.21" class="footnum" href="#fnr.21" role="doc-backlink">21</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara"><a href="https://batfish.org">Batfish</a> does it for networks, <a href="https://fbinfer.com">Infer</a> for programs,
 <a href="https://en.wikipedia.org/wiki/SPICE">SPICE</a> for circuits, and <a href="https://en.wikipedia.org/wiki/LS-DYNA">LS-DYNA</a> for car crashes.  Rolls-Royce keeps
 <a href="https://www.rolls-royce.com/innovation/digital/digital-twin.aspx">a twin of a jet engine</a>, fed by the sensors on the real one, and Waymo's cars practise in
 <a href="https://waymo.com/blog/2021/07/simulation-city/">a simulated city</a>.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.21" class="footnum" href="#fnr.21" role="doc-backlink">21</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Predicting what a program does, without running it, is
+<div class="footdef"><sup><a id="fn.22" class="footnum" href="#fnr.22" role="doc-backlink">22</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Predicting what a program does, without running it, is
 called <i>static analysis</i>.  By way of example, such a tool may <i>trace</i> a program: list the steps it would take, and what each
 variable would hold along the way.  No tool can get this right for every program, so a good one sometimes has to say "I
 don't know".</p></div></div>
 
-<div class="footdef"><sup><a id="fn.22" class="footnum" href="#fnr.22" role="doc-backlink">22</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Waymo does this, too: it takes one scene on the
+<div class="footdef"><sup><a id="fn.23" class="footnum" href="#fnr.23" role="doc-backlink">23</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Waymo does this, too: it takes one scene on the
 road, and <a href="https://www.technologyreview.com/2018/10/10/139862/waymos-cars-drive-10-million-miles-a-day-in-a-perilous-virtual-world/">varies it at random</a>, over and over, to see whether anything goes wrong.  They call it <i>fuzzing</i>.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.23" class="footnum" href="#fnr.23" role="doc-backlink">23</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Such a law is a <i>metamorphic relation</i>.  Usually <code>R</code> is just equality, but
+<div class="footdef"><sup><a id="fn.24" class="footnum" href="#fnr.24" role="doc-backlink">24</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Such a law is a <i>metamorphic relation</i>.  Usually <code>R</code> is just equality, but
 <a href="#closing-a-street-never-helps">closing a street</a> uses <code>≥</code>.  Nor must we stop at two runs: <a href="#stopping-along-the-way">stopping for coffee</a> took three.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.24" class="footnum" href="#fnr.24" role="doc-backlink">24</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Laws that we can both read and run are called an <i>executable specification</i>.</p></div></div>
+<div class="footdef"><sup><a id="fn.25" class="footnum" href="#fnr.25" role="doc-backlink">25</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Laws that we can both read and run are called an <i>executable specification</i>.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.25" class="footnum" href="#fnr.25" role="doc-backlink">25</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">An example is an <i>oracle test</i>: we know the answer, and check for it.  Rolling dice
+<div class="footdef"><sup><a id="fn.26" class="footnum" href="#fnr.26" role="doc-backlink">26</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">An example is an <i>oracle test</i>: we know the answer, and check for it.  Rolling dice
 for the inputs is <i>generative testing</i>, and checking a law on whatever they roll is <i>property-based testing</i>.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.26" class="footnum" href="#fnr.26" role="doc-backlink">26</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Some call this <i>tautology testing</i>.</p></div></div>
+<div class="footdef"><sup><a id="fn.27" class="footnum" href="#fnr.27" role="doc-backlink">27</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Some call this <i>tautology testing</i>.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.27" class="footnum" href="#fnr.27" role="doc-backlink">27</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">In our maps, closing a street never makes a trip shorter.  In a real city, closing a road can
+<div class="footdef"><sup><a id="fn.28" class="footnum" href="#fnr.28" role="doc-backlink">28</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">In our maps, closing a street never makes a trip shorter.  In a real city, closing a road can
 make everyone's trip <i>faster</i>, since drivers get in each other's way.  This is known as
 <a href="https://en.wikipedia.org/wiki/Braess%27s_paradox">Braess's paradox</a>.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.28" class="footnum" href="#fnr.28" role="doc-backlink">28</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This is called <i>mutation testing</i>.  Each broken copy is a <i>mutant</i>, and a test that notices it is said to
+<div class="footdef"><sup><a id="fn.29" class="footnum" href="#fnr.29" role="doc-backlink">29</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This is called <i>mutation testing</i>.  Each broken copy is a <i>mutant</i>, and a test that notices it is said to
 <i>kill</i> it.  A mutant that survives is a hint that a test is missing.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.29" class="footnum" href="#fnr.29" role="doc-backlink">29</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Keep cutting until only single things are left: <code>f [x, y, z] = f [z] ++ f [y] ++ f [x] = [z, y, x]</code>.  As
+<div class="footdef"><sup><a id="fn.30" class="footnum" href="#fnr.30" role="doc-backlink">30</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Keep cutting until only single things are left: <code>f [x, y, z] = f [z] ++ f [y] ++ f [x] = [z, y, x]</code>.  As
 for the empty list, it's two empty halves, so <code>f [] = f [] ++ f []</code>, and only <code>[]</code> is its own double.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.30" class="footnum" href="#fnr.30" role="doc-backlink">30</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This is what the famous question <i>P versus NP</i> is about.  <i>P</i> is the problems that a computer can <i>solve</i>
+<div class="footdef"><sup><a id="fn.31" class="footnum" href="#fnr.31" role="doc-backlink">31</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This is what the famous question <i>P versus NP</i> is about.  <i>P</i> is the problems that a computer can <i>solve</i>
 quickly, like sorting a list, or finding the shortest path.  <i>NP</i> is the problems where, if somebody hands us a
 solution, a computer can <i>check</i> it quickly, like timetables, and big sudokus.  "Quickly" means that a bigger
 problem doesn't make the time explode: the number of steps grows like <code>n²</code> or <code>n³</code>, say, and not like <code>2ⁿ</code>.
@@ -8384,12 +8734,12 @@ Whatever we can solve quickly, we can also check quickly: just solve it again, s
 check it quickly, can we always solve it quickly, too?  Nobody knows!  Most people who study it think not, and
 there's <a href="https://www.claymath.org/millennium/p-vs-np/">a million dollars</a> for whoever settles it.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.31" class="footnum" href="#fnr.31" role="doc-backlink">31</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">It shouldn't matter how I group things,
+<div class="footdef"><sup><a id="fn.32" class="footnum" href="#fnr.32" role="doc-backlink">32</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">It shouldn't matter how I group things,
 <code>(x ; y) ; z = x ; (y ; z)</code>, nor whether I join on a <code>zero</code>, <code>x ; zero = x = zero ; x</code>.  Anything with such a <code>;</code> and <code>zero</code> is
 called a <i>monoid</i>, and an 𝒻 that gets along with them is a <i>monoid homomorphism</i>.  If I wrote <code>;</code> myself, then those are
 laws to test, too!</p></div></div>
 
-<div class="footdef"><sup><a id="fn.32" class="footnum" href="#fnr.32" role="doc-backlink">32</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Any <code>f :: [a] -&gt; [a]</code> satisfies <code>f . fmap g = fmap g . f</code>, for every <code>g</code>, <a href="#a-type-is-a-property-too">by its type alone</a>: it can't
+<div class="footdef"><sup><a id="fn.33" class="footnum" href="#fnr.33" role="doc-backlink">33</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">Any <code>f :: [a] -&gt; [a]</code> satisfies <code>f . fmap g = fmap g . f</code>, for every <code>g</code>, <a href="#a-type-is-a-property-too">by its type alone</a>: it can't
 tell what it is moving around.  A sort may also compare, so its <code>g</code> must respect the comparison.  Squares like these are
 called <i>commuting diagrams</i>.  Calculus has one, too: a function is continuous exactly when
 <code>f(lim xₙ) = lim f(xₙ)</code>, for every sequence that converges.  There, both <span style="color:green;">Δ</span> and <span style="color:blue;">Δ</span> are "take the limit".
@@ -8397,7 +8747,7 @@ In category theory, an <code>f</code> that works alike for every type, and has s
 <a href="https://alhassy.com/PathCat#how-natural-is-naturality"><i>natural transformation</i></a>.  I once wrote down all the things that "natural" can mean, this
 <a href="https://alhassy.com/PathCat#naturality-is-restructure-modify-commutativity">very square</a> among them.</p></div></div>
 
-<div class="footdef"><sup><a id="fn.33" class="footnum" href="#fnr.33" role="doc-backlink">33</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">The names in
+<div class="footdef"><sup><a id="fn.34" class="footnum" href="#fnr.34" role="doc-backlink">34</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">The names in
 parentheses are what the literature calls them.  Validity looks at one output alone; postconditions and invariants relate one output to its input; and
 metamorphic relations, idempotence among them, relate the outputs of two runs, like the check that caught the Daemon on
 <a href="#the-triangle">the triangle</a>.  As for the round trip, <code>topoSort . chain</code> gives back the list we began with, which makes
@@ -8406,7 +8756,7 @@ dividing by 5 and rounding down, then multiplying by 5, never gives more than we
 <i>Galois connection</i>, and lists have them, too: <code>zs</code> is a prefix of <code>take n xs</code> exactly when <code>zs</code> is a prefix of <code>xs</code> with
 at most <code>n</code> elements.  That one law says everything there is to know about <code>take</code>, for <code>n ≥ 0</code>!</p></div></div>
 
-<div class="footdef"><sup><a id="fn.34" class="footnum" href="#fnr.34" role="doc-backlink">34</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This kind
+<div class="footdef"><sup><a id="fn.35" class="footnum" href="#fnr.35" role="doc-backlink">35</a></sup> <div class="footpara" role="doc-footnote"><p class="footpara">This kind
 of proof is called <i>induction</i>.  It works like a row of dominoes: the first one falls, and each one knocks over the
 next, so they all fall.</p></div></div>
 
