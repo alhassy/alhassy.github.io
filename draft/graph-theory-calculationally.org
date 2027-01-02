@@ -1,0 +1,1382 @@
+#+title: Graph Theory, Calculationally
+#+author: Musa Al-hassy
+#+email: alhassy@gmail.com
+#+date: January 1, 2027
+#+modified: 2027-01-01
+#+filetags: math calculation program-proving haskell
+#+fileimage: petersen-graph.png 350 350
+#+description: Handshakes, bridges, trees, planar drawings, and then depth-first search, breadth-first search, Dijkstra, and Warshall:
+#+description: a large part of graph theory, with every proof a calculation. No hand-waving, even where hands are shaken.
+
+# The \def's below are known to every formula of the page.
+#+begin_math
+\def\Id{\mathsf{Id}}
+\def\even{\mathsf{even}\,}
+\def\odd{\mathsf{odd}\,}
+\def\true{\mathsf{true}}
+\def\false{\mathsf{false}}
+\def\conv#1{#1^{\smallsmile}}
+\def\co#1{\overline{#1}}
+\def\deg#1{d_{#1}}
+\def\linked{\sim}
+\def\ahead{\mathsf{ahead}\,}
+\def\dfs#1#2{\mathsf{dfs}\,#1\,#2}
+\def\ordered{\mathsf{ordered}\,}
+\def\next{\mathsf{next}\,}
+#+end_math
+
+* Abstract                                                           :ignore:
+:PROPERTIES:
+:CUSTOM_ID: abstract
+:END:
+
+At a party, some people shake hands. However the evening goes, *the number of people who shook an odd number of hands is
+even.* Why?
+
+The usual answer is a paragraph of prose, with a picture, and a “clearly” or two. Ours is a handful of lines, each
+following from the one before it by a reason we can point at. That is a /calculation/, and it's how we'll prove
+everything here, from that party to Dijkstra's algorithm.
+
+Graph theory has a name for being all pictures and no algebra. Yet only a few tools do nearly all of the work:
+
+| The tool                                        | What we calculate with it                                                  |
+|-------------------------------------------------+----------------------------------------------------------------------------|
+| Counting the same thing in two ways             | Handshakes, parties, triangles, the bridges of Königsberg                  |
+| One law for “there is a path”                   | Components, two-colourings, searching, orderings                           |
+| One equation relating nodes, edges, and cycles  | Trees, leaves, Euler's formula, cheapest spanning trees                    |
+| Replacing “or” by “minimum”, and “and” by “plus” | Shortest paths: Dijkstra, Floyd, Bellman and Ford                          |
+
+Each section is small, and most can be read alone. We need only sets, relations, and sums.
+
+#+begin_details “How do I read a calculation? And what are the rules for sums?”
+Each line is an expression; between two lines is how they are related, and why. So the following proves $a ≤ c$:
+
+#+begin_math
+a
+={ Why $a$ and $b$ are equal }
+b
+≤{ Why $b$ is at most $c$ }
+c
+#+end_math
+
+We write $(Σ\, x \mid R • P)$ for the sum of all $P$, where $x$ ranges over the values satisfying $R$; likewise
+$(∀\, x \mid R • P)$, and $(↓\, x \mid R • P)$ for the minimum. We omit $R$ when it's clear. Here are the rules we use:
+
+| Name         | Rule                                                                   |
+|--------------+------------------------------------------------------------------------|
+| One-point    | $(Σ\, x \mid x = a • P\,x) \;=\; P\,a$                                     |
+| Split        | $(Σ\, x • P + Q) \;=\; (Σ\, x • P) + (Σ\, x • Q)$                            |
+| Interchange  | $(Σ\, x • (Σ\, y • P)) \;=\; (Σ\, y • (Σ\, x • P))$                           |
+| Counting     | $♯\{x \mid R\} \;=\; (Σ\, x • [R])$, where $[\true] = 1$ and $[\false] = 0$ |
+
+The last one lets us turn a truth into a number: $[R]$ is 1 when $R$ is true, and 0 otherwise.
+
+Finally, “≡” is equality of truth values, and it's associative. So $p \,≡\, q \,≡\, r$ needs no brackets, and we may
+read it in whichever way suits us. Most people have never been told this, and it's a shame.
+#+end_details
+
+* Counting, twice
+:PROPERTIES:
+:CUSTOM_ID: counting-twice
+:END:
+
+** A graph is a relation
+:PROPERTIES:
+:CUSTOM_ID: a-graph-is-a-relation
+:END:
+
+Here are six people, Ali to Fay, and a line between each two who shook hands.
+
+#+begin_graph :direction right
+#+node: shape=circle fontname=Georgia
+#+edge: dir=none
+- <<a>> a
+  + [[b]]
+  + [[c]]
+- <<b>> b
+  + [[c]]
+- <<c>> c
+  + <<d>> d
+    + <<e>> e
+- <<f>> f
+#+end_graph
+
+A *graph* is some /nodes/ $V$, finitely many, and a relation $R$ on them. We read $x \,R\, y$ as “there's an arc from
+$x$ to $y$”. That's it! So everything we know about relations is something we know about graphs.
+
+When $R$ is symmetric, as with handshakes, we may forget the arrowheads, and speak of an /edge/ $e = \{x, y\}$. We call
+such graphs /undirected/. If, moreover, no one shakes their own hand, then the graph is /simple/. Until the next part,
+all graphs are simple, and $E$ is their set of edges.
+
+(A relation can't say that two nodes are joined /twice/. For that, edges need names, and then we've a function from
+names to pairs. We'll only need this in Königsberg.)
+
+** Shaking hands
+:PROPERTIES:
+:CUSTOM_ID: shaking-hands
+:END:
+
+The /degree/ of a node is how many edges it has: $\deg{v} = (Σ\, e \mid v ∈ e • 1)$. What do the degrees sum to?
+
+#+begin_math
+(Σ\, v • \deg{v})
+={ Definition of degree }
+(Σ\, v • (Σ\, e \mid v ∈ e • 1))
+={ Interchange: let each edge count its nodes, instead }
+(Σ\, e • (Σ\, v \mid v ∈ e • 1))
+={ Each edge has two nodes }
+(Σ\, e • 2)
+={ Arithmetic }
+2 · ♯E   teal:<<Handshake>>
+#+end_math
+
+At our party, $2 + 2 + 3 + 2 + 1 + 0 = 10$, and there are 5 handshakes.
+
+The one step with an idea in it is the interchange. Dijkstra, in [[https://www.cs.utexas.edu/~EWD/transcriptions/EWD12xx/EWD1282.html][EWD1282]], does the same for directed graphs, and says
+he “tried all sorts of alternatives”: once one eliminates the handwaving, they all came out longer.
+
+** The odd ones out
+:PROPERTIES:
+:CUSTOM_ID: the-odd-ones-out
+:END:
+
+Now for our opening claim. We want the parity of a count, and we know a sum; so let's turn the one into the other. What
+makes this work is that parity doesn't mind being taken early: $\even (m + n) \;\;≡\;\; \even m \,≡\, \even n$.
+
+#+begin_math
+\even (♯\{v \mid \odd \deg{v}\})
+≡{ Counting }
+\even (Σ\, v • [\odd \deg{v}])
+≡{ The parity of a sum needs only the parity of its terms;
+   and $[\odd n]$ has the parity of $n$ }
+\even (Σ\, v • \deg{v})
+≡{ [[Handshake]] }
+\even (2 · ♯E)
+≡{ Arithmetic }
+\true   teal:<<Odd Ones>>
+#+end_math
+
+At our party, the odd ones are c and e. There's no party with exactly one, or three.
+
+** Two people with equally many friends
+:PROPERTIES:
+:CUSTOM_ID: two-people-with-equally-many-friends
+:END:
+
+*At any party of two or more, two people know equally many people there.* (Knowing is mutual, and no one counts
+themself.)
+
+Suppose not: say all $n$ degrees are different. Each is one of the $n$ numbers $0, 1, …, n-1$, so every one of those
+numbers is taken. In particular, there's someone who knows nobody, and someone who knows everybody:
+
+#+begin_math
+\text{all degrees are different}
+⇒{ $n$ different numbers, from $0$ up to $n - 1$, are all of them }
+(∃\, u, w • \deg{u} = 0 \;∧\; \deg{w} = n - 1)
+⇒{ $n - 1 ≠ 0$, so $u ≠ w$; and $w$ knows everyone else, so $u$ too }
+(∃\, u, w • \deg{u} = 0 \;∧\; w \,R\, u)
+⇒{ $R$ is symmetric, so $u$ knows someone }
+(∃\, u • \deg{u} = 0 \;∧\; \deg{u} ≥ 1)
+≡{ Arithmetic }
+\false
+#+end_math
+
+Notice where we used “two or more”: in $n - 1 ≠ 0$. A party of one is lonely, and also a counterexample.
+
+** No triangles, few edges
+:PROPERTIES:
+:CUSTOM_ID: no-triangles-few-edges
+:END:
+
+How many handshakes can there be, without three people who have all shaken hands with each other? Mantel answered this
+in 1907: with $n$ people, at most $n^2 / 4$.
+
+When there are no triangles, the two ends of an edge have no neighbour in common. So $\deg{u} + \deg{v} ≤ n$ for each
+edge $\{u, v\}$. That's all we know, and it's about sums of degrees /over an edge/; so we head for such a sum. Let
+$m = ♯E$.
+
+#+begin_math
+4 · m^2
+={ [[Handshake]], squared }
+(Σ\, v • \deg{v})^2
+≤{ Cauchy-Schwarz: the square of a sum of $n$ numbers
+   is at most $n$ times the sum of their squares }
+n · (Σ\, v • \deg{v}^2)
+={ $\deg{v}^2$ is $\deg{v}$, added up $\deg{v}$ times: once per edge of $v$ }
+n · (Σ\, v • (Σ\, e \mid v ∈ e • \deg{v}))
+={ Interchange, again! }
+n · (Σ\, e • (Σ\, v \mid v ∈ e • \deg{v}))
+≤{ No triangles: the two degrees of an edge sum to at most $n$ }
+n · (Σ\, e • n)
+={ Arithmetic }
+n^2 · m
+#+end_math
+
+Cancel an $m$, and we have $4 · m ≤ n^2$. (If $m$ is 0, there's nothing to cancel, nor to prove.)
+
+The bound is reached: split an even number of people into two equal halves, and let everyone shake hands with the other
+half. In [[https://www.cs.utexas.edu/~EWD/transcriptions/EWD11xx/EWD1101.html][EWD1101]], Dijkstra proves the same by induction, two nodes at a time.
+
+** The bridges of Königsberg
+:PROPERTIES:
+:CUSTOM_ID: the-bridges-of-k-nigsberg
+:END:
+
+Königsberg had four pieces of land, and seven bridges; its people wondered if one could stroll over each bridge exactly
+once.
+
+#+begin_graph :direction right
+#+node: shape=circle fontname=Georgia
+#+edge: dir=none
+- <<N>> North
+  + [[I]]
+  + [[I]]
+  + [[X]]
+- <<I>> Island
+  + [[S]]
+  + [[S]]
+  + [[X]]
+- <<S>> South
+  + [[X]]
+- <<X>> East
+#+end_graph
+
+Suppose there's such a stroll, past $x_0, x_1, …, x_m$, where bridge number $i$ takes us from $x_i$ to $x_{i+1}$. Then,
+for any piece of land $v$,
+
+#+begin_math
+\deg{v}
+={ We cross each bridge exactly once; so count bridge-ends along the stroll }
+(Σ\, i \mid 0 ≤ i < m • [v = x_i] + [v = x_{i+1}])
+={ Split the sum; each part is “all stops, but one” }
+2 · (Σ\, i \mid 0 ≤ i ≤ m • [v = x_i]) - [v = x_m] - [v = x_0]
+#+end_math
+
+So each visit to $v$ uses up two bridges, save at the start and the end. Take parities:
+
+#+begin_math
+\odd \deg{v}
+≡{ The above; and twice anything is even }
+\odd ([v = x_0] + [v = x_m])
+≡{ A sum of two bits is odd when they differ }
+(v = x_0) \;≢\; (v = x_m)   teal:<<Stroll>>
+#+end_math
+
+*A stroll has no odd nodes, if it ends where it began; else exactly two: its ends.* The degrees at Königsberg are 5, 3,
+3, and 3. That's four odd nodes, so there's no such stroll, and the townsfolk may stop trying.
+
+(Conversely, if a connected graph has at most two odd nodes, then there is such a stroll; finding it is known as
+Hierholzer's algorithm.)
+
+* Walking, algebraically
+:PROPERTIES:
+:CUSTOM_ID: walking-algebraically
+:END:
+
+** Relations have an algebra
+:PROPERTIES:
+:CUSTOM_ID: relations-have-an-algebra
+:END:
+
+So far we've counted edges. Now we follow them. Relations come with operations, and each says something about graphs:
+
+| We write       | It relates $x$ to $y$ when…                | In the graph, it's…                     |
+|----------------+--------------------------------------------+-----------------------------------------|
+| $\Id$          | $x = y$                                    | Staying put                             |
+| $⊤$            | Always                                     | An arc from everyone to everyone        |
+| $\conv{R}$     | $y \,R\, x$                                | The arcs, reversed                      |
+| $R ∪ S$        | $x \,R\, y$ or $x \,S\, y$                 | Both kinds of arcs                      |
+| $R ⨾ S$        | $x \,R\, z$ and $z \,S\, y$, for some $z$  | An arc of $R$, and then one of $S$      |
+| $R^n$          | $R ⨾ R ⨾ ⋯ ⨾ R$ does, with $n$ many $R$'s  | A walk of $n$ arcs                      |
+| $R^+$          | $R^n$ does, for some $n ≥ 1$               | A walk of at least one arc              |
+| $R^*$          | $R^n$ does, for some $n ≥ 0$               | A walk, perhaps of no arcs at all       |
+
+They're well-behaved: $⨾$ is associative, has unit $\Id$, and distributes over $∪$; all of them are monotonic in $⊆$;
+and $\conv{(R ⨾ S)} = \conv{S} ⨾ \conv{R}$. My [[https://github.com/alhassy/CalcCheck][CalcCheck notes]] have plenty more where these came from.
+
+Properties of graphs then become inclusions. By way of example, $R$ is transitive when $R ⨾ R ⊆ R$: whenever we can get
+somewhere in two steps, we can in one.
+
+** One law for paths
+:PROPERTIES:
+:CUSTOM_ID: one-law-for-paths
+:END:
+
+“There is a path” hides an “exists”, and a “dot dot dot”. Neither is fun to calculate with. So let's find a law that
+mentions neither.
+
+A /preorder/ is a relation $T$ that is reflexive, $\Id ⊆ T$, and transitive, $T ⨾ T ⊆ T$. Now, $R^*$ is a preorder: we
+may stay put, and a walk followed by a walk is a walk. In fact, it's the /least/ one around $R$. That is, for any
+preorder $T$,
+
+#+begin_math
+R^* ⊆ T \quad≡\quad R ⊆ T   red:<<Star>>
+#+end_math
+
+*To show something of all paths, show it of single arcs, provided that it's reflexive and transitive.* We'll use this
+law in nearly every section to come. It saves us an induction each time, since the one induction we need is done here:
+
+#+begin_math
+R^* ⊆ T
+≡{ $R^*$ is the union of all the $R^n$ }
+(∀\, n • R^n ⊆ T)
+⇐{ If $R ⊆ T$ then $R^n ⊆ T^n$, as $⨾$ is monotonic }
+R ⊆ T \;∧\; (∀\, n • T^n ⊆ T)
+≡{ $T^0 = \Id ⊆ T$; and $T^{n+1} = T ⨾ T^n ⊆ T ⨾ T ⊆ T$, by induction }
+R ⊆ T
+#+end_math
+
+The other direction is easier: $R ⊆ R^*$, as an arc is a walk.
+
+In similar spirit, $R^+ ⊆ T \;≡\; R ⊆ T$ whenever $T$ is transitive; we don't need it to be reflexive, since now we
+never stay put.
+
+#+begin_math
+R^+ ⊆ T \quad≡\quad R ⊆ T   red:<<Plus>>
+#+end_math
+
+** Walking backwards
+:PROPERTIES:
+:CUSTOM_ID: walking-backwards
+:END:
+
+Let's take our law for a spin. A path in the reversed graph is a path, reversed. Obviously! But can we calculate it? For
+any preorder $T$,
+
+#+begin_math
+(\conv{R})^* ⊆ T
+≡{ [[Star]] }
+\conv{R} ⊆ T
+≡{ Reverse both sides }
+R ⊆ \conv{T}
+≡{ [[Star]], as $\conv{T}$ is a preorder too }
+R^* ⊆ \conv{T}
+≡{ Reverse both sides }
+\conv{(R^*)} ⊆ T
+#+end_math
+
+So $(\conv{R})^*$ and $\conv{(R^*)}$ are below the same preorders; as both are preorders themselves, each is below the
+other, and so they're equal. This trick is known as /indirect equality/: to show that two things are equal, show that
+everything else treats them the same.
+
+In particular, when $R$ is symmetric, so is $R^*$. Then it's reflexive, symmetric, and transitive; i.e., an
+/equivalence/. For undirected graphs we write it as $x \linked y$, “x and y are linked”, and its classes are the *components*
+of the graph. A graph is *connected* when everyone is linked to everyone: $R^* = ⊤$.
+
+** No way out
+:PROPERTIES:
+:CUSTOM_ID: no-way-out
+:END:
+
+A set $M$ of nodes can be composed with a relation, too: $M ⨾ R$ is the set of nodes that are one arc away from
+somewhere in $M$. So “no arc leaves $M$” is $M ⨾ R ⊆ M$. Then no /path/ leaves it, either:
+
+#+begin_math
+M ⨾ R ⊆ M
+≡{ Let $x \,T\, y \;≡\; (x ∈ M \,⇒\, y ∈ M)$ }
+R ⊆ T
+≡{ [[Star]]; $T$ is a preorder, as $⇒$ is one }
+R^* ⊆ T
+≡{ Definition of $T$ }
+M ⨾ R^* ⊆ M   teal:<<Closed>>
+#+end_math
+
+We call such an $M$ /closed/. This little law is the heart of every search algorithm below: to know we've found
+everything, it's enough to check single arcs.
+
+** A network, or its opposite
+:PROPERTIES:
+:CUSTOM_ID: a-network-or-its-opposite
+:END:
+
+Take any group of people, and draw two graphs: who knows whom, and who /doesn't/. *At least one of the two is
+connected.* Try it! It's rather surprising.
+
+Let $P$ be the links of the first graph, and $Q$ those of the second. Any two people are joined in one graph or the
+other, so $P ∪ Q = ⊤$; and both are equivalences. Nothing else matters. If $P$ is $⊤$, we're done. Otherwise, there are
+some $a$ and $b$ with $¬ (a \,P\, b)$, and so $a \,Q\, b$. Then, for everyone $c$,
+
+#+begin_math
+¬ (a \,P\, b)
+⇒{ $P$ is transitive: if $a \,P\, c$ and $c \,P\, b$, then $a \,P\, b$ }
+¬ (a \,P\, c) \;∨\; ¬ (c \,P\, b)
+⇒{ $P ∪ Q = ⊤$ }
+a \,Q\, c \;∨\; c \,Q\, b
+⇒{ In the latter case, $a \,Q\, b \,Q\, c$, as $Q$ is symmetric and transitive }
+a \,Q\, c
+#+end_math
+
+So $Q$ links $a$ to everyone, and hence everyone to everyone, by way of $a$.
+
+The first step is transitivity, read backwards: a gap between $a$ and $b$ is a gap on one side of $c$, or the other. We
+call it /co-transitivity/, and it's also what makes [[https://alhassy.com/3ea3-generalised-binary-search][binary search]] work. Small world!
+
+** If everyone knows half the others
+:PROPERTIES:
+:CUSTOM_ID: if-everyone-knows-half-the-others
+:END:
+
+*Suppose any two strangers $u ≠ v$ have $\deg{u} + \deg{v} ≥ n - 1$. Then any two strangers have a friend in common*, so
+the graph is connected, with no one more than two steps away. Write $N_u$ for the friends of $u$:
+
+#+begin_math
+♯(N_u ∩ N_v)
+={ Inclusion-exclusion }
+\deg{u} + \deg{v} - ♯(N_u ∪ N_v)
+≥{ They're strangers, so neither $u$ nor $v$ is in $N_u ∪ N_v$ }
+\deg{u} + \deg{v} - (n - 2)
+≥{ Assumption }
+1
+#+end_math
+
+By way of example, this holds if everyone knows at least half of the others.
+
+** Two colours
+:PROPERTIES:
+:CUSTOM_ID: two-colours
+:END:
+
+Can we colour the nodes black and white, so that each edge has one of each? Our six people can't: a, b, and c all shook
+hands, and that's an odd cycle. It turns out that odd cycles are the only thing that can go wrong: *a graph is
+two-colourable precisely when no walk of odd length ends where it began.*
+
+*Suppose we have such a colouring.* Say $χ\,v$ is true when $v$ is black, so $x \,R\, y$ gives us $χ\,x ≢ χ\,y$. We
+claim that, for any walk of length $n$ from $x$ to $y$, we have $χ\,x \,≡\, χ\,y \,≡\, \even n$. For $n = 0$, all three
+are true. Now for a walk of length $n$ from $x$ to $y$, and then one more edge, to $z$:
+
+#+begin_math
+χ\,x \;≡\; χ\,z
+≡{ $p \,≡\, p$ is true, which is the unit of $≡$; here, $p$ is $χ\,y$ }
+χ\,x \;≡\; (χ\,y \,≡\, χ\,y) \;≡\; χ\,z
+≡{ $≡$ is associative: move the brackets }
+(χ\,x \,≡\, χ\,y) \;≡\; (χ\,y \,≡\, χ\,z)
+≡{ Induction, on the left; $y \,R\, z$, on the right }
+\even n \;≡\; \false
+≡{ Arithmetic }
+\even (n + 1)
+#+end_math
+
+For a walk that ends where it began, $χ\,x \,≡\, χ\,x \,≡\, \even n$, and so $n$ is even.
+
+*Conversely, suppose no such walk is odd.* We may colour each component by itself, so let's say the graph is connected,
+and pick any node $r$. Take two walks from $r$ to $v$, of lengths $p$ and $q$. Going along one, and back along the
+other, ends where it began. So $\even (p + q)$, which is to say $\even p \,≡\, \even q$: all walks from $r$ to $v$ agree
+on their parity. Hence we may define $χ\,v$ to be that parity, $\even p$. Then for any edge $u \,R\, v$, and any walk
+from $r$ to $u$, of length $p$,
+
+#+begin_math
+χ\,v
+≡{ One more edge gets us from $u$ to $v$ }
+\even (p + 1)
+≡{ Arithmetic }
+¬\, \even p
+≡{ Definition of $χ\,u$ }
+¬\, χ\,u
+#+end_math
+
+** Once is enough
+:PROPERTIES:
+:CUSTOM_ID: once-is-enough
+:END:
+
+Suppose we add some new arcs $S$ to a graph $R$. What are the paths now? In general, they may hop between $R$ and $S$ as
+often as they like. But if $S$ is one single arc, there's no reason to use it twice: between the two uses, we only went
+from its end back to its start, and could've skipped that. Let's say so, without paths. We have
+
+#+begin_math
+(R ∪ S)^* \;=\; R^* ∪ R^* ⨾ S ⨾ R^*   red:<<Once>>
+#+end_math
+
+provided that using $S$ twice gains nothing: $S ⨾ R^* ⨾ S \;⊆\; S ∪ R^*$.
+
+Call the right side $T$. It consists of $R$'s and $S$'s put together, so it's within the left side. As for the left side
+being within $T$, by [[Star]] we need only check that $R ∪ S ⊆ T$, which is so as $\Id ⊆ R^*$, and that $T$ is a
+preorder. It's reflexive since $R^*$ is. For $T ⨾ T ⊆ T$, the only interesting case is using $S$ on both sides:
+
+#+begin_math
+(R^* ⨾ S ⨾ R^*) ⨾ (R^* ⨾ S ⨾ R^*)
+={ $R^* ⨾ R^* = R^*$ }
+R^* ⨾ (S ⨾ R^* ⨾ S) ⨾ R^*
+⊆{ The proviso }
+R^* ⨾ (S ∪ R^*) ⨾ R^*
+={ Distribute; and $R^* ⨾ R^* = R^*$, twice }
+R^* ⨾ S ⨾ R^* ∪ R^*
+={ Definition of $T$ }
+T
+#+end_math
+
+We'll use this law twice: to grow a graph edge by edge, which gives us all we want to know of trees; and node by node,
+which gives us Warshall's algorithm.
+
+* Trees
+:PROPERTIES:
+:CUSTOM_ID: trees
+:END:
+
+** The golden equation
+:PROPERTIES:
+:CUSTOM_ID: the-golden-equation
+:END:
+
+Let's build an undirected graph, one edge at a time, and keep count of things:
+
+| $n$ | How many nodes there are                              |
+| $m$ | How many edges we've added                            |
+| $c$ | How many components there are                         |
+| $k$ | How many of our edges had joined nodes already linked |
+
+What does a new edge $\{u, v\}$ do? It's the relation $S = \{(u, v), (v, u)\}$. Between two uses of $S$, we go from one
+of $u, v$ to one of $u, v$; so the whole trip is $S$ again, or it's going nowhere. Hence the proviso of [[Once]] holds,
+and it says that, in the new graph, $x$ and $y$ are linked when
+
+#+begin_math
+x \linked y \quad∨\quad (x \linked u \;∧\; v \linked y) \quad∨\quad (x \linked v \;∧\; u \linked y)
+#+end_math
+
+So if $u \linked v$ already, then nothing changes. Otherwise, the component of $u$ and that of $v$ become one, and all
+others are left alone. That is, $c$ goes down by $[¬ (u \linked v)]$. Now look at what becomes of $m + c$:
+
+#+begin_math
+\text{the change in } m + c
+={ One more edge; and perhaps one component fewer }
+1 - [¬ (u \linked v)]
+={ A truth is 1 when its negation is 0 }
+[u \linked v]
+={ Definition of $k$ }
+\text{the change in } k
+#+end_math
+
+With no edges, everyone is their own component; so $m + c = 0 + n$, and $k = 0$. Since $m + c$ and $k$ change in tandem,
+we have an invariant, forever after:
+
+#+begin_math
+m + c \;=\; n + k   red:<<Golden>>
+#+end_math
+
+Our party has 6 nodes, 5 edges, and 2 components, as Fay (f) shook no hands. So $k = 5 + 2 - 6 = 1$, and indeed there's
+one cycle.
+
+What is $k$? By the equation, it doesn't depend on the order in which we add the edges, which is a pleasant surprise. An
+edge adds to $k$ precisely when it closes a cycle. So if there are no cycles, $k$ is 0. Conversely, if there is a cycle,
+then whichever of its edges came last had closed it, and so $k ≥ 1$. In short,
+
+#+begin_math
+\text{there are no cycles} \quad≡\quad k = 0
+#+end_math
+
+** What is a tree?
+:PROPERTIES:
+:CUSTOM_ID: what-is-a-tree
+:END:
+
+A *tree* is a connected graph without cycles. Textbooks then list many equivalent definitions, and prove them
+equivalent, one implication at a time, around a circle. Here's all of it:
+
+#+begin_math
+m + 1 = n
+≡{ [[Golden]], for $n$ }
+m + 1 = m + c - k
+≡{ Arithmetic }
+c - 1 = k   teal:<<Tree>>
+#+end_math
+
+That's three statements about a graph with at least one node: it has $n - 1$ edges; it's connected, $c - 1 = 0$; it has
+no cycles, $k = 0$. *Any two of these give us the third.*
+
+And there's more to squeeze out of it. Having too few edges means being disconnected; and having too many, a cycle:
++ If a graph is connected, then $m = n - 1 + k ≥ n - 1$.
++ If a graph has as many edges as nodes, $m ≥ n ≥ 1$, then $k = (m - n) + c ≥ c ≥ 1$; so there's a cycle.
+
+** Leaves
+:PROPERTIES:
+:CUSTOM_ID: leaves
+:END:
+
+A /leaf/ is a node with one edge. Every tree with at least two nodes has at least two leaves. The usual proof considers
+a longest path, and looks at its ends. We needn't look at anything; we count.
+
+The tree is connected and has two or more nodes, so each degree is at least 1. Then $[\deg{v} = 1] ≥ 2 - \deg{v}$: if
+the degree is 1, both are 1; else, the right side is 0 or less.
+
+#+begin_math
+♯\{v \mid \deg{v} = 1\}
+={ Counting }
+(Σ\, v • [\deg{v} = 1])
+≥{ The above }
+(Σ\, v • 2 - \deg{v})
+={ Split; then [[Handshake]] }
+2 · n - 2 · m
+={ It's a tree: [[Tree]] }
+2 · n - 2 · (n - 1)
+={ Arithmetic }
+2
+#+end_math
+
+Programmers have trees too. Say a /binary tree/ is such that each inner node has exactly two children; with $i$ inner
+nodes and $ℓ$ leaves, $n = i + ℓ$. Here “leaf” means a node without children. Each edge leads to one child, so
+$m = 2 · i$. Then,
+
+#+begin_math
+ℓ
+={ A node is inner, or it's a leaf }
+n - i
+={ [[Tree]] }
+m + 1 - i
+={ Each edge leads to one of the $2 · i$ children }
+2 · i + 1 - i
+={ Arithmetic }
+i + 1
+#+end_math
+
+So a knockout tournament with $ℓ$ players has $ℓ - 1$ games, no matter how we arrange it; and a list with $ℓ$ items
+needs $ℓ - 1$ additions to sum up, no matter where we put the brackets.
+
+** Faces, and a famous formula
+:PROPERTIES:
+:CUSTOM_ID: faces-and-a-famous-formula
+:END:
+
+Draw a connected graph on paper, without edges crossing. The paper is cut into $f$ regions, known as /faces/; the one
+outside counts too. Then Euler says $n - m + f = 2$.
+
+We need one fact from geometry. We draw the edges one by one. An edge that joins two separate parts cuts nothing off; an
+edge that closes a cycle cuts a face in two. (That's the Jordan curve theorem, which we won't calculate.) So $f$ begins
+at 1, for the blank page, and goes up along with $k$:
+
+#+begin_math
+n - m + f
+={ $f = 1 + k$ }
+n - m + 1 + k
+={ [[Golden]] }
+1 + c   teal:<<Euler>>
+#+end_math
+
+With one component, that's 2. Notice that we got the case of many components for free; the famous formula is only a
+special case.
+
+Is there a way to draw five nodes, all joined to one another, without crossings? Suppose we've drawn a simple, connected
+graph with $n ≥ 3$. Each face is then bounded by at least three edge-sides, and each edge has two sides; so
+$3 · f ≤ 2 · m$.
+
+#+begin_math
+6
+={ [[Euler]], thrice }
+3 · n - 3 · m + 3 · f
+≤{ $3 · f ≤ 2 · m$ }
+3 · n - m
+#+end_math
+
+Hence, $m ≤ 3 · n - 6$. For our five nodes, $m = 10$, yet $3 · 5 - 6 = 9$. So no, there isn't.
+
++ The three houses and three utilities, $n = 6$ and $m = 9$, pass the above test. But that graph is two-coloured, so it
+  has no triangles, so each face has at least /four/ sides: $4 · f ≤ 2 · m$. The same calculation now gives
+  $m ≤ 2 · n - 4 = 8$. So that can't be drawn, either.
++ Some node has at most five edges, since $(Σ\, v • 6 - \deg{v}) = 6 · n - 2 · m ≥ 12$, by [[Handshake]], and a positive
+  sum has a positive term. That's the first step towards colouring maps with six colours: set that node aside, colour
+  the rest, one component at a time, and then its at most five neighbours leave it a colour.
+
+** The cheapest tree
+:PROPERTIES:
+:CUSTOM_ID: the-cheapest-tree
+:END:
+
+We have some towns, and the price of a road between some pairs of them. Which roads do we build, to connect all towns as
+cheaply as possible? (Let's assume that building every one of them would do.) Kruskal says: be greedy. *Consider the
+roads from cheapest to priciest, and build each one, unless its ends are already linked.*
+
+What we build has no cycles, and it links whatever could be linked; so it's a tree, call it $K$. Why is no other tree
+$T$ cheaper? The usual proof swaps edges of $T$ for those of $K$, one by one, taking care at every step. We compare the
+two all at once. Let $T_t$ be the edges of $T$ that cost at most $t$; likewise for $K_t$, and for $G_t$, where $G$ is
+all roads. Each keeps all $n$ towns, and we write $c(…)$ for its number of components.
+
+First, *greed links all it can, at every price*: $G_t$ and $K_t$ have the same components. One inclusion holds since
+$K_t ⊆ G_t$. For the other,
+
+#+begin_math
+(G_t)^* ⊆ (K_t)^*
+≡{ [[Star]] }
+G_t ⊆ (K_t)^*
+≡{ If we built the road, it's in $K_t$. If not, its ends were already linked,
+   by roads considered before it, and so of price at most $t$ }
+\true
+#+end_math
+
+Hence, *at every price, no tree has more cheap roads than ours:*
+
+#+begin_math
+♯T_t
+={ [[Golden]]; there are no cycles in $T_t$ }
+n - c(T_t)
+≤{ $T_t ⊆ G_t$; and more roads means fewer components, or as many }
+n - c(G_t)
+={ The above }
+n - c(K_t)
+={ [[Golden]], again }
+♯K_t   teal:<<Greedy>>
+#+end_math
+
+Finally, we turn costs into counts. Say all prices are natural numbers. Then a price is a number of coins,
+$w\,e = (Σ\, t : ℕ • [t < w\,e])$, and so
+
+#+begin_math
+(Σ\, e \mid e ∈ T • w\,e)
+={ A price is so many coins; then interchange }
+(Σ\, t : ℕ • ♯\{e ∈ T \mid t < w\,e\})
+={ A tree has $n - 1$ edges, and all but $♯T_t$ of them cost more than $t$ }
+(Σ\, t : ℕ • n - 1 - ♯T_t)
+≥{ [[Greedy]] }
+(Σ\, t : ℕ • n - 1 - ♯K_t)
+={ The same steps, backwards }
+(Σ\, e \mid e ∈ K • w\,e)
+#+end_math
+
+And we get something for free. If $T$ is just as cheap as $K$, then that “≥” is an equality, and so it is for each $t$:
+thus $♯T_t = ♯K_t$, at every price. That is, *all cheapest trees have the same number of roads of each price.* Dijkstra
+credits this to Ronald Bulterman, and proves it in [[https://www.cs.utexas.edu/~EWD/transcriptions/EWD11xx/EWD1131.html][EWD1131]]. For prices that aren't natural numbers, read the sum over
+$t$ as an integral.
+
+* No way back
+:PROPERTIES:
+:CUSTOM_ID: no-way-back
+:END:
+
+** Count what's ahead
+:PROPERTIES:
+:CUSTOM_ID: count-whats-ahead
+:END:
+
+Shoes go on after socks. Before we ask for an order in which to get dressed, when is there one? Our graphs are directed,
+from now on.
+
+#+begin_graph :direction right
+#+node: shape=box fontname=Georgia style=rounded
+- <<socks>> socks
+  + <<shoes>> shoes
+- <<trousers>> trousers
+  + [[shoes]]
+  + <<belt>> belt
+- <<shirt>> shirt
+  + [[belt]]
+  + <<tie>> tie
+- [[belt]]
+  + <<jacket>> jacket
+- [[tie]]
+  + [[jacket]]
+#+end_graph
+
+A graph is *acyclic* when no walk, of at least one arc, leads back to where it began: $¬ (x \,R^+\, x)$, for every $x$.
+To show that there's /no/ such walk sounds like a lot of work. But it's enough to have some number for each node, that
+goes down along each arc; and there always is one. That is, for finite graphs,
+
+#+begin_math
+R \text{ is acyclic} \quad≡\quad (∃\, h : V → ℕ • (∀\, x, y \mid x \,R\, y • h\,x > h\,y))   red:<<Downhill>>
+#+end_math
+
+*If everything goes downhill, we can't come back.* Let $x \,T\, y \;≡\; h\,x > h\,y$, which is transitive:
+
+#+begin_math
+R ⊆ T
+≡{ [[Plus]] }
+R^+ ⊆ T
+⇒{ Definitions, for a walk from $x$ to $x$ }
+(∀\, x • x \,R^+\, x \;⇒\; h\,x > h\,x)
+≡{ No number is above itself }
+(∀\, x • ¬ (x \,R^+\, x))
+#+end_math
+
+*If we can't come back, here is a hill.* We need a number for each node. The graph gives us one: count what's ahead! Let
+$A_x = \{y \mid x \,R^+\, y\}$, and $\ahead x = ♯A_x$.
+
+#+begin_math
+x \,R\, y
+⇒{ From $x$ we reach $y$, and then whatever $y$ reaches }
+A_y ∪ \{y\} ⊆ A_x
+⇒{ Counting is monotonic }
+♯(A_y ∪ \{y\}) ≤ ♯A_x
+≡{ Acyclic, so $y ∉ A_y$ }
+\ahead y + 1 ≤ \ahead x
+≡{ Arithmetic }
+\ahead x > \ahead y   teal:<<Ahead>>
+#+end_math
+
+So we can get dressed! Sort the clothes by how much is ahead of them, most first, and then every arc goes forwards:
+
+| Clothes       | trousers | shirt | socks | belt | tie | shoes | jacket |
+|---------------+----------+-------+-------+------+-----+-------+--------|
+| What's ahead  |        3 |     3 |     1 |    1 |   1 |     0 |      0 |
+
+Such an order is known as a /topological sort/; it's how ~make~ orders its work, and how spreadsheets recalculate. We'll
+see a quicker way to find one, [[#getting-dressed-quickly][below]].
+
+Programmers will recognise $h$ as a /bound function/: it's how we show that loops terminate. For infinite graphs,
+natural numbers no longer suffice, and one speaks of /well-founded/ relations instead; Dijkstra and van Gasteren's
+[[https://www.cs.utexas.edu/~EWD/ewd10xx/EWD1079.PDF][EWD1079]] is on those, and their transitive closures.
+
+* Searching
+:PROPERTIES:
+:CUSTOM_ID: searching
+:END:
+
+** Wherever we can go
+:PROPERTIES:
+:CUSTOM_ID: wherever-we-can-go
+:END:
+
+Which nodes can we reach from $s$? That is, we want to compute the set $\{s\} ⨾ R^*$.
+
+Going by [[Closed]], a set $D$ with $s ∈ D$ that's closed, $D ⨾ R ⊆ D$, has all of $\{s\} ⨾ R^*$; and we'd like it to
+have nothing else. We can't have all three at once from the start; which one do we relax? Being closed is the hard one.
+So let's allow some arcs to leave $D$, and keep a set $F$, the /frontier/, of where they lead:
+
+#+begin_math
+s ∈ D ∪ F \;\;∧\;\; D ∪ F ⊆ \{s\} ⨾ R^* \;\;∧\;\; D ⨾ R ⊆ D ∪ F   red:<<Invariant>>
+#+end_math
+
+It's easy to begin with: $D, F = ∅, \{s\}$. And when $F$ is empty, we're done: $D$ is then closed, and so
+
+#+begin_math
+\{s\} ⨾ R^*
+⊆{ [[Invariant]] with $F = ∅$, so $s ∈ D$ }
+D ⨾ R^*
+⊆{ [[Invariant]] with $F = ∅$, so $D ⨾ R ⊆ D$; then [[Closed]] }
+D
+⊆{ [[Invariant]] }
+\{s\} ⨾ R^*
+#+end_math
+
+So we need to empty $F$. Pick any $x$ of $F$, and move it to $D$. For this to keep the invariant, its successors must go
+somewhere:
+
+#+begin_math
+(D ∪ \{x\}) ⨾ R
+={ Distribute }
+D ⨾ R \;∪\; \{x\} ⨾ R
+⊆{ [[Invariant]] }
+D ∪ F \;∪\; \{x\} ⨾ R
+={ $x ∈ F$, so mentioning it again does no harm }
+(D ∪ \{x\}) \;∪\; (F ∪ \{x\} ⨾ R)
+#+end_math
+
+The calculation tells us the new frontier: it's $F ∪ \{x\} ⨾ R$, less whatever is in $D ∪ \{x\}$ already. Those new
+nodes are reachable, as $x$ is. And since $D$ grows at every step, we must finish.
+
+Here it is in Haskell, where a graph gives each node the list of its successors. The frontier is a list, which may
+mention a node that's done; so we check for that when we get to it.
+
+#+begin_src haskell
+import qualified Data.Set as Set
+import qualified Data.Map as Map
+import Data.Set (Set)
+import Data.Map (Map)
+import Data.List (foldl')
+
+type Graph node = node -> [node]
+
+-- Returns everything reachable from s, in the order found, where `add` says how new nodes join the frontier.
+search :: Ord node => ([node] -> [node] -> [node]) -> Graph node -> node -> [node]
+search add next s = go Set.empty [s]
+  where
+    go done []       = []
+    go done (x : frontier)
+      | x `Set.member` done = go done frontier
+      | otherwise           = x : go (Set.insert x done) (next x `add` frontier)
+#+end_src
+
+We said “pick /any/ $x$”, and nothing forced us to say more. That's one unmade choice, and each way to make it is a
+well-known algorithm:
+
+| Pick the node that…                | The frontier is a… | The algorithm is…    | In Haskell           |
+|------------------------------------+--------------------+----------------------+----------------------|
+| came last                          | stack              | Depth-first search   | ~search (++)~        |
+| came first                         | queue              | Breadth-first search | ~search (flip (++))~ |
+| is nearest to $s$                  | priority queue     | Dijkstra's algorithm | See [[#dijkstras-algorithm][below]]            |
+
+They all find the same nodes, by the one proof above. The point of choosing is what /else/ we then learn.
+
+(Jan van Eijck's [[http://homepages.cwi.nl/~jve/courses/12/esslli12/GraphsAlgs.pdf][lecture on graph algorithms]] has this algorithm too, in Haskell, along with specifications that are
+checked as the program runs.)
+
+** Breadth-first search finds distances
+:PROPERTIES:
+:CUSTOM_ID: breadth-first-search-finds-distances
+:END:
+
+How far is each node from $s$? Within $n$ steps, we can get to $B_n = \{s\} ⨾ (\Id ∪ R)^n$, where $\Id$ is for dawdling.
+So $B_0 = \{s\}$, and $B_{n+1} = B_n ∪ B_n ⨾ R$. The nodes at distance /exactly/ $n + 1$ are those that we can reach in
+$n + 1$ steps, yet not in $n$. Let's call them the layer $L_{n+1}$, where $L_0 = \{s\}$ and $B_{-1} = ∅$.
+
+#+begin_math
+L_{n+1}
+={ Definition }
+B_{n+1} - B_n
+={ Definition of $B_{n+1}$; then what's in $B_n$ goes away }
+B_n ⨾ R \;-\; B_n
+={ $B_n = B_{n-1} ∪ L_n$; distribute }
+(B_{n-1} ⨾ R \;∪\; L_n ⨾ R) \;-\; B_n
+={ $B_{n-1} ⨾ R ⊆ B_n$ }
+L_n ⨾ R \;-\; B_n
+#+end_math
+
+Compare the second line with the last. Both are correct programs! The former looks at all the arcs, again and again; the
+latter looks only at those of the newest layer, so each arc is looked at once. *That's breadth-first search: it's an
+optimisation, and we calculated it.*
+
+#+begin_src haskell
+-- Returns the nodes at distance 0 from s, then those at distance 1, and so on.
+layers :: Ord node => Graph node -> node -> [Set node]
+layers next s = go (Set.singleton s) (Set.singleton s)
+  where
+    go seen layer
+      | Set.null layer = []
+      | otherwise      = layer : go (Set.union seen new) new
+      where new = Set.fromList (concatMap next (Set.toList layer)) `Set.difference` seen
+#+end_src
+
+We may stop at the first empty layer, since then $B_{n+1} = B_n$; i.e., $B_n$ is closed, and there's no way out.
+
+** Depth-first search, from its specification
+:PROPERTIES:
+:CUSTOM_ID: depth-first-search-from-its-specification
+:END:
+
+Depth-first search is usually given as a program that marks nodes as it goes, and then one argues about /when/ things
+are marked. Time is hard to calculate with. So let's say /what/ it returns, and calculate the program.
+
+Say we're done with the nodes $D$, and someone asks for those reachable from $X$. We shouldn't look at $D$ again. So let
+$R_D$ be the arcs that don't lead into $D$, and
+
+#+begin_math
+\dfs{D}{X} \;=\; D ∪ (X - D) ⨾ (R_D)^*
+#+end_math
+
+In words: $D$, along with whatever we can reach from $X$ while avoiding $D$. By way of example,
+$\dfs{∅}{\{s\}} = \{s\} ⨾ R^*$, which is what we want in the end.
+
+As with $R^*$, this has one law, which says that it's the least of its kind. Call a set $M$ /closed but for $D$/ when
+$(M - D) ⨾ R ⊆ M$: any arc that leaves $M$ leaves from $D$. Then $\dfs{D}{X}$ is such a set, as one more arc either
+leads into $D$ or is one of $R_D$; it contains $D$ and $X$, and for any other $M$ that's closed but for $D$,
+
+#+begin_math
+\dfs{D}{X} ⊆ M \quad≡\quad D ∪ X ⊆ M   red:<<Dfs>>
+#+end_math
+
+#+begin_details Why does this law hold?
+Left to right, since $D ∪ X ⊆ \dfs{D}{X}$. For the other direction, suppose $D ∪ X ⊆ M$:
+
+#+begin_math
+\dfs{D}{X} ⊆ M
+⇐{ Definition; we have $D ⊆ M$, and $X - D ⊆ M - D$ }
+(M - D) ⨾ (R_D)^* ⊆ M - D
+≡{ [[Closed]] }
+(M - D) ⨾ R_D ⊆ M - D
+⇐{ Arcs of $R_D$ never lead into $D$ }
+(M - D) ⨾ R ⊆ M
+≡{ $M$ is closed but for $D$ }
+\true
+#+end_math
+#+end_details
+
+*The program is now three equations.* The first is for when there's nothing to do; the second skips what's done; the
+third does one node $x ∉ D$, and then the others. Write $\next x$ for $\{x\} ⨾ R$.
+
+#+begin_math
+\dfs{D}{∅} \;&=\; D \\
+\dfs{D}{(\{x\} ∪ X)} \;&=\; \dfs{D}{X}   \qquad =when= x ∈ D \\
+\dfs{D}{(\{x\} ∪ X)} \;&=\; \dfs{(\dfs{(D ∪ \{x\})}{(\next x)})}{X}   \qquad =when= x ∉ D
+#+end_math
+
+The first two are immediate from the definition. The third says two things: we may search one after another, and we may
+take a step. We prove these separately.
+
+*Searching for $X$ and $Y$ is searching for $X$, and then for $Y$*, keeping what we've found:
+
+#+begin_math
+\dfs{D}{(X ∪ Y)} \;=\; \dfs{N}{Y} \quad =where= \quad N = \dfs{D}{X}   blue:<<Sequence>>
+#+end_math
+
+From left to right, let $M = \dfs{N}{Y}$:
+#+begin_math
+\dfs{D}{(X ∪ Y)} ⊆ M
+≡{ [[Dfs]]; $M$ is closed but for $D$, since an arc may leave $M$ only from $N$,
+   and those of $N$ not from $D$ lead to $N ⊆ M$ }
+D ∪ X ∪ Y ⊆ M
+⇐{ $D ∪ X ⊆ N$ }
+N ∪ Y ⊆ M
+≡{ $M$ is $\dfs{N}{Y}$, which contains both }
+\true
+#+end_math
+
+From right to left, let $M = \dfs{D}{(X ∪ Y)}$:
+#+begin_math
+\dfs{N}{Y} ⊆ M
+≡{ [[Dfs]]; $M$ is closed but for $D$, and so but for the larger $N$ }
+N ∪ Y ⊆ M
+≡{ $N = \dfs{D}{X}$; [[Dfs]] again }
+D ∪ X ∪ Y ⊆ M
+≡{ $M$ contains all three }
+\true
+#+end_math
+
+*To search from a new node is to mark it, and then search from its successors:* for $x ∉ D$,
+
+#+begin_math
+\dfs{D}{\{x\}} \;=\; \dfs{(D ∪ \{x\})}{(\next x)}   blue:<<Step>>
+#+end_math
+
+From left to right, let $M$ be the right side:
+#+begin_math
+\dfs{D}{\{x\}} ⊆ M
+≡{ [[Dfs]]; $M$ is closed but for $D$, since it's so but for $D ∪ \{x\}$,
+   and the arcs from $x$ lead to $\next x ⊆ M$ }
+D ∪ \{x\} ⊆ M
+≡{ $M$ contains what it began with }
+\true
+#+end_math
+
+From right to left, let $M$ be the left side:
+#+begin_math
+\dfs{(D ∪ \{x\})}{(\next x)} ⊆ M
+≡{ [[Dfs]]; $M$ is closed but for $D$, and so but for the larger $D ∪ \{x\}$ }
+D ∪ \{x\} ∪ \next x ⊆ M
+≡{ $M$ contains $D$ and $x$ }
+\next x ⊆ M
+≡{ $x ∈ M - D$, as $x ∉ D$; and $M$ is closed but for $D$ }
+\true
+#+end_math
+
+And so our program is our equations, verbatim:
+
+#+begin_src haskell
+-- Returns `done`, along with all that's reachable from the given nodes while avoiding `done`.
+dfs :: Ord node => Graph node -> Set node -> [node] -> Set node
+dfs next done []       = done
+dfs next done (x : xs)
+  | x `Set.member` done = dfs next done xs
+  | otherwise           = dfs next (dfs next (Set.insert x done) (next x)) xs
+#+end_src
+
+It terminates, as each call has fewer nodes left undone, or as many of those and a shorter list.
+
+Textbooks call our definition of $\mathsf{dfs}$ the /white-path theorem/: a search from $x$ finds what can be reached
+along nodes that are still unmarked. There, it's a theorem about the program; here, it's where the program came from.
+
+Instead of remembering what's done, we could axe each node from the graph once we've seen it. Martin Erwig does so in
+[[http://web.engr.oregonstate.edu/~erwig/papers/InductiveGraphs_JFP01.pdf][Inductive Graphs and Functional Graph Algorithms]], and then depth-first search is a recursion on the graph itself. King
+and Launchbury's [[https://dl.acm.org/doi/10.1145/199448.199530][Structuring depth-first search algorithms in Haskell]] returns the /trees/ that the search walked
+along, and many more algorithms follow from those.
+
+** Getting dressed, quickly
+:PROPERTIES:
+:CUSTOM_ID: getting-dressed-quickly
+:END:
+
+Sorting by what's [[Ahead]] needs us to count it, for each node. Depth-first search gets us an order at no extra cost:
+put each node in front, /after/ we're done with its successors.
+
+#+begin_src haskell
+-- Returns `sorted` with the given nodes, and all that's ahead of them, put in front; each arc then goes from left to right.
+topological :: Eq node => Graph node -> [node] -> [node] -> [node]
+topological next sorted []       = sorted
+topological next sorted (x : xs)
+  | x `elem` sorted = topological next sorted xs
+  | otherwise       = topological next (x : topological next sorted (next x)) xs
+#+end_src
+
+Say a list is /ordered/ when no node is repeated, and every arc from a node in it leads to a later node in it. So,
+
+#+begin_math
+\ordered (x : ℓ) \quad≡\quad \ordered ℓ \;∧\; \next x ⊆ ℓ \;∧\; x ∉ ℓ
+#+end_math
+
+If we're given an ordered list, do we return one? The only place where we put something in front is $x : ℓ$, where $ℓ$
+is the result of the inner call:
+
+#+begin_math
+\ordered (x : ℓ)
+≡{ Definition }
+\ordered ℓ \;∧\; \next x ⊆ ℓ \;∧\; x ∉ ℓ
+≡{ By induction, the inner call returns an ordered list that has $\next x$ }
+x ∉ ℓ
+⇐{ The inner call adds only nodes that are ahead of $x$ }
+x ∉ \mathsf{sorted} \;∧\; ¬ (x \,R^+\, x)
+≡{ We've just checked the former; and the graph is acyclic }
+\true
+#+end_math
+
+Induction on what? For the inner call, on $\ahead x$, since it goes one arc further, and so has fewer nodes [[Ahead]];
+for the outer one, on the length of the list. Were there a cycle, we'd have no such number, and the program would indeed
+run forever.
+
+* Shortest paths
+:PROPERTIES:
+:CUSTOM_ID: shortest-paths
+:END:
+
+** Distance
+:PROPERTIES:
+:CUSTOM_ID: distance
+:END:
+
+Now each arc has a length, $w(x, y)$, and the length $w\,p$ of a path is the sum of those of its arcs. We write
+$p : u ⟶ v$ when $p$ is a path from $u$ to $v$. The /distance/ is the length of a shortest path:
+
+#+begin_math
+d(u, v) \;=\; (↓\, p \mid p : u ⟶ v • w\,p)
+#+end_math
+
+If there are no paths, it's $∞$, the minimum of nothing at all. We ask for lengths to be at least 0; otherwise, we could
+go round a cycle of negative length forever, getting “shorter” each time.
+
+*A detour is never shorter:*
+
+#+begin_math
+d(u, v) + d(v, x)
+={ Definition }
+(↓\, p \mid p : u ⟶ v • w\,p) + (↓\, q \mid q : v ⟶ x • w\,q)
+={ $+$ distributes over $↓$ }
+(↓\, p, q \mid p : u ⟶ v \;∧\; q : v ⟶ x • w\,p + w\,q)
+={ The length of one path, and then another }
+(↓\, p, q \mid p : u ⟶ v \;∧\; q : v ⟶ x • w\,(p \,\text{then}\, q))
+≥{ There may be more paths from $u$ to $x$ than those by way of $v$ }
+(↓\, r \mid r : u ⟶ x • w\,r)
+={ Definition }
+d(u, x)   teal:<<Triangle>>
+#+end_math
+
+Also $d(u, u) = 0$, by staying put. Is $d$ then a metric? Only if we also have $d(u, v) = d(v, u)$, for which it
+suffices that the graph is undirected; and that distinct nodes aren't at distance 0, for which it suffices that all
+lengths are positive.
+
+*Any piece of a shortest path is itself shortest.* Say $p$ is a shortest path from $u$ to $v$, by way of $x$: it's
+$p_1 : u ⟶ x$, and then $p_2 : x ⟶ v$.
+
+#+begin_math
+d(u, v)
+={ $p$ is a shortest path }
+w\,p_1 + w\,p_2
+≥{ The distance is at most the length of any path }
+d(u, x) + w\,p_2
+≥{ Likewise }
+d(u, x) + d(x, v)
+≥{ [[Triangle]] }
+d(u, v)
+#+end_math
+
+We're back where we began, so every “≥” is an “=”. Cancel, and we have $w\,p_1 = d(u, x)$, and $w\,p_2 = d(x, v)$. In
+particular, if $x$ comes right before $v$, then $d(u, v) = d(u, x) + w(x, v)$.
+
+** Dijkstra's algorithm
+:PROPERTIES:
+:CUSTOM_ID: dijkstras-algorithm
+:END:
+
+We return to [[#wherever-we-can-go][our search]], with its done nodes $D$ and frontier $F$. We'd like to know, for each done node, its distance
+from $s$. Which node do we pick from the frontier, so that we know /its/ distance?
+
+First comes $s$ itself, at distance 0.
+
+From then on, what we do know of a node $v ∉ D$ is how to get to it by a shortest path within $D$, and then one arc:
+
+#+begin_math
+t\,v \;=\; (↓\, u \mid u ∈ D • d(s, u) + w(u, v))   teal:<<Tentative>>
+#+end_math
+
+This is the length of an actual path, so $d(s, v) ≤ t\,v$. When are they equal? Let $x$ be the node outside $D$ with the
+least $t$, and consider any path $p$ from $s$ to $x$. It starts inside $D$, and ends outside, so there's a first arc
+$(u, v)$ at which it leaves. Hence $p$ is some $p_1 : s ⟶ u$, then that arc, and then some $p_2 : v ⟶ x$.
+
+#+begin_math
+w\,p
+={ The three pieces of $p$ }
+w\,p_1 + w(u, v) + w\,p_2
+≥{ *Lengths aren't negative* }
+w\,p_1 + w(u, v)
+≥{ The distance is at most the length of any path }
+d(s, u) + w(u, v)
+≥{ [[Tentative]], as $u ∈ D$ }
+t\,v
+≥{ $x$ has the least $t$, and $v ∉ D$ }
+t\,x
+#+end_math
+
+No path to $x$ is shorter than $t\,x$, and so $d(s, x) = t\,x$. *Pick the node that seems nearest, for then it's as near
+as it seems.*
+
+It's clear where we need the lengths to be at least 0: in one step, for one reason. If some are negative, the
+calculation breaks there, and so does the algorithm. And if all lengths are 1, then the nearest is whichever came first,
+and we're back to breadth-first search.
+
+#+begin_src haskell
+-- Returns the nodes reachable from s, nearest first, each with its distance.
+dijkstra :: (Ord node, Ord cost, Num cost) => (node -> [(node, cost)]) -> node -> [(node, cost)]
+dijkstra next s = go Set.empty (Set.singleton (0, s))
+  where
+    go done frontier = case Set.minView frontier of
+      Nothing -> []
+      Just ((d, x), rest)
+        | x `Set.member` done -> go done rest
+        | otherwise           -> (x, d) : go (Set.insert x done) (foldr Set.insert rest [(d + w, y) | (y, w) <- next x])
+#+end_src
+
+Compare it with ~search~: it's the same program, save for how we pick.
+
+Dijkstra found it in 1956, without pencil and paper, and published it in 1959, in all of three pages, alongside an
+algorithm for the cheapest tree.
+
+** Warshall's algorithm
+:PROPERTIES:
+:CUSTOM_ID: warshalls-algorithm
+:END:
+
+What about paths between /all/ pairs of nodes? We could search from every node. Or, we could ask which nodes we're
+allowed to pass through, and allow them one by one.
+
+Write $\Id_A$ for “staying put, at a node of $A$”. Then walks whose stops /in between/ are all in $A$ are
+
+#+begin_math
+W_A \;=\; R ⨾ (\Id_A ⨾ R)^*
+#+end_math
+
+If we may pass through no one, $W_∅ = R$; if through everyone, $W_V = R ⨾ R^* = R^+$. What changes when we allow one
+more node, $p$? Let $X = \Id_A ⨾ R$ and $S = \Id_p ⨾ R$. Passing through $p$ twice gains nothing:
+$\Id_p ⨾ Z ⨾ \Id_p ⊆ \Id_p$, for any $Z$ whatsoever, so $S ⨾ X^* ⨾ S ⊆ S$. That's the proviso of [[Once]]!
+
+#+begin_math
+W_{A ∪ \{p\}}
+={ Definition; distribute }
+R ⨾ (X ∪ S)^*
+={ [[Once]] }
+R ⨾ (X^* \;∪\; X^* ⨾ S ⨾ X^*)
+={ Distribute; $S = \Id_p ⨾ R$ }
+R ⨾ X^* \;∪\; (R ⨾ X^*) ⨾ \Id_p ⨾ (R ⨾ X^*)
+={ Definition of $W_A$, thrice }
+W_A \;∪\; W_A ⨾ \Id_p ⨾ W_A   teal:<<Allow>>
+#+end_math
+
+With names for the nodes, that's the one line for which the algorithm is known: *there's a way from $x$ to $y$ if there
+was one already, or there's one from $x$ to $p$, and one from $p$ to $y$.*
+
+#+begin_src haskell
+-- Returns all pairs (x, y) such that some walk, of at least one arc, leads from x to y.
+warshall :: Ord node => [node] -> Set (node, node) -> Set (node, node)
+warshall nodes arcs = foldl' allow arcs nodes
+  where
+    allow w p = Set.union w (Set.fromList [(x, y) | (x, q) <- Set.toList w, q == p, (q', y) <- Set.toList w, q' == p])
+#+end_src
+
+** The same proof, with other numbers
+:PROPERTIES:
+:CUSTOM_ID: the-same-proof-with-other-numbers
+:END:
+
+We never said what relations /are/ in the above; we only used laws of $∪$ and $⨾$. So let's replace “or” with “the
+shorter of”, and “and” with “plus”. A relation then becomes a table of lengths, $R^*$ becomes the distances, and the
+same calculation gives us Floyd's algorithm:
+
+#+begin_src haskell
+-- Returns the length of a shortest walk, of at least one arc, for each pair of nodes that has one.
+floyd :: (Ord node, Ord cost, Num cost) => [node] -> Map (node, node) cost -> Map (node, node) cost
+floyd nodes arcs = foldl' allow arcs nodes
+  where
+    allow d p = Map.unionWith min d
+      (Map.fromList [((x, y), a + b) | ((x, q), a) <- Map.toList d, q == p, ((q', y), b) <- Map.toList d, q' == p])
+#+end_src
+
+Other choices answer other questions:
+
+| “or” becomes… | “and” becomes… | The question                                                    |
+|---------------+----------------+-----------------------------------------------------------------|
+| or            | and            | Is there a path?                                                |
+| minimum       | plus           | How long is a shortest path?                                    |
+| maximum       | minimum        | How wide a lorry can get through?                               |
+| maximum       | times          | How likely is the message to arrive, along the best route?      |
+
+Of each, we must ask whether the proviso still holds: going round from $p$ to $p$ must gain us nothing. For lengths, it
+says that going round costs at least 0. So here lengths may be negative, as long as no /cycle/ is; and the proviso has
+told us so. In general, such structures are known as /closed semirings/, or /Kleene algebras/. Backhouse, van den
+Eijnde, and van Gasteren calculate with them in [[https://research.tue.nl/en/publications/calculating-path-algorithms/][Calculating path algorithms]], where Warshall and Floyd are two
+instances of one algorithm; and so are Dijkstra's, breadth-first, and depth-first search, of another.
+
+** Bellman and Ford's, while we're at it
+:PROPERTIES:
+:CUSTOM_ID: bellman-and-fords-while-were-at-it
+:END:
+
+Breadth-first search began with $B_{n+1} = B_n ∪ B_n ⨾ R$: wherever we can get in $n + 1$ steps. In our new numbers,
+with $b_n\,v$ for the length of a shortest path from $s$ to $v$ of at most $n$ arcs, that same line reads
+
+#+begin_math
+b_{n+1}\,v \;=\; b_n\,v \;↓\; (↓\, u • b_n\,u + w(u, v))
+#+end_math
+
+Breadth-first search then improves on it, by looking only at the newest layer. We can't do so here, as a node may get
+nearer later on, by more arcs of shorter lengths; so we look at all arcs, every time. How many times? If going round a
+cycle gains nothing, then no path needs more arcs than there are other nodes, so $♯V - 1$ times will do.
+
+#+begin_src haskell
+-- Returns the distance from s of each node reachable from it; lengths may be negative, yet no cycle's may be.
+bellmanFord :: (Ord node, Ord cost, Num cost) => [node] -> Map (node, node) cost -> node -> Map node cost
+bellmanFord nodes arcs s = foldl' improve (Map.singleton s 0) (drop 1 nodes)
+  where
+    improve b _ = Map.unionWith min b
+      (Map.fromListWith min [(v, d + w) | ((u, v), w) <- Map.toList arcs, Just d <- [Map.lookup u b]])
+#+end_src
+
+* What did calculating buy us?
+:PROPERTIES:
+:CUSTOM_ID: what-did-calculating-buy-us
+:END:
+
++ *We see where each assumption is used.* Lengths aren't negative, in one step of Dijkstra's. There are two or more
+  people, in $n - 1 ≠ 0$. The graph is acyclic, in $y ∉ A_y$. To drop an assumption, we know where to look.
++ *We get more than we asked for.* Euler's formula came with any number of components; Kruskal's with Bulterman's
+  theorem; Warshall's with Floyd's; breadth-first search with Bellman and Ford's.
++ *The programs come from the proofs.* We didn't guess the new frontier, nor to look at only the newest layer, nor the
+  recursion of depth-first search. They were the last lines of calculations.
++ *There's little to remember.* Interchange two sums; [[Star]]; and $m + c = n + k$.
+
+In fairness, not all of it was symbols. That a new edge can cut a face in two is geometry, and we said so, rather than
+hide it behind a “clearly”. That, too, is a service of the method: whatever isn't a calculation stands out.
+
+* Where to next?
+:PROPERTIES:
+:CUSTOM_ID: where-to-next
+:END:
+
++ David Gries and Fred Schneider's [[https://link.springer.com/book/10.1007/978-1-4757-3837-7][A Logical Approach to Discrete Math]] is where many of us learned to calculate; its
+  Chapter 19 is a theory of graphs.
++ Gunther Schmidt and Thomas Ströhlein's /Relations and Graphs/ does graph theory with relations throughout. I followed
+  it in my [[https://github.com/alhassy/CalcCheck][CalcCheck lecture notes]].
++ Roland Backhouse, Henk Doornbos, Roland Glück, and Jaap van der Woude's [[https://nottingham-repository.worktribe.com/output/6508281][Components and acyclicity of graphs]] goes
+  much further with [[#count-whats-ahead][acyclic graphs]] and [[#walking-backwards][components]], without ever mentioning a node.
++ [[https://arxiv.org/abs/1801.04026][Relational Characterisations of Paths]], by Rudolf Berghammer, Hitoshi Furusawa, Walter Guttmann, and Peter Höfner,
+  asks when a relation /is/ a path, or a cycle.
++ [[http://www.mathmeth.com/][mathmeth.com]] is devoted to this style of proof. Its [[http://www.mathmeth.com/files/calc_collection.pdf][collection of notes]] includes Wim Feijen's WF175, which plays
+  with transitive closures as we did with [[Star]] and [[Plus]].
++ If you enjoyed “one law proves everything else”, [[https://alhassy.com/limits][Limits, Calculationally]] does the same for products, minima, and
+  database joins.
+
+And two puzzles, to try out the method:
+
+#+begin_details “At a party, everyone shook hands with exactly three others. Could there have been 7 people?”
+#+begin_math
+\even (3 · n)
+≡{ [[Handshake]]: $3 · n = 2 · ♯E$ }
+\true
+#+end_math
+Since 3 is odd, $n$ must be even. So, no.
+#+end_details
+
+#+begin_details “We axe an edge from a tree. How many pieces are there?”
+Axing leaves the $n$ nodes, no cycles, and $m = n - 2$ edges.
+#+begin_math
+c
+={ [[Golden]], with $k = 0$ }
+n - m
+={ One edge fewer than a tree has }
+n - (n - 2)
+={ Arithmetic }
+2
+#+end_math
+So every edge of a tree is a bridge: without it, the tree falls apart.
+#+end_details
