@@ -2,7 +2,7 @@
 #+description: Our AI's shortest path passes all 1000 of its tests, yet we can see a shorter one. In fact, we can see two! So how do we test for “shortest” without picking one? We corner a cheating Daemon, one property at a time, with homemade dice and a shrinker, in a Little Lisper style dialogue.
 #+author: [[https://www.alhassy.com][Musa Al-hassy]]
 #+email: alhassy@gmail.com
-#+modified: 2026-12-28
+#+modified: 2027-01-02
 #+filetags: haskell testing types
 
 
@@ -3139,6 +3139,75 @@ they agree with each other.
 One answer can lie to you.  Getting all of them to lie consistently is harder than telling the truth.
 
 #+me:
+<<show-your-work>>
+Then don't give me /just/ one answer.  Show your work, like at school!  Along with the path, write on each place how far
+it is from the start.
+
+#+ai:
+And who checks those numbers?
+
+#+me:
+I do, with the same three laws!  The start says ~0~.  Crossing a street adds at most one.  And your path is walkable, in
+exactly as many steps as its last place says.
+#+begin_src haskell
+-- How far each place is from the start.  A place without a number is one that we can't reach.
+type Distances = [(Place, Int)]
+
+-- Checks one path from x to y, without trusting whoever found it, nor whoever wrote the distances.
+provesShortest :: StreetMap -> Place -> Place -> [Place] -> Distances -> Bool
+provesShortest streets x y path distances = and
+  [ x `isWithin` 0                                                    -- Staying put takes no steps
+  , and [next `isWithin` (n + 1) | (here, n) <- distances             -- Next door is at most one more
+                                 , next <- neighbours streets here]
+  , last (x : path) == y                                              -- The path ends where it should,
+  , and [next `elem` neighbours streets here                          -- follows the streets,
+          | (here, next) <- zip (x : path) path]
+  , lookup y distances == Just (length path) ]                        -- and is as long as the distances say
+  where place `isWithin` n = maybe False (<= n) (lookup place distances)
+#+end_src
+
+#+me:
+Each street adds at most one, so if ~y~ says ~5~, then /nobody/ gets there in fewer than five steps.  And here's a path
+that takes five.  So it's the shortest, and I only had to look at one answer!
+
+#+ai:
+I can fill in those numbers by asking a router how far everything is.
+#+begin_src haskell
+distancesFrom :: Router -> StreetMap -> Place -> Distances
+distancesFrom router streets x = [(y, n) | y <- places streets, Just n <- [steps router streets x y]]
+#+end_src
+#+begin_src ghci
+ghci> distances = distancesFrom bfs map417 0
+ghci> distances
+[(0,0),(1,1),(2,1),(3,2),(4,2),(5,3),(6,3),(7,4),(8,4),(9,5)]
+ghci> provesShortest map417 0 9 [1,3,5,7,9] distances
+True
+ghci> provesShortest map417 0 9 [1,3,4,6,8,9] distances
+False
+#+end_src
+
+#+me:
+~True~ for the five steps, and ~False~ for your very first route, which takes six when place ~9~ says ~5~.
+
+#+ai:
+Then place ~9~ is mistaken.  Allow me to write a ~6~ over it.
+#+begin_src ghci
+ghci> provesShortest map417 0 9 [1,3,4,6,8,9] ((9,6) : distances)
+False
+#+end_src
+
+#+me:
+Nice try!  But place ~8~ says ~4~, and it's right next door, so ~9~ can't say more than ~5~.  To hide one lie, you'd have to
+change its neighbours, and then /their/ neighbours, all the way back to the start, which has to say ~0~.
+
+#+ai:
+How tiresome.
+
+#+me:
+And I never read your code!  An answer that brings its own evidence is said to carry a /certificate/.[fn:certificates]
+I only have to trust my checker, and that's a few lines long.
+
+#+me:
 Then the 1000 tests?
 
 #+ai:
@@ -3900,6 +3969,12 @@ few examples from outside our story.
   check it quickly, can we always solve it quickly, too?  Nobody knows!  Most people who study it think not, and
   there's [[https://www.claymath.org/millennium/p-vs-np/][a million dollars]] for whoever settles it.] \\
   See [[hard-to-do-easy-to-check][~prop_obeys~ for getting dressed]].
+  - <<certificate>>(Certificate) Hard to check?  Ask for evidence :: *I use it when* an answer is hard to check by itself, but
+    whoever found it could tell me /why/ it's right.  Then 𝒻 returns its answer and a reason, and I check the two
+    together.  Is 8633 a prime?  A bare "no" teaches me nothing, but "no, it's 89 × 97" settles it.  The reason may come
+    from anyone, even the Daemon, since a bad one doesn't get past my checker.  And it's cheap enough to run on real
+    answers, for real users, and not only on my dice's.[fn:certificates] \\
+    See [[show-your-work][~provesShortest~ for shortest paths]].
 - <<invariant>>(Invariant) Some things never change, [[green:𝑰]](𝒻 x) = [[green:𝑰]](x) :: *I use it when* 𝒻 moves things
   around, or changes how they look, and something must survive the trip.  Find an [[green:𝑰]] that doesn't notice 𝒻 at
   all. Sorting keeps the length, ~length (sort xs) == length xs~, and so does ~map~: ~length (map g xs) == length xs~.
@@ -3998,8 +4073,8 @@ few examples from outside our story.
   𝒻((x ; y) ; z) = 𝒻(x ; (y ; z)). \\
   See [[start-small-and-say-how-it-grows][~prop_halves~ for reversing]], where the halves trade places, and [[obeying-the-device-laws][~prop_batches~ for devices]], where ⊕ is "and then".
 - <<metamorphic-relation>>(Metamorphic relation) Change the input, and predict the output, 𝒻([[green:Δ]] x) ∼ [[blue:Δ]] 𝒻(x) ::
-  *I use it when* a task is hard to do /and/ [[postcondition][hard to check]]! I can't look at one
-  route and tell whether it's the shortest, but I can tell when two answers don't fit together: the way back should be
+  *I use it when* a task is hard to do /and/ [[postcondition][hard to check]], and nobody [[certificate][shows their work]]! I can't
+  look at one route and tell whether it's the shortest, but I can tell when two answers don't fit together: the way back should be
   just as long.  Nor can I tell what ~sin 1.234~ is, but I do know that ~sin (π - x)~ and ~sin x~ should agree, up to
   rounding.  And looking for "red shoes" should never find more than looking for "shoes".  So, poke the input with
   some [[green:Δ]], and the output should respond with some [[blue:Δ]] of its own.
@@ -4390,3 +4465,32 @@ And now it works:
 
 If you go without a file, type ~import Data.List (find, nub, sort)~ into the console first.  And beware: when you close the
 console, it forgets everything that you pasted, whereas a file is still there tomorrow.
+
+[fn:certificates] An algorithm that returns evidence along with its answer is called a /certifying algorithm/, and the evidence is
+its /certificate/, or /witness/.  The algorithm may be as long and as clever as it likes: we only trust the checker, which should
+be so simple that it's obviously correct.
+
+*By way of example*, say we're told that the greatest common divisor of 8633 and 7081 is 97.  Here's a certificate:
+- ~8633 = 97 * 89~ and ~7081 = 97 * 73~, so 97 divides both.
+- ~97 = 32 * 8633 - 39 * 7081~, so whatever divides both also divides 97, and hence none is greater.
+
+Three lines of arithmetic, and we needn't know how anybody found those numbers.
+
+*A "no" can have a certificate, too.*  The trick is to find something that couldn't exist if the answer were "yes":
+
+| Question                                                          | Evidence for "yes" | Evidence for "no"                                                         |
+|-------------------------------------------------------------------+--------------------+---------------------------------------------------------------------------|
+| Can we get from ~x~ to ~y~?                                       | A path             | Some places, with ~x~ but not ~y~ among them, that no street leads out of |
+| Can we put on these clothes, in some order?                       | The order          | Rules that go round in a circle                                           |
+| Can we paint each place red or blue, so that no neighbours match? | The painting       | A round trip with an odd number of streets                                |
+
+*What do we have to prove?*  That whenever the checker says ~True~, the answer is right; this is called /soundness/, and for
+~provesShortest~, it's the argument that each street adds at most one.  We prove it once, about the checker, and never about the
+algorithm.  A buggy algorithm can still fail to give us an answer that passes, but it can't fool us with a wrong one.
+
+So certificates sit between dice and proofs.  Dice tell us about the inputs they rolled; a certificate tells us about the very
+answer in our hands; and a proof of the algorithm covers every input, before we ever run it.
+
+*Want to read more?*  [[https://doi.org/10.1016/j.cosrev.2010.09.009][Certifying algorithms]], by McConnell, Mehlhorn, Näher, and Schweitzer, is a survey with plenty of examples.  In similar
+spirit, [[https://doi.org/10.1145/263699.263712][Proof-carrying code]], by Necula, has whole programs arrive with a proof that they're safe to run, and the computer checks
+that proof before running them.
